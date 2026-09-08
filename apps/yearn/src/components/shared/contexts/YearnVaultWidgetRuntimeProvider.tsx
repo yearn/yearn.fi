@@ -12,6 +12,7 @@ import {
   getVaultTVL,
   type TKongVaultInput
 } from '@pages/vaults/domain/kongVaultSelectors'
+import { useYearnTransactionLifecycle } from '@shared/contexts/transactionLifecycleContext'
 import { useNotifications } from '@shared/contexts/useNotifications'
 import { useNotificationsActions } from '@shared/contexts/useNotificationsActions'
 import { useWalletActions, useWalletStatus, useWalletTokens } from '@shared/contexts/useWallet'
@@ -164,7 +165,8 @@ export function resolveVaultWidgetConfirmations(canonicalChainId: number): numbe
 }
 
 export function YearnVaultWidgetRuntimeProvider({ children }: { children: ReactNode }): ReactElement {
-  const { chainId: connectedExecutionChainId, connector } = useAccount()
+  const lifecycle = useYearnTransactionLifecycle()
+  const { chainId: connectedExecutionChainId } = useAccount()
   const wagmiConfig = useConfig()
   const trackEvent = usePlausible()
   const { isEnsoFailed } = useEnsoStatus()
@@ -385,6 +387,7 @@ export function YearnVaultWidgetRuntimeProvider({ children }: { children: ReactN
         resolveExecutionChainId
       },
       execution,
+      lifecycle,
       notifications: {
         create: createRuntimeNotification,
         createSubmitted: createSubmittedRuntimeNotification,
@@ -444,6 +447,7 @@ export function YearnVaultWidgetRuntimeProvider({ children }: { children: ReactN
       isWalletLoading,
       isWalletSafe,
       knownVaults,
+      lifecycle,
       openLoginModal,
       refreshWallet,
       setIsAutoStakingEnabled,

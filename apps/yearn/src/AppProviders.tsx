@@ -14,6 +14,7 @@ import { WalletVaultTotalsProvider } from '@shared/contexts/useWalletVaultTotals
 import { Web3ContextApp } from '@shared/contexts/useWeb3'
 import { YearnContextApp } from '@shared/contexts/useYearn'
 import { WithTokenList } from '@shared/contexts/WithTokenList'
+import { YearnTransactionLifecycleProvider } from '@shared/contexts/YearnTransactionLifecycleProvider'
 import { IconAlertCritical } from '@shared/icons/IconAlertCritical'
 import { IconAlertError } from '@shared/icons/IconAlertError'
 import { IconCheckmark } from '@shared/icons/IconCheckmark'
@@ -87,7 +88,7 @@ export function AppProviders({ children }: { children: ReactNode }): ReactElemen
                       <ChartStyleContextApp>
                         <YearnContextApp>
                           <WalletContextApp>
-                            <WalletVaultTotalsProvider>
+                            <YearnTransactionLifecycleProvider>
                               <IndexedDB>
                                 <WithNotifications>
                                   <WithNotificationsActions>
@@ -99,7 +100,7 @@ export function AppProviders({ children }: { children: ReactNode }): ReactElemen
                                   </WithNotificationsActions>
                                 </WithNotifications>
                               </IndexedDB>
-                            </WalletVaultTotalsProvider>
+                            </YearnTransactionLifecycleProvider>
                           </WalletContextApp>
                         </YearnContextApp>
                       </ChartStyleContextApp>
