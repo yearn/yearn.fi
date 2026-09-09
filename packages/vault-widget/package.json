@@ -23,6 +23,7 @@
     "./internal/components/widget/withdraw/withdrawBatch": "./src/components/widget/withdraw/withdrawBatch.ts",
     "./internal/components/widget/withdraw/types": "./src/components/widget/withdraw/types.ts",
     "./internal/components/widget/shared/valueDisplay": "./src/components/widget/shared/valueDisplay.ts",
+    "./internal/components/widget/shared/transactionOverlay.helpers": "./src/components/widget/shared/transactionOverlay.helpers.ts",
     "./internal/components/widget/shared/*": "./src/components/widget/shared/*.tsx",
     "./internal/components/widget/tokenLogo.utils": "./src/components/widget/tokenLogo.utils.ts",
     "./internal/components/widget/tokenSelectorList.utils": "./src/components/widget/tokenSelectorList.utils.ts",
