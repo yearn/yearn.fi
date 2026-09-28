@@ -1,20 +1,143 @@
 import { useThemePreference } from '@hooks/useThemePreference'
 import { useAppSettings } from '@pages/vaults/contexts/useAppSettings'
+import { RecentActivity } from '@shared/components/RecentActivity'
 import { yToast } from '@shared/components/yToast'
-import { useNotifications } from '@shared/contexts/useNotifications'
+import { useWalletStatus } from '@shared/contexts/useWallet'
 import { useWalletVaultTotals } from '@shared/contexts/useWalletVaultTotals'
 import { useWeb3 } from '@shared/contexts/useWeb3'
 import { useYearn } from '@shared/contexts/useYearn'
 import { IconChevron } from '@shared/icons/IconChevron'
-import { cl } from '@shared/utils'
+import { IconCopy } from '@shared/icons/IconCopy'
+import { IconMoon } from '@shared/icons/IconMoon'
+import { IconPower } from '@shared/icons/IconPower'
+import { IconSettings } from '@shared/icons/IconSettings'
+import { IconSun } from '@shared/icons/IconSun'
+import { cl, formatUSD } from '@shared/utils'
 import { truncateHex } from '@shared/utils/tools.address'
 import { AccountMenu } from '@yearn/site-header/account'
 import { WalletSurface } from '@yearn/wallet-ui'
 import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
 
-function AdvancedSettings() {
-  const isDarkTheme = useThemePreference() !== 'light'
+type TAccountDropdownProps = {
+  isOpen: boolean
+  onClose: () => void
+}
+
+type TView = 'account' | 'settings'
+
+function AccountView({ onSettingsClick, onClose }: { onSettingsClick: () => void; onClose: () => void }): ReactElement {
+  const { address, ens, clusters, onDesactivate } = useWeb3()
+  const { isLoading: isWalletLoading } = useWalletStatus()
+  const { totalValue } = useWalletVaultTotals()
+  const router = useRouter()
+  const themePreference = useThemePreference()
+  const isDarkTheme = themePreference !== 'light'
+  const { toast } = yToast()
+
+  const displayName = useMemo(() => {
+    if (ens) return ens
+    if (clusters?.name) return clusters.name
+    if (address) return truncateHex(address, 4)
+    return 'Not connected'
+  }, [address, ens, clusters])
+
+  const handleCopyAddress = useCallback(() => {
+    if (!address) return
+    navigator.clipboard.writeText(address)
+    toast({ content: 'Address copied', type: 'success' })
+  }, [address, toast])
+
+  const handleViewPortfolio = useCallback(() => {
+    router.push('/portfolio')
+    onClose()
+  }, [router, onClose])
+
+  const handleDisconnect = useCallback(() => {
+    onDesactivate()
+    onClose()
+  }, [onDesactivate, onClose])
+
+  const handleViewAllActivity = useCallback(() => {
+    router.push('/portfolio?tab=activity')
+    onClose()
+  }, [router, onClose])
+
+  const iconButtonClass = cl(
+    'flex size-7 items-center justify-center rounded-full transition-colors',
+    isDarkTheme
+      ? 'text-text-secondary hover:bg-surface-tertiary hover:text-text-primary'
+      : 'text-neutral-500 hover:bg-neutral-200 hover:text-neutral-700'
+  )
+
+  return (
+    <div className={'flex flex-col'}>
+      <div className={cl('rounded-2xl p-4', isDarkTheme ? 'bg-surface-secondary' : 'bg-neutral-100')}>
+        <div className={'mb-4 flex items-start justify-between'}>
+          <div className={'flex flex-col'}>
+            <button
+              onClick={handleCopyAddress}
+              disabled={!address}
+              className={
+                'group flex items-center gap-1.5 text-sm font-medium text-text-primary hover:text-primary transition-colors disabled:cursor-default disabled:hover:text-text-primary'
+              }
+            >
+              <span>{displayName}</span>
+              {address && <IconCopy className={'size-3.5 opacity-50 group-hover:opacity-100 transition-opacity'} />}
+            </button>
+            {isWalletLoading ? (
+              <div className={'mt-1 h-7 w-20 animate-pulse rounded bg-surface-tertiary'} />
+            ) : (
+              <p className={'text-2xl font-bold text-text-primary'}>
+                <span>{formatUSD(Math.floor(totalValue), 0, 0)}</span>
+                <span className={'text-text-secondary'}>
+                  {totalValue > 0 ? `.${(totalValue % 1).toFixed(2).substring(2)}` : ''}
+                </span>
+              </p>
+            )}
+          </div>
+          <div className={'flex items-center gap-1'}>
+            <button onClick={onSettingsClick} className={iconButtonClass}>
+              <IconSettings className={'size-4'} />
+            </button>
+            <button
+              onClick={handleDisconnect}
+              disabled={isWalletLoading}
+              className={cl(iconButtonClass, { 'opacity-50 cursor-not-allowed': isWalletLoading })}
+            >
+              <IconPower className={'size-4'} />
+            </button>
+          </div>
+        </div>
+
+        <button
+          onClick={handleViewPortfolio}
+          className={cl(
+            'flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-medium transition-colors',
+            isDarkTheme
+              ? 'border-border bg-transparent text-text-primary hover:bg-surface-tertiary'
+              : 'border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50'
+          )}
+        >
+          {'View portfolio'}
+          <IconArrowRight className={'size-4'} />
+        </button>
+      </div>
+
+      <RecentActivity onViewAll={handleViewAllActivity} />
+    </div>
+  )
+}
+
+const DARK_VARIANT_LABELS: Record<string, string> = {
+  'soft-dark': 'Soft Dark',
+  'blue-dark': 'Blue Dark',
+  midnight: 'Midnight'
+}
+
+function SettingsView({ onBack }: { onBack: () => void }): ReactElement {
+  const themePreference = useThemePreference()
+  const isDarkTheme = themePreference !== 'light'
   const { mutateVaultList, enableVaultListFetch, isLoadingVaultList } = useYearn()
   const { shouldHideDust, onSwitchHideDust } = useAppSettings()
   const { toast } = yToast()

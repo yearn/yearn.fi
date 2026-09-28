@@ -65,6 +65,7 @@ function WalletSelector({ onAccountClick, isAccountOpen, notificationStatus }: T
   }, [notificationStatus])
 
   function handleClick(): void {
+    if (isUserConnecting) return
     if (isActive || address || ens || clusters) {
       onAccountClick()
       return
@@ -85,12 +86,14 @@ function WalletSelector({ onAccountClick, isAccountOpen, notificationStatus }: T
       title={walletIdentity}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={handleClick}
-      className={
-        'relative flex h-11 w-11 shrink-0 cursor-pointer items-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary md:w-36'
-      }
+      className={cl('relative', isUserConnecting ? 'cursor-wait' : 'cursor-pointer')}
     >
       {walletIdentity && notificationStatus && (
-        <span className={cl('absolute -right-0.5 -top-0.5 size-2 rounded-full', notificationDotColor)} />
+        <div
+          role="img"
+          aria-label="Unread transaction activity"
+          className={cl('absolute -right-0.5 -top-0.5 size-2 rounded-full', notificationDotColor)}
+        />
       )}
       <span
         suppressHydrationWarning
@@ -230,7 +233,7 @@ function AppHeader(): ReactElement {
   const pathname = usePathname() || '/'
   const [isAccountSidebarOpen, setIsAccountSidebarOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-  const { notificationStatus } = useNotifications()
+  const { notificationStatus, acknowledge } = useNotifications()
   const { address, ens, clusters } = useWeb3()
   const themePreference = useThemePreference()
   const isDarkTheme = themePreference !== 'light'
@@ -245,27 +248,66 @@ function AppHeader(): ReactElement {
   }, [ens, clusters, address])
 
   return (
-    <SiteHeader
-      isHomePage={isHomePage}
-      isDarkTheme={isDarkTheme}
-      navigation={<HeaderNavMenu isHomePage={isHomePage} isDarkTheme={isDarkTheme} />}
-      actions={
-        !isHomePage && (
-          <>
-            <div className={'flex items-center justify-end gap-2'} data-tour="vaults-header-user">
-              <div className="hidden md:block">
-                <TenderlyBadge />
-              </div>
-              <div className={'hidden items-center gap-4 md:flex'}>
-                <div className={'flex items-center gap-2'}>
-                  <HeaderSiteStatus />
-                  <Link href={'/vaults'} prefetch={false}>
-                    <span
-                      className={'text-base font-medium text-text-secondary transition-colors hover:text-text-primary'}
-                    >
-                      {'Vaults'}
-                    </span>
-                  </Link>
+    <div
+      id={'head'}
+      className={cl('sticky inset-x-0 top-0 z-50 w-full backdrop-blur-md', isHomePage ? 'bg-transparent' : 'bg-app')}
+    >
+      <div className={'mx-auto w-full max-w-[1232px] px-4'}>
+        <header className={'flex h-[var(--header-height)] w-full items-center justify-between px-0'}>
+          <div className={'flex items-center justify-start gap-x-6 px-1 py-2 md:py-1'} data-tour="vaults-header-nav">
+            <a href={'/'} className={'flex items-center gap-1 transition-colors hover:opacity-80'}>
+              <TypeMarkYearn className={'h-8 w-auto'} color={isHomePage || isDarkTheme ? '#FFFFFF' : '#0657F9'} />
+            </a>
+            <div className={'hidden items-center gap-3 pb-0.5 md:flex'}>
+              <HeaderNavMenu isHomePage={isHomePage} isDarkTheme={isDarkTheme} />
+            </div>
+          </div>
+          <div className={'flex items-center justify-end gap-2'}>
+            {!isHomePage && (
+              <>
+                <div className={'hidden items-center justify-end md:flex gap-2'} data-tour="vaults-header-user">
+                  <TenderlyBadge />
+                  <div className={'hidden md:flex gap-4'}>
+                    <Link href={'/vaults'} prefetch={false}>
+                      <span
+                        className={
+                          'text-base font-medium text-text-secondary transition-colors hover:text-text-primary'
+                        }
+                      >
+                        {'Vaults'}
+                      </span>
+                    </Link>
+
+                    <Link href={'/portfolio'} prefetch={false}>
+                      <span
+                        className={
+                          'text-base font-medium text-text-secondary transition-colors hover:text-text-primary'
+                        }
+                      >
+                        {'Portfolio'}
+                      </span>
+                    </Link>
+                  </div>
+                  <button
+                    className={
+                      'min-h-[44px] min-w-[44px] rounded-full p-2.5 text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400'
+                    }
+                    onClick={() => setThemePreference(isDarkTheme ? 'light' : 'soft-dark')}
+                    title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
+                    aria-label={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
+                  >
+                    {isDarkTheme ? <IconSun className={'size-5'} /> : <IconMoon className={'size-5'} />}
+                  </button>
+                  <div className={'relative'}>
+                    <WalletSelector
+                      onAccountClick={() => {
+                        acknowledge()
+                        setIsAccountSidebarOpen(!isAccountSidebarOpen)
+                      }}
+                      notificationStatus={notificationStatus}
+                    />
+                    <AccountDropdown isOpen={isAccountSidebarOpen} onClose={() => setIsAccountSidebarOpen(false)} />
+                  </div>
                 </div>
 
                 <Link href={'/portfolio'} prefetch={false}>
