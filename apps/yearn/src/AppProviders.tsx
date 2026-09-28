@@ -5,10 +5,8 @@ import { usePlausible } from '@hooks/usePlausible'
 import { AppSettingsContextApp } from '@pages/vaults/contexts/useAppSettings'
 import { EnsoStatusProvider } from '@pages/vaults/contexts/useEnsoStatus'
 import { ChartStyleContextApp } from '@shared/contexts/useChartStyle'
-import { IndexedDB } from '@shared/contexts/useIndexedDB'
-import { TenderlyPanelProvider } from '@shared/contexts/useLocalForkPanel'
 import { WithNotifications } from '@shared/contexts/useNotifications'
-import { WithNotificationsActions } from '@shared/contexts/useNotificationsActions'
+import { TenderlyPanelProvider } from '@shared/contexts/useTenderlyPanel'
 import { WalletContextApp } from '@shared/contexts/useWallet'
 import { WalletVaultTotalsProvider } from '@shared/contexts/useWalletVaultTotals'
 import { Web3ContextApp } from '@shared/contexts/useWeb3'
@@ -89,17 +87,13 @@ export function AppProviders({ children }: { children: ReactNode }): ReactElemen
                         <YearnContextApp>
                           <WalletContextApp>
                             <YearnTransactionLifecycleProvider>
-                              <IndexedDB>
-                                <WithNotifications>
-                                  <WithNotificationsActions>
-                                    <TenderlyPanelProvider>
-                                      <AppClientEffects />
-                                      {children}
-                                      <TenderlyControlPanel />
-                                    </TenderlyPanelProvider>
-                                  </WithNotificationsActions>
-                                </WithNotifications>
-                              </IndexedDB>
+                              <WithNotifications>
+                                <TenderlyPanelProvider>
+                                  <AppClientEffects />
+                                  {children}
+                                  <TenderlyControlPanel />
+                                </TenderlyPanelProvider>
+                              </WithNotifications>
                             </YearnTransactionLifecycleProvider>
                           </WalletContextApp>
                         </YearnContextApp>
