@@ -211,9 +211,15 @@ async function executeSafeProposalStep(
 ): Promise<VaultWidgetPlanOutcome> {
   const stepCount = params.plan.steps.length
   const initialContext = { outcome, step, stepIndex, stepCount }
-  const proposeSafeBatch = params.adapter.proposeSafeBatch
-  const waitForSafeExecution = params.adapter.waitForSafeExecution
-  if (!proposeSafeBatch || !waitForSafeExecution) {
+  const isAtomicBatch = step.kind === 'atomic-batch'
+  const proposeSafeBatch = isAtomicBatch ? params.adapter.submitAtomicBatch : params.adapter.proposeSafeBatch
+  const waitForSafeExecution = isAtomicBatch
+    ? (parameters: { chainId: number; proposalId: string }) => {
+        if (!params.adapter.waitForAtomicExecution) throw new Error('Wallet batch tracking is unavailable')
+        return params.adapter.waitForAtomicExecution({ chainId: parameters.chainId, bundleId: parameters.proposalId })
+      }
+    : params.adapter.waitForSafeExecution
+  if (!proposeSafeBatch || !waitForSafeExecution || (isAtomicBatch && !params.adapter.waitForAtomicExecution)) {
     throw createExecutionError(
       params,
       new Error('Safe batch execution and tracking are not configured'),
