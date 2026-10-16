@@ -1,3 +1,4 @@
+import { isUnsupportedAtomicBatchError } from '@yearn/vault-widget/headless'
 import { Button } from '@yearn/vault-widget/internal/components/shared/Button'
 import { getPreparationBridge } from '@yearn/vault-widget/internal/components/widget/shared/lifecyclePreparation'
 import type { TransactionOverlayProps } from '@yearn/vault-widget/internal/components/widget/shared/TransactionOverlay'
@@ -15,6 +16,22 @@ import { useReward } from 'react-rewards'
 export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
   const runtime = useVaultWidgetRuntime()
   const service = runtime.lifecycle!
+  const [batchFallback, setBatchFallback] = useState<TransactionOverlayProps['onBatchUnsupported']>()
+  const analyticsProps = useRef({ track: runtime.analytics.track, context: props.analyticsContext })
+  analyticsProps.current = { track: runtime.analytics.track, context: props.analyticsContext }
+  const [analytics] = useState(() => createWidgetAnalytics(() => analyticsProps.current.track))
+  const analyticsMounted = useRef(false)
+  // This view owns analytics visibility; execution continues in the provider after it closes.
+  useEffect(() => {
+    analyticsMounted.current = true
+    analytics.open(analyticsProps.current.context)
+    return () => {
+      analyticsMounted.current = false
+      queueMicrotask(() => {
+        if (!analyticsMounted.current) analytics.close()
+      })
+    }
+  }, [analytics])
   const walletType = useRef(runtime.safe.isSafe)
   walletType.current = runtime.safe.isSafe
   const [reviewed] = useState(() => ({
@@ -31,6 +48,7 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
           }))
         },
     settlement: props.lifecycleRecipe?.settlement,
+    onBatchUnsupported: props.onBatchUnsupported,
     step: props.step,
     steps: props.planSteps,
     owner: props.reviewedOwner ?? runtime.wallet.address,
@@ -126,7 +144,53 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
         : undefined,
       describeStep: bridge ? (id) => bridge.prepared.get(id)?.notification : undefined,
       prepareStep: bridge?.prepareStep,
-      afterStep: bridge?.afterStep,
+      afterStep: async (step, outcome) => {
+        analytics.result(analytics.active(), step.kind === 'permit' ? 'signed' : 'confirmed')
+        await bridge?.afterStep(step, outcome)
+      },
+      onExecutionState: (progress) => {
+        if (
+          progress.status === 'confirming' &&
+          progress.step.kind !== 'prepare' &&
+          progress.step.kind !== 'switch-chain'
+        ) {
+          const step = progress.step
+          const isBatch = step.kind === 'safe-proposal' || step.kind === 'atomic-batch'
+          analytics.start(step.id, {
+            ...analyticsProps.current.context,
+            execution_mode: isBatch
+              ? step.kind === 'safe-proposal'
+                ? 'safe_batch'
+                : 'atomic_batch'
+              : step.kind === 'permit'
+                ? 'permit'
+                : reviewed.plan.walletType === 'safe'
+                  ? 'safe_transaction'
+                  : 'transaction',
+            call_count: isBatch ? step.requests.length : 1,
+            completes_flow: step.id === finalStepId
+          })
+        } else if (progress.status === 'pending' || progress.status === 'submitted') {
+          analytics.result(analytics.active(), 'submitted')
+          if (progress.status === 'submitted' && progress.step.kind === 'safe-proposal')
+            analytics.result(analytics.active(), 'awaiting_execution')
+        } else if (progress.status === 'error') {
+          const category = widgetErrorCategory(progress.error)
+          const submitted = progress.outcome.submissions.some((submission) => submission.stepId === progress.step.id)
+          if (
+            progress.step.kind === 'atomic-batch' &&
+            !submitted &&
+            reviewed.onBatchUnsupported &&
+            isUnsupportedAtomicBatchError(progress.error)
+          )
+            setBatchFallback(() => reviewed.onBatchUnsupported)
+          analytics.result(
+            analytics.active(),
+            submitted ? 'unknown' : category === 'rejected' || category === 'upgrade_rejected' ? 'rejected' : 'error',
+            category
+          )
+        }
+      },
       authorize: () => {
         if (walletType.current !== (reviewed.plan.walletType === 'safe'))
           throw new Error('Wallet type changed. Close and review again.')
@@ -202,6 +266,11 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
   const failed = view?.outcome === 'error' || flow?.phase === 'blocked' || flow?.phase === 'rejected'
   const recovering = !record && (!flow || flow.phase === 'confirming') && state.history !== 'ready'
   const { title, detail } = (() => {
+    if (batchFallback)
+      return {
+        title: 'Batching unavailable',
+        detail: 'Your wallet cannot batch on this network. Use separate approval and zap transactions instead.'
+      }
     if (isPaused || needsReview)
       return {
         title: 'Ready for the next step',
@@ -269,6 +338,17 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
           </p>
         ))}
         {record?.refreshError ? <p className="mb-4 text-sm text-text-secondary">{record.refreshError}</p> : null}
+        {batchFallback ? (
+          <Button
+            className="mb-3 w-full"
+            onClick={async () => {
+              await batchFallback()
+              close()
+            }}
+          >
+            Use separate transactions
+          </Button>
+        ) : null}
         {recovering && state.history === 'unavailable' ? (
           <Button className="mb-3 w-full" onClick={() => service.recheckHistory()}>
             Retry history
