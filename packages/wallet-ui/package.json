@@ -18,6 +18,7 @@
     "./WalletProvider": "./src/WalletProvider.tsx",
     "./WalletSurface": "./src/WalletSurface.tsx",
     "./useWalletDisconnect": "./src/useWalletDisconnect.ts",
+    "./walletGuide": "./src/walletGuide.ts",
     "./walletIcons": "./src/walletIcons.ts",
     "./styles.css": "./styles.css",
     "./wallets": "./src/wallets.ts"

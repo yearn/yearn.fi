@@ -1,5 +1,6 @@
 'use client'
 
+import { useInfiniteQuery } from '@tanstack/react-query'
 import {
   connectionErrorCategory,
   createWalletAnalytics,
@@ -18,6 +19,7 @@ import { DEFAULT_WALLET_DRAWER_ID, WalletDrawerContext } from '@yearn/wallet-ui/
 import { cancelWalletReconnect } from '@yearn/wallet-ui/WalletProvider'
 import { WalletQr } from '@yearn/wallet-ui/WalletQr'
 import { WalletSurface } from '@yearn/wallet-ui/WalletSurface'
+import { searchWalletGuide } from '@yearn/wallet-ui/walletGuide'
 import {
   CURATED_WALLETS,
   getWalletAppLink,
@@ -37,6 +39,7 @@ export type TWalletDrawerProviderProps = {
   desktopTop?: string
   dialogId?: string
   themeClassName?: string
+  walletConnectProjectId?: string
 }
 const EMPTY_CONNECTOR_IDS: readonly string[] = []
 type TConnectionAttempt = {
@@ -128,15 +131,20 @@ export function WalletDrawerProvider({
   desktopRight = 'max(1.5rem,calc((100vw-72rem)/2+1.5rem))',
   desktopTop = '6rem',
   dialogId = DEFAULT_WALLET_DRAWER_ID,
-  themeClassName = ''
+  themeClassName = '',
+  walletConnectProjectId
 }: TWalletDrawerProviderProps) {
   const config = useConfig()
   const { isConnected, connector: connectedConnector } = useAccount()
   const connectors = useConnectors()
   const { mutateAsync: connectAsync } = useConnect()
   const walletConnect = connectors.find((connector) => connector.type === 'walletConnect')
+  const mobile = isMobileWalletBrowser()
   const [isOpen, setIsOpen] = useState(false)
   const [screen, setScreen] = useState<'picker' | 'wallets' | 'connect'>('picker')
+  const [backScreen, setBackScreen] = useState<'picker' | 'wallets'>('picker')
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedWallet, setSelectedWallet] = useState<TWalletOption>()
   const [uri, setUri] = useState<string>()
   const [copied, setCopied] = useState(false)
@@ -155,6 +163,41 @@ export function WalletDrawerProvider({
   const displayedConnectors = selectBrowserWalletConnectors(connectors, { additionalConnectorIds }).filter(
     (connector) => connector.id !== 'injected' || hasLegacyProvider
   )
+  const projectId = walletConnectProjectId?.trim() ?? ''
+  const platform = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) ? 'android' : 'ios'
+  const chainIds = config.chains.map(({ id }) => id)
+  const searchTerm = search.trim().toLowerCase()
+  const isSearching = isOpen && screen === 'wallets' && mobile && Boolean(projectId && searchTerm)
+  const searchReady = isSearching && searchTerm === debouncedSearch
+
+  // Debounce directory requests while keeping the input and local matches responsive.
+  useEffect(() => {
+    if (!isSearching || searchTerm === debouncedSearch) return
+    const timeout = setTimeout(() => setDebouncedSearch(searchTerm), 250)
+    return () => clearTimeout(timeout)
+  }, [debouncedSearch, isSearching, searchTerm])
+
+  const directory = useInfiniteQuery({
+    queryKey: ['wallet-guide', projectId, platform, chainIds, debouncedSearch],
+    enabled: searchReady,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      searchWalletGuide({ projectId, platform, chainIds, search: debouncedSearch, page: pageParam, signal }),
+    getNextPageParam: ({ nextPage }) => nextPage,
+    retry: false,
+    networkMode: 'always',
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false
+  })
+  const localWallets = CURATED_WALLETS.filter(({ name }) => name.toLowerCase().includes(searchTerm))
+  const localWalletNames = new Set(localWallets.map(({ name }) => name.toLowerCase()))
+  const directoryWallets = searchReady ? (directory.data?.pages.flatMap(({ wallets }) => wallets) ?? []) : []
+  const uniqueDirectoryWallets = new Map(
+    directoryWallets
+      .filter(({ name }) => !localWalletNames.has(name.toLowerCase()))
+      .map((wallet) => [wallet.id, wallet])
+  )
+  const listedWallets = [...localWallets, ...uniqueDirectoryWallets.values()]
 
   const hideWalletDrawer = useCallback(() => {
     attemptRef.current = undefined
@@ -216,6 +259,8 @@ export function WalletDrawerProvider({
       device: isMobileWalletBrowser() ? 'mobile' : 'desktop'
     })
     setScreen('picker')
+    setSearch('')
+    setDebouncedSearch('')
     setPendingConnector(undefined)
     setErrorMessage(undefined)
     setIsOpen(true)
@@ -264,7 +309,10 @@ export function WalletDrawerProvider({
     setErrorMessage(undefined)
     const isPairing = connector.type === 'walletConnect'
     if (isPairing) {
-      if (!pairingRef.current) rememberWalletApp()
+      if (screen !== 'connect') setBackScreen(screen)
+      if (!pairingRef.current || pairingRef.current.analyticsConnector.name !== (wallet?.name ?? connector.name)) {
+        rememberWalletApp()
+      }
       setScreen('connect')
       setSelectedWallet(wallet)
       setCopied(false)
@@ -338,10 +386,12 @@ export function WalletDrawerProvider({
     }
   }
 
-  const openWalletList = (path: TWalletPath) => {
+  const openWalletList = () => {
     attemptRef.current = undefined
     setPendingConnector(undefined)
-    analytics.start(path, undefined, displayedConnectors)
+    analytics.start('more_wallets', undefined, displayedConnectors)
+    setSearch('')
+    setDebouncedSearch('')
     setScreen('wallets')
     setErrorMessage(undefined)
   }
@@ -350,7 +400,7 @@ export function WalletDrawerProvider({
     attemptRef.current = undefined
     setPendingConnector(undefined)
     setErrorMessage(undefined)
-    setScreen(screen === 'connect' && selectedWallet ? 'wallets' : 'picker')
+    setScreen(screen === 'connect' ? backScreen : 'picker')
   }
   const contextValue = useMemo(
     () => ({
@@ -363,10 +413,17 @@ export function WalletDrawerProvider({
     }),
     [dialogId, isConnected, pendingConnector, isOpen, closeWalletDrawer, openWalletDrawer, toggleWalletDrawer]
   )
-  const appLink = uri && selectedWallet ? getWalletAppLink(selectedWallet, uri, isMobileWalletBrowser()) : undefined
-  const qrUri = uri ? getWalletQrUri(selectedWallet, uri, isMobileWalletBrowser()) : ''
+  const appLink = uri && selectedWallet ? getWalletAppLink(selectedWallet, uri, mobile) : undefined
+  const qrUri = uri ? getWalletQrUri(selectedWallet, uri, mobile) : ''
+  const downloadUrl =
+    (platform === 'android' ? selectedWallet?.androidDownloadUrl : undefined) ?? selectedWallet?.downloadUrl
   const linkClassName =
     'rounded-lg border border-border px-3 py-2 text-center text-sm font-medium text-primary hover:bg-app focus-visible:outline-2 focus-visible:outline-primary'
+  const openApp = appLink && (
+    <a href={appLink} onClick={() => rememberWalletApp(selectedWallet, mobile)} className={`block ${linkClassName}`}>
+      Open {selectedWallet?.name}
+    </a>
+  )
 
   return (
     <WalletDrawerContext.Provider value={contextValue}>
@@ -406,71 +463,130 @@ export function WalletDrawerProvider({
                   onClick={() => undefined}
                 />
               )}
-              <WalletMethodButton
-                label="WalletConnect"
-                detail={walletConnect ? undefined : 'Unavailable'}
-                icon={<MethodIcon kind="walletConnect" />}
-                disabled={!walletConnect}
-                onClick={() => {
-                  if (!walletConnect) return
-                  if (isMobileWalletBrowser()) openWalletList('walletconnect')
-                  else void connectWallet(walletConnect, 'walletconnect')
-                }}
-              />
+              {!mobile && (
+                <WalletMethodButton
+                  label="WalletConnect"
+                  detail={walletConnect ? undefined : 'Unavailable'}
+                  icon={<MethodIcon kind="walletConnect" />}
+                  disabled={!walletConnect}
+                  onClick={() => walletConnect && void connectWallet(walletConnect, 'walletconnect')}
+                />
+              )}
               <WalletMethodButton
                 label="More wallets"
                 icon={<MethodIcon kind="more" />}
                 disabled={!walletConnect}
-                onClick={() => openWalletList('more_wallets')}
+                onClick={openWalletList}
               />
             </div>
           </>
         )}
         {screen === 'wallets' && (
-          <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-            {CURATED_WALLETS.map((wallet) => {
-              const detected = displayedConnectors.find(({ id }) => id === wallet.rdns)
-              return (
-                <WalletMethodButton
-                  key={wallet.id}
-                  label={wallet.name}
-                  detail={detected ? 'Detected' : undefined}
-                  icon={<MethodIcon icon={wallet.icon} />}
-                  onClick={() => {
-                    const connector = detected ?? walletConnect
-                    if (connector) void connectWallet(connector, analytics.active()?.path ?? 'more_wallets', wallet)
-                  }}
-                />
-              )
-            })}
+          <div className="space-y-3">
+            {mobile && (
+              <div className="flex gap-2">
+                {projectId && (
+                  <input
+                    type="search"
+                    aria-label="Search wallets"
+                    placeholder="Search wallets"
+                    maxLength={80}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-app px-3 text-base text-text-primary placeholder:text-text-secondary focus-visible:outline-2 focus-visible:outline-primary"
+                  />
+                )}
+                <button
+                  type="button"
+                  className={`min-h-11 shrink-0 ${linkClassName}`}
+                  onClick={() => walletConnect && void connectWallet(walletConnect, 'walletconnect')}
+                >
+                  Show QR code
+                </button>
+              </div>
+            )}
+            {listedWallets.length > 0 && (
+              <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                {listedWallets.map((wallet) => {
+                  const detected = displayedConnectors.find(({ id }) => id === wallet.rdns)
+                  return (
+                    <WalletMethodButton
+                      key={wallet.id}
+                      label={wallet.name}
+                      detail={detected ? 'Detected' : undefined}
+                      icon={<MethodIcon icon={wallet.icon} />}
+                      onClick={() => {
+                        const connector = detected ?? walletConnect
+                        if (connector) void connectWallet(connector, 'more_wallets', wallet)
+                      }}
+                    />
+                  )
+                })}
+              </div>
+            )}
+            {isSearching && (!searchReady || directory.isPending) && (
+              <p role="status" className="py-2 text-sm text-text-secondary">
+                Searching WalletGuide…
+              </p>
+            )}
+            {searchReady && directory.isError && (
+              <div className="flex items-center justify-between gap-2 text-sm text-text-secondary" role="status">
+                WalletGuide is unavailable.
+                <button
+                  type="button"
+                  className={linkClassName}
+                  disabled={directory.isFetching}
+                  onClick={() =>
+                    void (directory.isFetchNextPageError ? directory.fetchNextPage() : directory.refetch())
+                  }
+                >
+                  Retry search
+                </button>
+              </div>
+            )}
+            {searchReady &&
+              directory.isSuccess &&
+              (directory.hasNextPage ? (
+                <button
+                  type="button"
+                  className={`w-full ${linkClassName}`}
+                  disabled={directory.isFetching}
+                  onClick={() => void directory.fetchNextPage()}
+                >
+                  {directory.isFetchingNextPage ? 'Loading wallets…' : 'Load more wallets'}
+                </button>
+              ) : (
+                listedWallets.length === 0 && (
+                  <p role="status" className="py-2 text-sm text-text-secondary">
+                    No matching wallets.
+                  </p>
+                )
+              ))}
           </div>
         )}
         {screen === 'connect' && (
           <div className="space-y-4">
             <p className="text-center text-sm text-text-secondary">
               {uri
-                ? `Scan with ${selectedWallet?.name ?? 'your wallet'} to connect.`
+                ? mobile && appLink
+                  ? `Approve the connection in ${selectedWallet?.name}.`
+                  : mobile
+                    ? 'Scan with a wallet on another device.'
+                    : `Scan with ${selectedWallet?.name ?? 'your wallet'} to connect.`
                 : pendingConnector
                   ? 'Opening a secure connection…'
                   : 'Try connecting again when you are ready.'}
             </p>
             {uri ? (
               <>
+                {mobile && openApp}
                 <WalletQr
                   key={qrUri}
                   uri={qrUri}
                   icon={selectedWallet && qrUri !== uri ? <MethodIcon icon={selectedWallet.icon} /> : undefined}
                 />
                 <div className="flex flex-col gap-2">
-                  {appLink && (
-                    <a
-                      href={appLink}
-                      onClick={() => rememberWalletApp(selectedWallet, isMobileWalletBrowser())}
-                      className={linkClassName}
-                    >
-                      Open {selectedWallet?.name}
-                    </a>
-                  )}
+                  {!mobile && openApp}
                   <button
                     type="button"
                     className={linkClassName}
@@ -502,18 +618,14 @@ export function WalletDrawerProvider({
                 Waiting for WalletConnect…
               </p>
             )}
-            {selectedWallet && (
+            {downloadUrl && (
               <a
-                href={
-                  /Android/i.test(navigator.userAgent)
-                    ? (selectedWallet.androidDownloadUrl ?? selectedWallet.downloadUrl)
-                    : selectedWallet.downloadUrl
-                }
+                href={downloadUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="block text-center text-xs text-text-secondary underline"
               >
-                Get {selectedWallet.name}
+                Get {selectedWallet?.name}
               </a>
             )}
           </div>
