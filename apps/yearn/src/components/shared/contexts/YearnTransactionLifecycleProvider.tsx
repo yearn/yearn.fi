@@ -13,7 +13,7 @@ import { createTransactionLifecycle } from '@yearn/vault-widget/lifecycle'
 import { createWagmiVaultWidgetExecutionAdapter } from '@yearn/vault-widget/wagmi'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useAccount, useConfig } from 'wagmi'
-import { resolveExecutionChainId } from '@/config/tenderly'
+import { resolveExecutionChainId } from '@/config/localForkRuntime'
 
 export function YearnTransactionLifecycleProvider({ children }: { children: ReactNode }) {
   const config = useConfig()
