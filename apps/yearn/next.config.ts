@@ -146,7 +146,10 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return {
-      beforeFiles: [{ source: '/', destination: '/concepts/lifetime/index.html' }],
+      beforeFiles: [
+        { source: '/', destination: '/concepts/lifetime/index.html' },
+        { source: '/build', destination: '/concepts/lifetime/builders/index.html' }
+      ],
       afterFiles: [],
       fallback: []
     }
