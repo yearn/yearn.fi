@@ -5,8 +5,8 @@ import { usePlausible } from '@hooks/usePlausible'
 import { AppSettingsContextApp } from '@pages/vaults/contexts/useAppSettings'
 import { EnsoStatusProvider } from '@pages/vaults/contexts/useEnsoStatus'
 import { ChartStyleContextApp } from '@shared/contexts/useChartStyle'
+import { TenderlyPanelProvider } from '@shared/contexts/useLocalForkPanel'
 import { WithNotifications } from '@shared/contexts/useNotifications'
-import { TenderlyPanelProvider } from '@shared/contexts/useTenderlyPanel'
 import { WalletContextApp } from '@shared/contexts/useWallet'
 import { WalletVaultTotalsProvider } from '@shared/contexts/useWalletVaultTotals'
 import { Web3ContextApp } from '@shared/contexts/useWeb3'
@@ -86,15 +86,17 @@ export function AppProviders({ children }: { children: ReactNode }): ReactElemen
                       <ChartStyleContextApp>
                         <YearnContextApp>
                           <WalletContextApp>
-                            <YearnTransactionLifecycleProvider>
-                              <WithNotifications>
-                                <TenderlyPanelProvider>
-                                  <AppClientEffects />
-                                  {children}
-                                  <TenderlyControlPanel />
-                                </TenderlyPanelProvider>
-                              </WithNotifications>
-                            </YearnTransactionLifecycleProvider>
+                            <WalletVaultTotalsProvider>
+                              <YearnTransactionLifecycleProvider>
+                                <WithNotifications>
+                                  <TenderlyPanelProvider>
+                                    <AppClientEffects />
+                                    {children}
+                                    <TenderlyControlPanel />
+                                  </TenderlyPanelProvider>
+                                </WithNotifications>
+                              </YearnTransactionLifecycleProvider>
+                            </WalletVaultTotalsProvider>
                           </WalletContextApp>
                         </YearnContextApp>
                       </ChartStyleContextApp>

@@ -160,7 +160,7 @@ export function resolveVaultWidgetConfirmations(canonicalChainId: number): numbe
 
 export function YearnVaultWidgetRuntimeProvider({ children }: { children: ReactNode }): ReactElement {
   const lifecycle = useYearnTransactionLifecycle()
-  const { chainId: connectedExecutionChainId } = useAccount()
+  const { chainId: connectedExecutionChainId, connector } = useAccount()
   const wagmiConfig = useConfig()
   const trackEvent = usePlausible()
   const { isEnsoFailed } = useEnsoStatus()

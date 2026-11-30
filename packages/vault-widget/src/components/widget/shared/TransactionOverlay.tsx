@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getPublicClient } from '@wagmi/core'
+import { getCallsStatus, getPublicClient } from '@wagmi/core'
 import {
   awaitTransactionRefresh,
   getConfirmedTransactionReceipt,
@@ -27,7 +27,7 @@ import {
   resolveCrossChainSourceCompletion,
   resolveExecutionTrackingHash,
   resolveOverlayConnectedChainId,
-  resolvePendingSafeOverlayTransition,
+  resolvePendingBatchOverlayTransition,
   resolveTransactionReceiptOutcome,
   shouldAutoContinueFromSuccessState,
   shouldAutoContinuePermitSuccess,
@@ -35,8 +35,14 @@ import {
   shouldRunDeferredCompletion,
   shouldStartStepOnOpen
 } from '@yearn/vault-widget/internal/components/widget/shared/transactionOverlay.helpers'
+import {
+  createWidgetAnalytics,
+  type TWidgetAnalyticsContext,
+  widgetErrorCategory
+} from '@yearn/vault-widget/internal/utils/analytics'
 import { cl } from '@yearn/vault-widget/internal/utils/index'
 import type { TSettlementRequirement } from '@yearn/vault-widget/lifecycle/settlement'
+import type { VaultWidgetAnalyticsProperties } from '@yearn/vault-widget/runtime'
 import {
   useVaultWidgetRuntime,
   type VaultWidgetBridgeStatus,
@@ -860,6 +866,25 @@ const LegacyTransactionOverlay: FC<TransactionOverlayProps> = ({
     },
     [ensureSubmittedNotification]
   )
+
+  const beginSubmittedCallBundle = useCallback(
+    async (id: string, currentStep: TransactionStep, executionChainId: number | undefined): Promise<void> => {
+      if (isWalletSafe) {
+        await ensureSubmittedNotification(id as Hash, currentStep, executionChainId)
+      }
+
+      setSubmittedExecutionChainId(executionChainId)
+      setSubmittedCallsId(id)
+      setOverlayState('pending')
+    },
+    [ensureSubmittedNotification, isWalletSafe]
+  )
+
+  useEffect(() => {
+    // A call bundle has no transaction hash until the wallet reports its receipt.
+    if (!submittedCallsId || isWalletSafe || !callsReceiptTxHash || !executedStepRef.current) return
+    void ensureSubmittedNotification(callsReceiptTxHash, executedStepRef.current, submittedExecutionChainId)
+  }, [callsReceiptTxHash, ensureSubmittedNotification, isWalletSafe, submittedCallsId, submittedExecutionChainId])
 
   const executePermitStep = useCallback(
     async (currentStep: TransactionStep) => {

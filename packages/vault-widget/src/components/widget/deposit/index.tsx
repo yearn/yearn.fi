@@ -6,6 +6,8 @@ import {
   buildDirectApprovalPlan,
   buildEligibleStyledWidgetPlan
 } from '@yearn/vault-widget/internal/components/widget/shared/plannedTransaction'
+import { useReadContract } from '@yearn/vault-widget/internal/hooks/useAppWagmi'
+import { useAtomicBatchCapability } from '@yearn/vault-widget/internal/hooks/useAtomicBatchCapability'
 import { useDebouncedInput } from '@yearn/vault-widget/internal/hooks/useDebouncedInput'
 import type { VaultUserData } from '@yearn/vault-widget/internal/hooks/useVaultUserData'
 import { useVaultWidgetSpotPrices } from '@yearn/vault-widget/internal/hooks/useVaultWidgetSpotPrices'
@@ -881,7 +883,7 @@ export function WidgetDeposit({
   }
 
   const currentStep = useMemo((): TransactionStep => {
-    if (safeDepositBatch) {
+    if (depositBatch) {
       return {
         id: 'deposit-batch',
         prepare: activeFlow.actions.prepareApprove,
@@ -955,7 +957,10 @@ export function WidgetDeposit({
       isExecutionConfigured: isVaultWidgetExecutionConfigured(runtime),
       isWalletSafe,
       isEnabled: Boolean(
-        currentStep?.isEnabled && currentStep.prepare.isSuccess && !shouldBlockApprovalForAllowanceReset
+        currentStep?.isEnabled &&
+          !currentStep.batch &&
+          currentStep.prepare.isSuccess &&
+          !shouldBlockApprovalForAllowanceReset
       ),
       isCrossChain,
       needsApproval: effectiveNeedsApproval
@@ -1570,7 +1575,7 @@ export function WidgetDeposit({
                 legs: []
               })
             : undefined,
-          steps: safeDepositBatch
+          steps: depositBatch
             ? [{ id: 'deposit-batch', label: currentStep.label }]
             : [
                 ...(effectiveNeedsApproval ? [{ id: 'approve', label: 'Approve' }] : []),

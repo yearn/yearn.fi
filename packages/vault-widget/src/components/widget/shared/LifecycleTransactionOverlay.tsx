@@ -1,4 +1,4 @@
-import { isUnsupportedAtomicBatchError } from '@yearn/vault-widget/headless'
+import { isUnsupportedAtomicBatchError, VaultWidgetPreparationError } from '@yearn/vault-widget/headless'
 import { Button } from '@yearn/vault-widget/internal/components/shared/Button'
 import { getPreparationBridge } from '@yearn/vault-widget/internal/components/widget/shared/lifecyclePreparation'
 import { TransactionMessage } from '@yearn/vault-widget/internal/components/widget/shared/TransactionMessage'
@@ -8,6 +8,7 @@ import {
   ErrorIcon,
   Spinner
 } from '@yearn/vault-widget/internal/components/widget/shared/TransactionStateIndicators'
+import { createWidgetAnalytics, widgetErrorCategory } from '@yearn/vault-widget/internal/utils/analytics'
 import { selectTransaction } from '@yearn/vault-widget/lifecycle'
 import { useVaultWidgetRuntime } from '@yearn/vault-widget/runtime'
 import { isRawTransactionPreparation } from '@yearn/vault-widget/types'
@@ -116,7 +117,7 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
       runtime.wallet.address?.toLowerCase() === reviewed.owner?.toLowerCase() &&
       service.claimEffect(flowId, 'complete')
     )
-      callbacks.current.onAllComplete?.()
+      callbacks.current.onAllComplete?.(analytics.summary())
   }
   const { reward } = useReward(confettiId, 'confetti', {
     elementCount: 80,
@@ -193,6 +194,8 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
         }
       },
       authorize: () => {
+        if (callbacks.current.step?.isEnabled === false)
+          throw new VaultWidgetPreparationError(new Error('Transaction is no longer ready. Close and review again.'))
         if (walletType.current !== (reviewed.plan.walletType === 'safe'))
           throw new Error('Wallet type changed. Close and review again.')
         bridge?.authorize()
@@ -231,12 +234,19 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
       runtime.wallet.address?.toLowerCase() !== reviewed.owner?.toLowerCase()
     )
       return
+    analytics.result(analytics.active(), 'confirmed')
+    analytics.complete(
+      analytics.active(),
+      'success',
+      record?.settlement === 'same-chain' ? 'execution' : 'destination_settlement'
+    )
     if (service.claimEffect(flowId, 'step'))
       void callbacks.current.onStepSuccess?.(finalStep?.id ?? '', record?.source?.receipt)
     if (finalStep?.showConfetti && service.claimEffect(flowId, 'confetti')) reward()
     if (!props.deferOnAllCompleteUntilClose && (!props.deferOnAllCompleteUntilConfettiEnd || !finalStep?.showConfetti))
       complete()
   }, [
+    analytics,
     success,
     refreshing,
     props.isOpen,
@@ -269,6 +279,7 @@ export function LifecycleTransactionOverlay(props: TransactionOverlayProps) {
   const close = (): void => {
     if (success) complete()
     service.pause(flowId)
+    analytics.close()
     props.onClose()
   }
   const unresolved = view?.outcome === 'unknown' || flow?.phase === 'unknown'

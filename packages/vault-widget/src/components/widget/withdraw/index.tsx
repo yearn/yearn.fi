@@ -12,7 +12,9 @@ import { IconSettings } from '@yearn/vault-widget/internal/icons/IconSettings'
 import { cl, formatTAmount, toAddress, toNormalizedBN } from '@yearn/vault-widget/internal/utils'
 import { getBatchReason, type TWidgetAnalyticsContext } from '@yearn/vault-widget/internal/utils/analytics'
 import { toBasisPoints } from '@yearn/vault-widget/internal/utils/slippage'
+import { YVUSD_LOCKED_ZAP_ADDRESS } from '@yearn/vault-widget/internal/utils/yvUsd'
 import { getUnstakedShares } from '@yearn/vault-widget/lifecycle/withdrawalEvidence'
+import type { VaultWidgetAnalyticsProperties } from '@yearn/vault-widget/runtime'
 import { isVaultWidgetExecutionConfigured, useVaultWidgetRuntime } from '@yearn/vault-widget/runtime'
 import type { ReactElement, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -401,11 +403,15 @@ export function WidgetWithdraw({
     amount: flowDebouncedAmount,
     currentAmount: flowCurrentAmount,
     requiredShares: flowRequiredShares,
-    maxShares: sourceVaultSharesRaw,
+    maxShares: vaultUserData.erc4626?.maxRedeem ?? sourceVaultSharesRaw,
+    standardQuote: standardQuote.quote,
     redeemSharesOverride: hasReviewedUnstake ? redeemSharesOverride : 0n,
     isMaxWithdraw: flowIsMaxWithdraw,
     unstakeMaxRedeemShares: withdrawalSource === 'staking' ? stakingRedeemableShares : 0n,
-    allowDirectWithdrawStep: !disableFlow,
+    allowDirectWithdrawStep:
+      !disableFlow &&
+      !vaultUserData.error &&
+      (!vaultUserData.erc4626 || (!!standardQuote.quote && !standardQuote.isLoading && !withdrawAmount.isDebouncing)),
     optimisticApprovedShares,
     account,
     chainId,
@@ -1402,7 +1408,7 @@ export function WidgetWithdraw({
                 legs: []
               })
             : undefined,
-          steps: safeWithdrawBatch
+          steps: withdrawBatch
             ? [{ id: 'withdraw-batch', label: 'Approve & Withdraw' }]
             : [
                 ...(approvalState.needsApproval ? [{ id: 'approve', label: 'Approve' }] : []),

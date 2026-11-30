@@ -39,7 +39,9 @@
     "./ybold": "./src/ybold.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
     "./lifecycle/*": "./src/lifecycle/*.ts",
-    "./internal/components/widget/deposit/ApprovalOverlay": "./src/components/widget/deposit/ApprovalOverlay.tsx"
+    "./internal/components/widget/deposit/ApprovalOverlay": "./src/components/widget/deposit/ApprovalOverlay.tsx",
+    "./erc4626/*": "./src/erc4626/*.ts",
+    "./erc4626": "./src/components/Erc4626VaultWidget.tsx"
   },
   "scripts": {
     "test": "vitest run",

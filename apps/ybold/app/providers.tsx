@@ -105,16 +105,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <WalletProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider theme={theme}>
-          <WalletDrawerProvider
-            onAnalytics={trackAnalytics}
-            desktopTop="calc(var(--header-height) + 0.5rem)"
-            desktopRight="max(1rem, calc((100vw - 1232px) / 2 + 1rem))"
-            themeClassName="ybold-wallet-ui"
-          >
-            <WidgetHostProvider>{children}</WidgetHostProvider>
-          </WalletDrawerProvider>
-        </RainbowKitProvider>
+        <WalletDrawerProvider
+          onAnalytics={trackAnalytics}
+          walletConnectProjectId={process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID}
+          desktopTop="calc(var(--header-height) + 0.5rem)"
+          desktopRight="max(1rem, calc((100vw - 1232px) / 2 + 1rem))"
+          themeClassName="ybold-wallet-ui"
+        >
+          <WidgetHostProvider>{children}</WidgetHostProvider>
+        </WalletDrawerProvider>
       </QueryClientProvider>
     </WalletProvider>
   )

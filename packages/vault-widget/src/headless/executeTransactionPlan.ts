@@ -1,6 +1,7 @@
 import { awaitTransactionRefresh } from '@yearn/vault-widget/internal/utils/transactionLifecycle'
 import { type Address, type Hash, isHash, type TransactionReceipt } from 'viem'
 import type {
+  TAtomicBatchStep,
   TDeferredStep,
   TPreparedStep,
   VaultWidgetExecutionAdapter,
@@ -203,9 +204,9 @@ async function executeRequestStep(
   return executePlanStep(params, stepIndex + 1, confirmedOutcome)
 }
 
-async function executeSafeProposalStep(
+async function executeBatchStep(
   params: ExecuteTransactionPlanParams,
-  step: VaultWidgetSafeProposalStep,
+  step: VaultWidgetSafeProposalStep | TAtomicBatchStep,
   stepIndex: number,
   outcome: VaultWidgetPlanOutcome
 ): Promise<VaultWidgetPlanOutcome> {
@@ -222,7 +223,11 @@ async function executeSafeProposalStep(
   if (!proposeSafeBatch || !waitForSafeExecution || (isAtomicBatch && !params.adapter.waitForAtomicExecution)) {
     throw createExecutionError(
       params,
-      new Error('Safe batch execution and tracking are not configured'),
+      new Error(
+        isAtomicBatch
+          ? 'Wallet batch execution and tracking are not configured'
+          : 'Safe batch execution and tracking are not configured'
+      ),
       initialContext
     )
   }
@@ -238,7 +243,7 @@ async function executeSafeProposalStep(
   const submittedOutcome = appendSubmission(outcome, {
     stepId: step.id,
     chainId: step.chainId,
-    proposalId
+    ...(isAtomicBatch ? { bundleId: proposalId } : { proposalId })
   })
   params.onState?.({
     status: 'submitted',
@@ -325,8 +330,8 @@ async function executePlanStep(
     })
     return executePlanStep(params, stepIndex + 1, signed)
   }
-  if (step.kind === 'safe-proposal') {
-    return executeSafeProposalStep(params, step, stepIndex, outcome)
+  if (step.kind === 'safe-proposal' || step.kind === 'atomic-batch') {
+    return executeBatchStep(params, step, stepIndex, outcome)
   }
   return executeRequestStep(params, step, stepIndex, outcome)
 }

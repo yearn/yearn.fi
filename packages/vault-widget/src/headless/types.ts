@@ -60,6 +60,8 @@ export type VaultWidgetSafeProposalStep = {
   requests: readonly VaultWidgetTransactionRequest[]
 }
 
+export type TAtomicBatchStep = Omit<VaultWidgetSafeProposalStep, 'kind'> & { kind: 'atomic-batch' }
+
 export type TPermitStep = {
   id: string
   kind: 'permit'
@@ -85,6 +87,7 @@ export type VaultWidgetExecutionStep =
   | VaultWidgetSwitchChainStep
   | VaultWidgetRequestStep
   | VaultWidgetSafeProposalStep
+  | TAtomicBatchStep
   | VaultWidgetRefreshStep
   | TPermitStep
   | TDeferredStep
@@ -178,11 +181,11 @@ export type VaultWidgetPlanExecutionState =
     })
   | (VaultWidgetPlanExecutionProgress & {
       status: 'pending'
-      step: VaultWidgetRequestStep | VaultWidgetSafeProposalStep
+      step: VaultWidgetRequestStep | VaultWidgetSafeProposalStep | TAtomicBatchStep
     })
   | (VaultWidgetPlanExecutionProgress & {
       status: 'submitted'
-      step: VaultWidgetSafeProposalStep
+      step: VaultWidgetSafeProposalStep | TAtomicBatchStep
     })
   | (VaultWidgetPlanExecutionProgress & {
       status: 'refreshing'

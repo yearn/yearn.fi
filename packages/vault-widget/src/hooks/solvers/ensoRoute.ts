@@ -1,5 +1,14 @@
 import { isBridgeProtocol, type TSettlementRequirement } from '@yearn/vault-widget/lifecycle/settlement'
-import type { Address, Hex } from 'viem'
+import { ETH_TOKEN_ADDRESS } from '@yearn/vault-widget/internal/utils/constants'
+import {
+  type Address,
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeFunctionData,
+  type Hex,
+  isAddressEqual,
+  parseAbi
+} from 'viem'
 
 export interface EnsoError {
   error: string
