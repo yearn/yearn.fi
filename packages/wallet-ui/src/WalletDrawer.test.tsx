@@ -703,6 +703,41 @@ describe('connection attempt ownership', () => {
 })
 
 describe('adaptive wallet surface', () => {
+  it('keeps mobile search above the results as the keyboard resizes and pans the viewport', async () => {
+    const viewport = Object.assign(new EventTarget(), { height: 760, offsetTop: 0 })
+    vi.stubGlobal('visualViewport', viewport)
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone)' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ listings: {}, total: 0 })))
+    mocks.mobile = true
+    render(<App />)
+    open()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('')
+    await act(() => new Promise(requestAnimationFrame))
+    fireEvent.click(screen.getByRole('button', { name: 'More wallets' }))
+    const search = screen.getByRole('searchbox', { name: 'Search wallets' })
+    const results = dialog.querySelector('[data-wallet-content]')
+    expect(results?.contains(search)).toBe(false)
+    expect(results?.contains(screen.getByRole('button', { name: 'Tangem Wallet' }))).toBe(true)
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('760px')
+
+    search.focus()
+    viewport.height = 440
+    viewport.dispatchEvent(new Event('resize'))
+    viewport.offsetTop = 28
+    viewport.dispatchEvent(new Event('scroll'))
+    fireEvent.change(search, { target: { value: 'No example wallet' } })
+    expect(results?.contains(await screen.findByText('No matching wallets.'))).toBe(true)
+    expect(document.activeElement).toBe(search)
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('440px')
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-top')).toBe('28px')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    viewport.dispatchEvent(new Event('resize'))
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('')
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-top')).toBe('')
+  })
+
   it('clears a stalled relay spinner and retries without starting an overlapping pairing', async () => {
     vi.useFakeTimers()
     try {

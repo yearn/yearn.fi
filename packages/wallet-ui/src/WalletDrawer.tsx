@@ -424,6 +424,29 @@ export function WalletDrawerProvider({
       Open {selectedWallet?.name}
     </a>
   )
+  const mobileWalletList = mobile && screen === 'wallets'
+  const walletSearchToolbar = mobileWalletList && (
+    <div className="flex gap-2">
+      {projectId && (
+        <input
+          type="search"
+          aria-label="Search wallets"
+          placeholder="Search wallets"
+          maxLength={80}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-app px-3 text-base text-text-primary placeholder:text-text-secondary focus-visible:outline-2 focus-visible:outline-primary"
+        />
+      )}
+      <button
+        type="button"
+        className={`min-h-11 shrink-0 ${linkClassName}`}
+        onClick={() => walletConnect && void connectWallet(walletConnect, 'walletconnect')}
+      >
+        Show QR code
+      </button>
+    </div>
+  )
 
   return (
     <WalletDrawerContext.Provider value={contextValue}>
@@ -432,7 +455,9 @@ export function WalletDrawerProvider({
         isOpen={isOpen}
         onClose={closeWalletDrawer}
         dialogId={dialogId}
+        fillVisibleViewport={mobileWalletList && Boolean(projectId)}
         title="Connect a wallet"
+        toolbar={walletSearchToolbar}
         onBack={screen === 'picker' ? undefined : back}
         desktopRight={desktopRight}
         desktopTop={desktopTop}
@@ -483,28 +508,6 @@ export function WalletDrawerProvider({
         )}
         {screen === 'wallets' && (
           <div className="space-y-3">
-            {mobile && (
-              <div className="flex gap-2">
-                {projectId && (
-                  <input
-                    type="search"
-                    aria-label="Search wallets"
-                    placeholder="Search wallets"
-                    maxLength={80}
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-app px-3 text-base text-text-primary placeholder:text-text-secondary focus-visible:outline-2 focus-visible:outline-primary"
-                  />
-                )}
-                <button
-                  type="button"
-                  className={`min-h-11 shrink-0 ${linkClassName}`}
-                  onClick={() => walletConnect && void connectWallet(walletConnect, 'walletconnect')}
-                >
-                  Show QR code
-                </button>
-              </div>
-            )}
             {listedWallets.length > 0 && (
               <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
                 {listedWallets.map((wallet) => {
