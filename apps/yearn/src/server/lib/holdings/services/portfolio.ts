@@ -3,7 +3,8 @@ import { getHistoricalHoldingsChart } from '@/server/lib/holdings/services/aggre
 import { withHoldingsProgressReporter } from '@/server/lib/holdings/services/debug'
 import type {
   HoldingsPnLSimpleHistoryResponse,
-  HoldingsPortfolioGrowthResponse
+  HoldingsPortfolioGrowthResponse,
+  THoldingsDailyCashFlow
 } from '@/server/lib/holdings/services/pnlSimple'
 import { getHoldingsProtocolReturnPortfolio } from '@/server/lib/holdings/services/pnlSimple'
 import { createHoldingsPortfolioProgressTracker } from '@/server/lib/holdings/services/portfolioProgress'
@@ -17,6 +18,9 @@ export interface HoldingsPortfolioBalanceResponse {
   denomination: HoldingsHistoryDenomination
   timeframe: HoldingsHistoryTimeframe
   dataPoints: Array<{ date: string; value: number }>
+  cashFlows?: THoldingsDailyCashFlow[]
+  openingNetDeposits?: number | null
+  netDepositsExcludedVaultCount?: number
 }
 
 export interface HoldingsPortfolioResponse {
@@ -59,6 +63,8 @@ export async function getHoldingsPortfolio(
         vaultAddress: vault.vaultAddress
       }))
     )
+  const loadCashFlowDates = (): Promise<string[]> =>
+    protocolReturnPortfolioPromise.then((portfolio) => portfolio.lifetimeCashFlowsUsd?.map((flow) => flow.date) ?? [])
   const balancePromise = withHoldingsProgressReporter(progressTracker.reportBalanceProgress, () =>
     getHistoricalHoldingsChart(
       userAddress,
@@ -66,7 +72,8 @@ export async function getHoldingsPortfolio(
       timeframe,
       undefined,
       getSettledContext,
-      loadCacheValidationVaults
+      loadCacheValidationVaults,
+      loadCashFlowDates
     )
   ).then((balance) => {
     progressTracker.markBalanceComplete()
@@ -77,6 +84,28 @@ export async function getHoldingsPortfolio(
     const [balance, protocolReturnPortfolio] = await Promise.all([balancePromise, protocolReturnPortfolioPromise])
     await progressTracker.finish()
 
+    const lifetimeCashFlows =
+      denomination === 'usd'
+        ? protocolReturnPortfolio.lifetimeCashFlowsUsd
+        : protocolReturnPortfolio.lifetimeCashFlowsUsd?.map((flow) => {
+            const ethPriceUsd = balance.cashFlowEthPrices?.get(flow.date)
+            return ethPriceUsd && Number.isFinite(ethPriceUsd) && ethPriceUsd > 0
+              ? { ...flow, inflow: flow.inflow / ethPriceUsd, outflow: flow.outflow / ethPriceUsd }
+              : { ...flow, inflow: 0, outflow: 0, isComplete: false }
+          })
+    const firstBalanceDate = balance.dataPoints[0]?.date
+    const cashFlows = lifetimeCashFlows?.filter((flow) => !firstBalanceDate || flow.date >= firstBalanceDate)
+    const coverage = protocolReturnPortfolio.cashFlowCoverage
+    const openingNetDeposits = lifetimeCashFlows?.reduce<number | null>(
+      (netDeposits, flow) => {
+        if (!firstBalanceDate || flow.date >= firstBalanceDate) {
+          return netDeposits
+        }
+        return netDeposits !== null && flow.isComplete ? netDeposits + (flow.inflow - flow.outflow) : null
+      },
+      coverage?.hasIncludedVaults === false ? null : 0
+    )
+
     return {
       address: balance.address,
       version: 'all',
@@ -86,6 +115,9 @@ export async function getHoldingsPortfolio(
         address: balance.address,
         denomination: balance.denomination,
         timeframe: balance.timeframe,
+        ...(cashFlows ? { cashFlows } : {}),
+        ...(openingNetDeposits === undefined ? {} : { openingNetDeposits }),
+        ...(coverage ? { netDepositsExcludedVaultCount: coverage.excludedVaultCount } : {}),
         dataPoints: (balance.hasActivity ? balance.dataPoints : []).map((point) => ({
           date: point.date,
           value: point.value

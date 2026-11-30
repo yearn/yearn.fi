@@ -1,5 +1,7 @@
 import { Dialog, Transition, TransitionChild } from '@headlessui/react'
 import { usePlausible } from '@hooks/usePlausible'
+import { usePortfolioBreakdown } from '@pages/portfolio/hooks/usePortfolioBreakdown'
+import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '@pages/portfolio/types/api'
 import {
   getVaultChainID,
   getVaultName,
@@ -12,14 +14,12 @@ import { TokenLogo } from '@shared/components/TokenLogo'
 import { useYearn } from '@shared/contexts/useYearn'
 import { IconClose } from '@shared/icons/IconClose'
 import { IconSpinner } from '@shared/icons/IconSpinner'
-import { cl, formatUSD, SUPPORTED_NETWORKS, toAddress } from '@shared/utils'
+import { cl, formatAmount, formatUSD, SUPPORTED_NETWORKS, toAddress } from '@shared/utils'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import Link from 'next/link'
 import type { ReactElement } from 'react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { env } from '@/env'
-import { usePortfolioBreakdown } from '../hooks/usePortfolioBreakdown'
-import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '../types/api'
 
 type TPortfolioHistoryBreakdownModalProps = {
   date: string | null
@@ -37,15 +37,8 @@ type TEnrichedBreakdownVault = {
   logoSrc: string
   altLogoSrc: string | undefined
   usdValue: number
+  amountLabel: string | null
   status: TPortfolioBreakdownVault['status']
-}
-
-type TBreakdownDisplayVault = {
-  chainId: number
-  vaultAddress: string
-  usdValue: number
-  status: TPortfolioBreakdownVault['status']
-  metadata: TPortfolioBreakdownVault['metadata']
 }
 
 function formatBreakdownDate(date: string | null): string {
@@ -83,14 +76,18 @@ function getChainName(chainId: number): string {
   return SUPPORTED_NETWORKS.find((network) => network.id === chainId)?.name ?? `Chain ${chainId}`
 }
 
-function getBreakdownDisplayVaults(vaults: TPortfolioBreakdownVault[]): TBreakdownDisplayVault[] {
-  return vaults.map((vault) => ({
-    chainId: vault.chainId,
-    vaultAddress: toAddress(vault.vaultAddress),
-    usdValue: vault.usdValue ?? 0,
-    status: vault.status,
-    metadata: vault.metadata
-  }))
+function formatBreakdownPositionAmount(vault: TPortfolioBreakdownVault): string | null {
+  const { metadata, pricePerShare, sharesFormatted } = vault
+  if (!metadata || sharesFormatted <= 0) {
+    return null
+  }
+
+  const assetAmount = sharesFormatted * (pricePerShare ?? 0)
+  const showAssetAmount = Boolean(metadata.symbol) && Number.isFinite(assetAmount) && assetAmount > 0
+  const amount = showAssetAmount ? assetAmount : sharesFormatted
+  const amountLabel = amount < 0.0001 ? '<0.0001' : formatAmount(amount, 0, 4)
+  const unit = showAssetAmount ? metadata.symbol : sharesFormatted === 1 ? 'share' : 'shares'
+  return `${amountLabel} ${unit}`
 }
 
 export function PortfolioHistoryBreakdownModal({
@@ -155,9 +152,7 @@ export function PortfolioHistoryBreakdownModal({
   }, [isOpen])
 
   const enrichedVaults = useMemo<TEnrichedBreakdownVault[]>(() => {
-    const displayedVaults = getBreakdownDisplayVaults(resolvedData?.vaults ?? [])
-
-    return displayedVaults
+    return (resolvedData?.vaults ?? [])
       .map((vault): TEnrichedBreakdownVault => {
         const normalizedVaultAddress = toAddress(vault.vaultAddress)
         const currentVault = allVaults[normalizedVaultAddress] as TKongVaultInput | undefined
@@ -177,7 +172,8 @@ export function PortfolioHistoryBreakdownModal({
           altLogoSrc: currentVault
             ? `${env.NEXT_PUBLIC_BASE_YEARN_ASSETS_URI}/tokens/${getVaultChainID(currentVault)}/${toAddress(getVaultToken(currentVault).address).toLowerCase()}/logo-128.png`
             : undefined,
-          usdValue: vault.usdValue,
+          usdValue: vault.usdValue ?? 0,
+          amountLabel: formatBreakdownPositionAmount(vault),
           status: vault.status
         }
       })
@@ -317,10 +313,13 @@ export function PortfolioHistoryBreakdownModal({
                                 ) : null}
                               </div>
                             </div>
-                            <div className={'text-right'}>
+                            <div className={'max-w-[45%] text-right'}>
                               <p className={'text-sm font-semibold text-text-primary sm:text-base'}>
                                 {formatUSD(vault.usdValue, 2, 2)}
                               </p>
+                              {vault.amountLabel ? (
+                                <p className={'mt-0.5 text-xs text-text-secondary tabular-nums'}>{vault.amountLabel}</p>
+                              ) : null}
                             </div>
                           </div>
                         )

@@ -130,6 +130,54 @@ describe('getHistoricalHoldings', () => {
     ])
   })
 
+  it('includes pre-window cash flows in the existing ETH price lookup', async () => {
+    const wallet = '0x93a62da5a14c80f265dabc077fcee437b1a0efde'
+    const vault = { chainId: 1, vaultAddress: '0x00000000000000000000000000000000000000a2' }
+    const weth = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
+    const chartDate = '2026-02-01'
+    const earlierDate = '2025-12-01'
+    const settledTimestamp = (date: string): number => Date.parse(`${date}T23:59:59Z`) / 1000
+    const dayStart = Date.parse(chartDate) / 1000
+    const prices = new Map([
+      [settledTimestamp(chartDate), 2_000],
+      [settledTimestamp(earlierDate), 1_000]
+    ])
+    generateDailyTimestampsMock.mockReturnValue([dayStart])
+    toSettledDayTimestampMock.mockImplementation((timestamp: number) => timestamp + 86_399)
+    timestampToDateStringMock.mockReturnValue(chartDate)
+    getCachedTotalsWithTimestampMock.mockResolvedValue({
+      totals: [{ date: chartDate, usdValue: 4_000 }],
+      oldestUpdatedAt: null
+    })
+    getChainPrefixMock.mockReturnValue('ethereum')
+    getPriceAtTimestampMock.mockImplementation((series: Map<number, number>, time: number) => series.get(time) ?? 0)
+    fetchHistoricalPricesMock.mockResolvedValue(new Map([[`ethereum:${weth.toLowerCase()}`, prices]]))
+
+    const { getHistoricalHoldingsChart } = await import('@/server/lib/holdings/services/aggregator')
+    const result = await getHistoricalHoldingsChart(
+      wallet,
+      'eth',
+      '1y',
+      undefined,
+      vi.fn(),
+      async () => [vault],
+      async () => [earlierDate, chartDate]
+    )
+
+    expect(fetchHistoricalPricesMock).toHaveBeenCalledTimes(1)
+    expect(fetchHistoricalPricesMock).toHaveBeenCalledWith(
+      [{ chainId: 1, address: weth }],
+      [settledTimestamp(chartDate), settledTimestamp(earlierDate)]
+    )
+    expect(result.cashFlowEthPrices).toEqual(
+      new Map([
+        [earlierDate, 1_000],
+        [chartDate, 2_000]
+      ])
+    )
+    expect(result.dataPoints).toEqual([{ date: chartDate, timestamp: settledTimestamp(chartDate), value: 2 }])
+  })
+
   it('combines visible V2 and V3 vaults into one cached history', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(999_000)
 

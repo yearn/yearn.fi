@@ -31,6 +31,7 @@ import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts
 import type { AxisDomain } from 'recharts/types/util/types'
 import { filterVisiblePortfolioVaultSeries } from '../hooks/portfolioVisibility'
 import type {
+  TPortfolioDailyCashFlow,
   TPortfolioHistoryChartData,
   TPortfolioHistoryDenomination,
   TPortfolioProtocolReturnHistoryChartData,
@@ -46,6 +47,9 @@ export type TGrowthDisplayMode = 'index' | 'usd' | 'eth'
 
 type TPortfolioHistoryChartProps = {
   balanceData: TPortfolioHistoryChartData | null
+  cashFlows?: TPortfolioDailyCashFlow[]
+  openingNetDeposits?: number | null
+  netDepositsExcludedVaultCount?: number
   protocolReturnData: TPortfolioProtocolReturnHistoryChartData | null
   protocolReturnSummary: TPortfolioProtocolReturnHistorySummary | null
   protocolReturnFamilySeries: TPortfolioProtocolReturnHistoryFamilySeries
@@ -74,6 +78,7 @@ type TChartPoint = {
   date: string
   value: number | null
   isLive?: boolean
+  netDeposits?: number | null
 }
 
 type TPortfolioHistoryTooltipProps = {
@@ -84,6 +89,7 @@ type TPortfolioHistoryTooltipProps = {
       date?: string
       value?: unknown
       isLive?: boolean
+      netDeposits?: number | null
       [key: string]: unknown
     }
   }>
@@ -184,6 +190,15 @@ function formatBalanceValue(value: number, denomination: TPortfolioHistoryDenomi
   }
 
   return formatUSD(value, 2, 2)
+}
+
+function formatSignedBalanceValue(
+  value: number,
+  denomination: TPortfolioHistoryDenomination,
+  showPositiveSign = true
+): string {
+  const sign = value < 0 ? '−' : value > 0 && showPositiveSign ? '+' : ''
+  return `${sign}${formatBalanceValue(Math.abs(value), denomination)}`
 }
 
 function formatEthValue(value: number): string {
@@ -478,11 +493,13 @@ function PortfolioHistoryTooltip({
   payload,
   activeTab,
   denomination,
-  growthDisplayMode
+  growthDisplayMode,
+  netDepositsCoverageLabel
 }: TPortfolioHistoryTooltipProps & {
   activeTab: TPortfolioHistoryChartTab
   denomination: TPortfolioHistoryDenomination
   growthDisplayMode: TGrowthDisplayMode
+  netDepositsCoverageLabel?: string
 }): ReactElement | null {
   if (!active || !payload?.length) {
     return null
@@ -490,12 +507,13 @@ function PortfolioHistoryTooltip({
 
   const point = payload[0]?.payload
   const date = point?.date
-  const value = Number(payload[0]?.value ?? point?.value ?? 0)
+  const value = Number(point?.value ?? payload[0]?.value ?? 0)
 
   if (!date) {
     return null
   }
 
+  const netDeposits = point.netDeposits
   const formattedValue =
     activeTab === 'balance'
       ? formatBalanceValue(value, denomination)
@@ -515,8 +533,32 @@ function PortfolioHistoryTooltip({
         <span className={'text-xs font-medium uppercase tracking-[0.12em] text-text-tertiary'}>
           {formatChartTooltipDate(date)}
         </span>
-        <span className={'text-sm font-semibold text-text-primary'}>{formattedValue}</span>
+        <span className={'flex justify-between gap-3 text-sm font-semibold text-text-primary'}>
+          {activeTab === 'balance' ? <span>{'Balance'}</span> : null}
+          <span className={'whitespace-nowrap tabular-nums'}>{formattedValue}</span>
+        </span>
+        {netDeposits !== undefined ? (
+          <span className={'flex justify-between gap-3 text-xs text-text-secondary'}>
+            <span>{'Net deposits'}</span>
+            <span className={'whitespace-nowrap font-mono tabular-nums'}>
+              {netDeposits === null ? '—' : formatSignedBalanceValue(netDeposits, denomination, false)}
+            </span>
+          </span>
+        ) : null}
       </div>
+      {typeof netDeposits === 'number' && !netDepositsCoverageLabel ? (
+        <div className={'flex justify-between gap-3 border-t border-border pt-2 text-xs font-medium'}>
+          <span>{'Gain / loss'}</span>
+          <span className={'whitespace-nowrap font-mono tabular-nums'}>
+            {formatSignedBalanceValue(value - netDeposits, denomination)}
+          </span>
+        </div>
+      ) : netDeposits === null ? (
+        <p className={'text-xs text-text-secondary'}>{'Some flows couldn’t be valued.'}</p>
+      ) : null}
+      {netDeposits !== undefined && netDepositsCoverageLabel ? (
+        <p className={'text-xs text-text-secondary'}>{`${netDepositsCoverageLabel} from net deposits.`}</p>
+      ) : null}
       {activeTab === 'balance' ? (
         <span className={'text-xs font-medium text-text-secondary'}>
           {value > 0 && !point?.isLive ? 'Click to see breakdown' : 'No breakdown available for this point'}
@@ -544,6 +586,9 @@ function getEmptyMessage(activeTab: TPortfolioHistoryChartTab, growthDisplayMode
 
 export function PortfolioHistoryChart({
   balanceData,
+  cashFlows,
+  openingNetDeposits,
+  netDepositsExcludedVaultCount,
   protocolReturnData,
   protocolReturnSummary,
   protocolReturnFamilySeries,
@@ -589,9 +634,29 @@ export function PortfolioHistoryChart({
     }
 
     const limit = getTimeframeLimit(timeframe)
-    const points = !Number.isFinite(limit) || limit >= balanceData.length ? balanceData : balanceData.slice(-limit)
-    return points.map((point) => ({ date: point.date, value: point.value, isLive: point.isLive }))
-  }, [balanceData, timeframe])
+    const startIndex = Math.max(0, balanceData.length - limit)
+    const cashFlowsByDate = new Map(cashFlows?.map((flow) => [flow.date, flow]))
+    const deposits = { total: openingNetDeposits }
+    return balanceData
+      .map((point) => {
+        if (!cashFlows || point.isLive) {
+          return point
+        }
+
+        const dailyFlow = cashFlowsByDate.get(point.date)
+        if (dailyFlow && typeof deposits.total === 'number') {
+          deposits.total = dailyFlow.isComplete ? deposits.total + (dailyFlow.inflow - dailyFlow.outflow) : null
+        }
+        return { ...point, netDeposits: deposits.total }
+      })
+      .slice(startIndex)
+  }, [balanceData, cashFlows, openingNetDeposits, timeframe])
+  const showNetDeposits =
+    activeTab === 'balance' &&
+    filteredBalanceData.some((point) => typeof point.netDeposits === 'number' && point.netDeposits !== 0)
+  const netDepositsCoverageLabel = netDepositsExcludedVaultCount
+    ? `${netDepositsExcludedVaultCount} ${netDepositsExcludedVaultCount === 1 ? 'vault' : 'vaults'} excluded`
+    : undefined
 
   const filteredGrowthAmountData = useMemo<TChartPoint[]>(() => {
     if (!protocolReturnData) {
@@ -710,7 +775,7 @@ export function PortfolioHistoryChart({
   const yAxisTicks = useMemo(
     () =>
       buildNonNegativeEvenTicks(
-        activeData.map((point) => point.value),
+        activeData.flatMap((point) => [point.value, point.netDeposits]),
         yAxisFloor
       ),
     [activeData, yAxisFloor]
@@ -729,11 +794,11 @@ export function PortfolioHistoryChart({
   const tickFormatter = isShortTimeframe ? formatChartWeekLabel : formatChartMonthYearLabel
 
   const formatValueTick = (value: number | string, index?: number) => {
-    if (index === 0) {
+    const numericValue = Number(value)
+    if (index === 0 && (activeTab !== 'balance' || numericValue >= 0)) {
       return ''
     }
 
-    const numericValue = Number(value)
     const absoluteValue = Math.abs(numericValue)
     if (numericValue === 0) {
       return ''
@@ -1026,7 +1091,17 @@ export function PortfolioHistoryChart({
           {'Some vaults could not be valued. Annualized return data may be partial.'}
         </p>
       ) : null}
-      <div className={'min-h-0 flex-1'}>
+      <div className={'relative min-h-0 flex-1'}>
+        {showNetDeposits ? (
+          <div
+            className={
+              'pointer-events-none absolute right-2 top-0 flex items-center gap-1.5 text-[11px] text-text-secondary'
+            }
+          >
+            <span className={'w-3.5 border-t border-dashed border-current opacity-60'} />
+            {netDepositsCoverageLabel ? `Net deposits · ${netDepositsCoverageLabel}` : 'Net deposits'}
+          </div>
+        ) : null}
         <ChartContainer
           config={chartConfig}
           style={{ height: '100%', aspectRatio: 'unset' }}
@@ -1042,6 +1117,7 @@ export function PortfolioHistoryChart({
             onMouseMove={handleChartMouseMove}
             onMouseLeave={handleChartMouseLeave}
             onClick={handleChartClick}
+            accessibilityLayer={activeTab === 'balance' && Boolean(cashFlows)}
           >
             <defs>
               <linearGradient id={`${gradientId}-history`} x1="0" x2="0" y1="0" y2="1">
@@ -1072,17 +1148,6 @@ export function PortfolioHistoryChart({
               axisLine={{ stroke: 'var(--chart-axis)' }}
               tickLine={{ stroke: 'var(--chart-axis)' }}
             />
-            <ChartTooltip
-              cursor={{ stroke: 'var(--chart-cursor-line)', strokeWidth: 1 }}
-              content={(props) => (
-                <PortfolioHistoryTooltip
-                  {...props}
-                  activeTab={activeTab}
-                  denomination={denomination}
-                  growthDisplayMode={resolvedGrowthDisplayMode}
-                />
-              )}
-            />
             <Area
               type={'monotone'}
               dataKey={'value'}
@@ -1092,6 +1157,32 @@ export function PortfolioHistoryChart({
               connectNulls
               tooltipType={'none'}
               isAnimationActive={false}
+            />
+            {showNetDeposits ? (
+              <Line
+                type={'stepAfter'}
+                dataKey={'netDeposits'}
+                stroke={'var(--color-text-secondary)'}
+                strokeOpacity={0.55}
+                strokeWidth={1.5}
+                strokeDasharray={'4 5'}
+                dot={false}
+                activeDot={false}
+                tooltipType={'none'}
+                isAnimationActive={false}
+              />
+            ) : null}
+            <ChartTooltip
+              cursor={{ stroke: 'var(--chart-cursor-line)', strokeWidth: 1 }}
+              content={(props) => (
+                <PortfolioHistoryTooltip
+                  {...props}
+                  activeTab={activeTab}
+                  denomination={denomination}
+                  growthDisplayMode={resolvedGrowthDisplayMode}
+                  netDepositsCoverageLabel={netDepositsCoverageLabel}
+                />
+              )}
             />
             <Line
               type={'monotone'}

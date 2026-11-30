@@ -1,4 +1,7 @@
+// @vitest-environment jsdom
+
 import { PortfolioHistoryChart, PortfolioHistoryChartControls } from '@pages/portfolio/components/PortfolioHistoryChart'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -48,6 +51,78 @@ const props: ComponentProps<typeof PortfolioHistoryChart> = {
   balanceIsLoading: false,
   protocolReturnIsLoading: false
 }
+
+it.each([undefined, 1])('shows cash-flow coverage in the tooltip (excluded vaults: %s)', async (excludedVaultCount) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 180))
+  const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+  const { container, unmount } = render(
+    <PortfolioHistoryChart
+      {...props}
+      activeTab={'balance'}
+      openingNetDeposits={8_000}
+      netDepositsExcludedVaultCount={excludedVaultCount}
+      balanceData={[
+        { date: '2026-01-01', value: 7_900 },
+        { date: '2026-01-02', value: 11_200 },
+        { date: '2026-01-03', value: 11_300 }
+      ]}
+      cashFlows={[
+        { date: '2026-01-02', inflow: 1_500, outflow: 200, isComplete: true },
+        { date: '2026-01-03', inflow: 0, outflow: 0, isComplete: false }
+      ]}
+    />
+  )
+  try {
+    const charts = container.querySelectorAll<HTMLElement>('.recharts-wrapper')
+    expect(charts).toHaveLength(1)
+    const chart = charts[0]!
+    expect(chart.closest('section')?.style.minHeight).toBe('')
+    expect(chart.querySelector('.recharts-xAxis')).toBeTruthy()
+    expect(chart.querySelector('.recharts-line-curve[stroke-dasharray="4 5"]')).toBeTruthy()
+
+    fireEvent.mouseMove(chart, { clientX: 20, clientY: 40 })
+    await waitFor(() => expect(screen.getByText('$8,000.00')).toBeTruthy())
+    if (excludedVaultCount) {
+      expect(screen.getByText('Net deposits · 1 vault excluded')).toBeTruthy()
+      expect(screen.getByText('1 vault excluded from net deposits.')).toBeTruthy()
+      expect(screen.queryByText('−$100.00')).toBeNull()
+    } else {
+      expect(screen.getByText('−$100.00')).toBeTruthy()
+    }
+
+    fireEvent.mouseMove(chart, { clientX: 196, clientY: 40 })
+    await waitFor(() => expect(screen.getByText('$9,300.00')).toBeTruthy())
+    if (excludedVaultCount) {
+      expect(screen.queryByText('Gain / loss')).toBeNull()
+      expect(screen.queryByText('+$1,900.00')).toBeNull()
+    } else {
+      expect(screen.getByText('Gain / loss')).toBeTruthy()
+      expect(screen.getByText('+$1,900.00')).toBeTruthy()
+    }
+    expect(screen.getByText('$11,200.00')).toBeTruthy()
+    expect(screen.queryByText('Change that day')).toBeNull()
+    expect(screen.queryByText('Change excluding flows')).toBeNull()
+    expect(screen.queryByText('Money in')).toBeNull()
+    expect(screen.queryByText('Money out')).toBeNull()
+
+    fireEvent.mouseMove(chart, { clientX: 370, clientY: 40 })
+    await waitFor(() => expect(screen.getByText('Some flows couldn’t be valued.')).toBeTruthy())
+    expect(screen.queryByText('Gain / loss')).toBeNull()
+    expect(screen.queryByText('$9,300.00')).toBeNull()
+  } finally {
+    unmount()
+    bounds.mockRestore()
+    width.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
 
 describe('portfolio growth pricing availability', () => {
   it.each(['usd', 'eth', 'index'] as const)(
