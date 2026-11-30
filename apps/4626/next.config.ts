@@ -16,6 +16,7 @@ const CONNECT_SRC = [
     'https://pulse.walletconnect.org',
     'https://verify.walletconnect.org',
     'https://verify.walletconnect.com',
+    'https://explorer-api.walletconnect.com',
     'https://rpc.walletconnect.org'
   ])
 ]

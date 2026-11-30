@@ -61,6 +61,7 @@ it('configures one shared WalletConnect transport without a third-party modal', 
     'Bitget Wallet',
     'OKX Wallet',
     'Ledger',
+    'Tangem Wallet',
     'Safe'
   ])
 })

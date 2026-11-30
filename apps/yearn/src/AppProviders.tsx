@@ -31,6 +31,7 @@ import { TenderlyControlPanel } from '@/components/shared/components/LocalForkCo
 import { AGENT_WALLET_ID } from '@/config/agentWallet'
 import { wagmiConfig } from '@/config/wagmi'
 import { ChainsProvider } from '@/context/ChainsProvider'
+import { env } from '@/env'
 
 const bigintPrototype = BigInt.prototype as unknown as { toJSON?: () => string }
 if (!bigintPrototype.toJSON) {
@@ -74,6 +75,7 @@ export function AppProviders({ children }: { children: ReactNode }): ReactElemen
           <WalletDrawerProvider
             onAnalytics={onWalletAnalytics}
             additionalConnectorIds={additionalConnectorIds}
+            walletConnectProjectId={env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID}
             desktopTop="calc(var(--header-height) + 0.5rem)"
             desktopRight="max(1rem,calc((100vw - 1232px)/2 + 1rem))"
           >
