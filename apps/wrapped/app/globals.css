@@ -969,6 +969,9 @@ h1 {
   .pagination {
     gap: 8px;
   }
+  .story-controls button {
+    width: 34px;
+  }
 }
 
 @media (max-width: 600px) {

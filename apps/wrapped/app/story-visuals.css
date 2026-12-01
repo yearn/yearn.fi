@@ -152,7 +152,7 @@
 .highlight-chain-legend dt {
   text-transform: capitalize;
 }
-.highlight-chain-legend dt span {
+.highlight-chain-legend dt span[aria-hidden] {
   flex: 0 0 7px;
   height: 7px;
   border-radius: 50%;
@@ -161,6 +161,18 @@
   margin: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.highlight-chain-legend:has(.chart-legend[data-collapsible="true"]) {
+  max-height: none;
+  overflow: visible;
+}
+.highlight-chain-legend .chart-legend[data-collapsible="true"] dl > div {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+.highlight-chain-legend .chart-legend[data-collapsible="true"] :is(dt span:last-child, dd) {
+  overflow-wrap: anywhere;
 }
 .highlight-stat {
   justify-content: center;
@@ -248,6 +260,21 @@
   .highlight-chain-legend dl {
     gap: 4px;
   }
+  .highlight-chain-legend:has(.chart-legend-panel) {
+    align-self: stretch;
+  }
+  .highlight-chain-legend:has(.chart-legend-panel) .chart-legend {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .highlight-chain-legend .chart-legend-panel {
+    min-height: 0;
+    max-height: none;
+  }
+  .highlight-chain-legend .chart-legend-toggle {
+    flex-shrink: 0;
+  }
   .highlight-stat {
     gap: clamp(6px, 1.7svh, 16px);
   }
@@ -293,6 +320,32 @@
 .slide-visual .screen-content {
   justify-content: flex-start;
   gap: 24px;
+}
+.slide-visual .screen-content:is([data-view="brief"], [data-view="balance"], [data-view="activity"]) {
+  container-type: size;
+}
+@container (max-height: 360px) {
+  .slide-visual .performance-timeline.timeline-polished:has(.chart-legend-toggle),
+  .slide-visual .monthly-activity-chart {
+    gap: 8px;
+    padding: 12px;
+  }
+  .slide-visual .monthly-activity-details:has(.chart-legend-toggle) {
+    padding-top: 6px;
+  }
+  .slide-visual .screen-content .chart-legend-panel {
+    max-height: min(40cqh, max(44px, calc(100cqh - 150px)));
+  }
+}
+@container (max-height: 240px) {
+  .slide-visual .performance-timeline.timeline-polished:has(.chart-legend-toggle),
+  .slide-visual .monthly-activity-chart {
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .slide-visual .timeline-data:has(.chart-legend-toggle) {
+    row-gap: 4px;
+  }
 }
 .slide-visual .performance-timeline {
   max-height: none;
@@ -367,6 +420,86 @@
 }
 .slide-visual .screen-content[data-view="vaults"] {
   justify-content: center;
+}
+.slide-visual .screen-content.vault-result {
+  gap: clamp(8px, 2svh, 20px);
+}
+.vault-result-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: clamp(8px, 2svh, 18px);
+}
+.vault-result-identity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: clamp(8px, 1.4vw, 18px);
+  font-size: clamp(18px, 3vw, 36px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.vault-result-identity .marquee-logo {
+  flex-shrink: 0;
+}
+.vault-result-metric {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  text-align: right;
+}
+.vault-result-metric strong {
+  font-size: clamp(21px, 3.8vw, 48px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: var(--color-primary);
+}
+.vault-result-metric span,
+.vault-result-note {
+  font-size: clamp(11px, 1.2vw, 14px);
+  color: var(--color-text-secondary);
+}
+.vault-result-note {
+  margin: 0;
+  text-align: center;
+}
+.vault-result-empty {
+  margin: auto;
+  text-align: center;
+}
+.vault-earnings-reveal {
+  display: grid;
+  place-content: center;
+  min-width: 0;
+  padding-bottom: 5svh;
+  text-align: center;
+  overflow: clip;
+}
+.vault-earnings-copy {
+  display: grid;
+  gap: 10px;
+}
+.vault-earnings-copy p {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 32px);
+}
+.vault-earnings-counter {
+  font-size: clamp(28px, 10vw, 136px);
+  line-height: 1.02;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--color-primary);
+}
+.vault-earnings-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 @media (max-width: 600px) {
   .slide.slide-visual {

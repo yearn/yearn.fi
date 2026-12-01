@@ -3,6 +3,7 @@ import { chartGeometry } from '@wrapped/lib/chart'
 import { activityAxisMax, activityTypes, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import { type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 
 function textLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
   return text.split(/\s+/).reduce<string[]>(
@@ -61,7 +62,8 @@ function drawVaultBreakdown(
   ctx.font = '22px Aeonik'
   ctx.textAlign = 'left'
   const unit = isBalanceCard(card.id) ? 'usd' : 'index'
-  breakdown.series.forEach(({ key, color, label, partialAtClose }, index) => {
+  const legendSeries = unit === 'usd' ? vaultsByClosingBalance(breakdown) : breakdown.series
+  legendSeries.forEach(({ key, color, label, partialAtClose }, index) => {
     const x = 120 + (index % 3) * 330
     const y = 836 + Math.floor(index / 3) * 36
     ctx.fillStyle = color

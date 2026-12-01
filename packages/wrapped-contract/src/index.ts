@@ -10,6 +10,20 @@ const recapBundleAddresses = z
 export const wrappedBundleRequestSchema = z.object({ addresses: recapBundleAddresses, timeZone: z.string().optional() })
 const count = finite.int().nonnegative()
 const point = z.object({ date: z.iso.date(), value: finite.nullable() })
+const resultVault = z.object({ chainId: count, address: performanceAddress, label: z.string().max(200) })
+const vaultResults = z.object({
+  vaultCount: count,
+  pps: z.object({
+    covered: count,
+    winner: resultVault.extend({ pct: finite, points: z.array(point).max(367) }).nullable()
+  }),
+  earnings: z.object({
+    covered: count,
+    totalUsd: finite.nullable(),
+    winner: resultVault.extend({ usd: finite, points: z.array(point).max(367).optional() }).nullable()
+  })
+})
+export type TWrappedVaultResults = z.infer<typeof vaultResults>
 const balanceCoverage = z.enum(['complete', 'partial', 'unavailable'])
 export type TBalanceCoverage = z.infer<typeof balanceCoverage>
 const activityCounts = z.object({
@@ -49,6 +63,7 @@ const localActivityHours = z
   )
 export type TLocalActivityHours = z.infer<typeof localActivityHours>
 const highlights = z.object({
+  vaultResults: vaultResults.optional(),
   depositChains: z.array(z.object({ id: count, name: z.string().max(80) })).max(30),
   vaultBalances: z
     .array(

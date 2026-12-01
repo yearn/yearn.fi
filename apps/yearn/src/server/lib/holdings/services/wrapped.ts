@@ -25,6 +25,7 @@ import {
   type TSettledAddressScopedContext
 } from '@/server/lib/holdings/services/settledHoldingsContext'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
+import { getWrappedVaultResults } from '@/server/lib/holdings/services/wrappedVaultResults'
 import { SUPPORTED_CHAINS } from '@/server/lib/holdings/types'
 
 const START = Date.UTC(2026, 0, 1) / 1000
@@ -192,7 +193,19 @@ async function buildWrapped(
     const timestamps = generateDailyTimestampsFromRange(START, end).map((ts) =>
       Math.min(end, toSettledDayTimestamp(ts))
     )
-    const vaultBalances = await getSettledVaultBalances(context, index, timestamps).catch(() => undefined)
+    const [vaultBalances, vaultResults] = await Promise.all([
+      getSettledVaultBalances(context, index, timestamps).catch(() => undefined),
+      getWrappedVaultResults({
+        context,
+        index,
+        vaults,
+        timestamps,
+        start: START,
+        end,
+        events: events.filter((event) => event.blockTimestamp >= START),
+        bundleMembers: addresses && addresses.length > 1 ? new Set(addresses) : undefined
+      }).catch(() => undefined)
+    ])
     const snapshotsByDate = new Map(vaultBalances?.map((snapshot) => [snapshot.date, snapshot]))
     const monthEnds = monthly.map((_, month) => date(Math.min(end, Date.UTC(2026, month + 1, 1) / 1000 - 1)))
     const chainBalances = chainIds.length
@@ -206,7 +219,7 @@ async function buildWrapped(
           }
         })
       : []
-    return { depositChains, chainBalances, ...(vaultBalances ? { vaultBalances } : {}), goTo: ranking[0] ?? null }
+    return { depositChains, chainBalances, vaultBalances, vaultResults, goTo: ranking[0] ?? null }
   }
   const issues = [
     ...(returns.partial

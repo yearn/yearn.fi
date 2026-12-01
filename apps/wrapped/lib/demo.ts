@@ -29,7 +29,37 @@ export const demo: TWrapped = {
         { chainId: 8453, usd: month < 2 ? 0 : 330 + (month - 2) * 33 }
       ]
     })),
-    goTo: { chainId: 1, address: '0x1111111111111111111111111111111111111111', label: 'USDC', deposits: 7 }
+    goTo: { chainId: 1, address: '0x1111111111111111111111111111111111111111', label: 'USDC', deposits: 7 },
+    vaultResults: {
+      vaultCount: 3,
+      pps: {
+        covered: 3,
+        winner: {
+          chainId: 8453,
+          address: '0x2222222222222222222222222222222222222222',
+          label: 'WETH',
+          pct: 11.8,
+          points: Array.from({ length: 180 }, (_, day) => ({
+            date: new Date(Date.UTC(2026, 10, 16 - 179 + day)).toISOString().slice(0, 10),
+            value: 100 + 11.8 * (day / 179) ** 1.4 + 0.35 * Math.sin((day / 179) * Math.PI * 6)
+          }))
+        }
+      },
+      earnings: {
+        covered: 3,
+        totalUsd: 184.75,
+        winner: {
+          chainId: 1,
+          address: '0x1111111111111111111111111111111111111111',
+          label: 'USDC',
+          usd: 105.24,
+          points: Array.from({ length: 321 }, (_, day) => ({
+            date: new Date(Date.UTC(2025, 11, 31 + day)).toISOString().slice(0, 10),
+            value: day === 320 ? 105.24 : 105.24 * (day / 320) ** 1.3 + 0.6 * Math.sin(day / 12)
+          }))
+        }
+      }
+    }
   },
   return: {
     pct: 7.42,

@@ -1,9 +1,26 @@
 import { demo } from '@wrapped/lib/demo'
-import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
+import { buildVaultBalanceBreakdown, vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 import { getPortfolioGrowthVaultKey } from '@yearn/wrapped-contract/growth-contributions'
 import { describe, expect, it } from 'vitest'
 
 describe('vault balance breakdown', () => {
+  it('ranks the legend by closing balance and places unavailable balances after zero', () => {
+    const vaults = Array.from({ length: 4 }, (_, index) => ({
+      chainId: 1,
+      address: `0x${String(index + 1).padStart(40, '0')}`
+    }))
+    const { breakdown } = buildVaultBalanceBreakdown(
+      [
+        { date: '2026-01-01', vaults: vaults.map((vault, index) => ({ ...vault, usd: 1000 - index })) },
+        { date: '2026-11-30', vaults: vaults.map((vault, index) => ({ ...vault, usd: [0, 7, null, 500][index]! })) }
+      ],
+      []
+    )!
+    const closing = breakdown!.data.at(-1)!
+    expect(vaultsByClosingBalance(breakdown!).map(({ key }) => closing[key])).toEqual([500, 7, 0, null])
+    expect(breakdown!.series.map(({ key }) => closing[key])).toEqual([0, 7, null, 500])
+  })
+
   it('retains a closed vault, preserves unknown values, and reconciles each visible stack with the balance', () => {
     const [first, second] = demo.vaults
     const firstKey = getPortfolioGrowthVaultKey(first!.chainId, first!.address)

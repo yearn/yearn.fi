@@ -6,15 +6,18 @@ import { parseWrapped } from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
 
 describe('Wrapped stories', () => {
-  it('opens with the greeting and ends with More vault stats', () => {
+  it('shows total earnings immediately after the vault carousel', () => {
     const cards = buildCards(demo)
     expect(cards.map((card) => card.id)).toEqual([
       'identity',
       'vaults',
+      'total-earnings',
       'return',
       'return-breakdown',
       'balance',
       'balance-breakdown',
+      'best-pps',
+      'top-earnings',
       'rhythm',
       'rhythm-breakdown',
       'hours',
@@ -25,6 +28,22 @@ describe('Wrapped stories', () => {
       '320 days',
       '7 deposits'
     ])
+  })
+  it('uses separate measures for the PPS and dollar yield winners', () => {
+    const cards = buildCards(demo)
+    expect(cards.find(({ id }) => id === 'best-pps')).toMatchObject({
+      resultVault: { label: 'WETH' },
+      value: '+11.80%'
+    })
+    expect(cards.find(({ id }) => id === 'top-earnings')).toMatchObject({
+      resultVault: { label: 'USDC' },
+      value: '$105.24'
+    })
+    expect(cards.find(({ id }) => id === 'top-earnings')?.chart?.at(-1)).toEqual({
+      label: demo.period.end,
+      value: 105.24
+    })
+    expect(cards.find(({ id }) => id === 'total-earnings')?.line).toBe('You earned $184.75 this year from your vaults.')
   })
   it.each([
     [null, 'Unavailable'],

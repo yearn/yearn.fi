@@ -1,5 +1,6 @@
 'use client'
 
+import { ChartLegend } from '@wrapped/components/ChartLegend'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { formatNumber } from '@wrapped/lib/experiments'
 import { dollars, longestHold } from '@wrapped/lib/highlights'
@@ -98,21 +99,26 @@ function ChainBalances({ data, year }: { data?: TWrappedHighlights; year: number
             })}
           </div>
           <div className="highlight-chain-legend">
-            <p>USD balances on deposit chains</p>
-            <dl>
-              {chains.map(({ id, name, color, usd, partial }) => (
-                <div key={id}>
-                  <dt>
-                    <span aria-hidden="true" style={{ backgroundColor: color }} />
-                    {name}
-                  </dt>
-                  <dd>
-                    {usd === null ? 'Unavailable' : dollars(usd)}
-                    {usd !== null && partial && <small className="highlight-balance-status"> · Partial</small>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <ChartLegend
+              items={chains}
+              heading={<p>USD balances on deposit chains</p>}
+              renderItems={(entries) => (
+                <dl className="chart-legend-items">
+                  {entries.map(({ id, name, color, usd, partial }) => (
+                    <div key={id}>
+                      <dt>
+                        <span aria-hidden="true" style={{ backgroundColor: color }} />
+                        <span>{name}</span>
+                      </dt>
+                      <dd>
+                        {usd === null ? 'Unavailable' : dollars(usd)}
+                        {usd !== null && partial && <small className="highlight-balance-status"> · Partial</small>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            />
           </div>
         </div>
       )}

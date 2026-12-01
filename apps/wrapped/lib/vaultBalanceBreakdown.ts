@@ -16,6 +16,19 @@ import {
 
 type TVaultBalanceHistory = NonNullable<TWrappedHighlights['vaultBalances']>
 
+export function vaultsByClosingBalance(breakdown: TStackedTimeline): TStackedTimeline['series'] {
+  const closing = breakdown.data.at(-1)
+  const balance = (key: string) => {
+    const value = closing?.[key]
+    return typeof value === 'number' ? value : -Infinity
+  }
+  return breakdown.series.toSorted((left, right) => {
+    const leftBalance = balance(left.key)
+    const rightBalance = balance(right.key)
+    return leftBalance === rightBalance ? 0 : rightBalance - leftBalance
+  })
+}
+
 export function buildVaultBalanceBreakdown(
   history: TVaultBalanceHistory | undefined,
   recapVaults: TWrapped['vaults'],
