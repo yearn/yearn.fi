@@ -12,10 +12,17 @@ import {
   buildProtocolReturnHistoryWithFamilies,
   buildProtocolReturnLedgers,
   buildReceiptPriceRequests,
+  getAnnualVaultEarnings,
   type HoldingsPnLSimpleVault,
   materializeProtocolReturnVaults
 } from './pnlSimple'
 import type { TRawPnlEvent } from './pnlTypes'
+import * as prices from './prices'
+
+vi.mock('./graphql', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./graphql')>()),
+  fetchActivityEventsByTransactionHashes: vi.fn(async () => ({ deposits: [], withdrawals: [], transfers: [] }))
+}))
 
 vi.mock('viem', async (importOriginal) => {
   const original = await importOriginal<typeof import('viem')>()
@@ -164,6 +171,81 @@ function baseEvent(overrides: Partial<TRawPnlEvent>): TRawPnlEvent {
     ...overrides
   } as TRawPnlEvent
 }
+
+describe('Wrapped annual vault earnings', () => {
+  it('excludes prior gains and principal and values yield at exit and closing asset prices', async () => {
+    const start = Date.UTC(2026, 0, 1) / 1000
+    const end = start + 4 * 86400 - 1
+    const exit = start + 86400
+    const snapshots = [start + 86400 - 1, start + 2 * 86400 - 1, start + 3 * 86400 - 1]
+    const events = [
+      baseEvent({
+        id: 'deposit',
+        kind: 'deposit',
+        blockTimestamp: start,
+        receiver: USER,
+        shares: 10n * ONE,
+        assets: 20n * ONE
+      }),
+      baseEvent({
+        id: 'withdraw',
+        kind: 'withdrawal',
+        blockTimestamp: exit,
+        owner: USER,
+        sender: USER,
+        shares: 5n * ONE,
+        assets: 15n * ONE
+      })
+    ]
+    const historicalPrices = vi
+      .spyOn(prices, 'fetchHistoricalPricesForTokenTimestamps')
+      .mockResolvedValueOnce(
+        new Map([
+          [
+            ASSET_PRICE_KEY,
+            new Map([
+              [exit, 2],
+              [end, 3]
+            ])
+          ]
+        ])
+      )
+      .mockResolvedValueOnce(new Map([[ASSET_PRICE_KEY, new Map([[snapshots[1]!, 2]])]]))
+      .mockResolvedValueOnce(new Map([[ASSET_PRICE_KEY, new Map([[end, 3]])]]))
+    const inputs = {
+      userAddress: USER,
+      events,
+      metadata,
+      start,
+      end,
+      timestamps: [...snapshots, end],
+      index: new Map([
+        [VAULT_KEY, { timestamps: [start - 1, start, exit], balances: [10n * ONE, 20n * ONE, 15n * ONE] }]
+      ]),
+      positions: [{ chainId: 1, address: VAULT, openingShares: 10n * ONE, closingShares: 15n * ONE }],
+      ppsData: new Map([
+        [
+          VAULT_KEY,
+          new Map([
+            [start - 86400, 1],
+            [start - 1, 2],
+            [exit, 3],
+            [end, 4]
+          ])
+        ]
+      ])
+    }
+    try {
+      // 5 underlying earned on the closed shares and 30 on the remaining shares.
+      const earnings = await getAnnualVaultEarnings(inputs)
+      expect(earnings.totals.get(VAULT_KEY)).toBe(100)
+      expect(earnings.winnerHistory?.points.map(({ value }) => value)).toEqual([0, 0, 40, null, 100])
+      expect((await getAnnualVaultEarnings(inputs)).totals.get(VAULT_KEY)).toBeNull()
+    } finally {
+      historicalPrices.mockRestore()
+    }
+  })
+})
 
 function materializeVault(args: {
   events: TRawPnlEvent[]

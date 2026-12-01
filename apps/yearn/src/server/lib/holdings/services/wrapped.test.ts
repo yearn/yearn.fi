@@ -31,6 +31,9 @@ vi.mock('@/server/lib/holdings/services/settledHoldingsContext', async (importOr
   ...(await importOriginal<typeof import('@/server/lib/holdings/services/settledHoldingsContext')>()),
   getSettledAddressScopedContext: mocks.context
 }))
+vi.mock('@/server/lib/holdings/services/wrappedVaultResults', () => ({
+  getWrappedVaultResults: vi.fn(async () => undefined)
+}))
 
 const START = Date.UTC(2026, 0, 1) / 1000
 const DAY = 86400

@@ -1,10 +1,12 @@
 'use client'
 
+import { ChartLegend } from '@wrapped/components/ChartLegend'
 import { Note } from '@wrapped/components/ScreenPrimitives'
 import { percent } from '@wrapped/lib/experiments'
 import { dollars } from '@wrapped/lib/highlights'
 import { portfolioGainsAt, type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 import { type KeyboardEvent, type PointerEvent, useId, useMemo, useState } from 'react'
 
 export function PerformanceTimeline({
@@ -13,6 +15,7 @@ export function PerformanceTimeline({
   baselineDate = null,
   coverageNote,
   interactive = false,
+  vaultMetric,
   dateLabels,
   breakdown = null,
   showBreakdown = false
@@ -22,6 +25,7 @@ export function PerformanceTimeline({
   baselineDate?: string | null
   coverageNote?: string
   interactive?: boolean
+  vaultMetric?: 'pps' | 'earnings'
   dateLabels?: [string, string]
   breakdown?: TStackedTimeline | null
   showBreakdown?: boolean
@@ -31,9 +35,10 @@ export function PerformanceTimeline({
   const [hoveredBand, setHoveredBand] = useState<string | null>(null)
   const [selectedBand, setSelectedBand] = useState<string | null>(null)
   const highlightedBand = showBreakdown ? (hoveredBand ?? selectedBand) : null
-  const inspectDates = interactive && !showBreakdown
+  const inspectDates = interactive && !showBreakdown && vaultMetric !== 'pps'
   const dateIndex = inspectDates ? active : null
   const isBalance = unit === 'usd'
+  const isEarnings = vaultMetric === 'earnings'
   const bandInteractions = (key: string) => ({
     onPointerEnter: (event: PointerEvent) => {
       if (event.pointerType === 'mouse') setHoveredBand(key)
@@ -42,11 +47,10 @@ export function PerformanceTimeline({
     onClick: () => setSelectedBand((current) => (current === key ? null : key))
   })
   const geometry = useMemo(() => {
+    const values = points.flatMap(({ value }) => (value === null ? [] : [value]))
     const domain: [number, number] | undefined =
       breakdown?.domain ??
-      (interactive && unit === 'usd'
-        ? [0, Math.max(0, ...points.flatMap(({ value }) => (value === null ? [] : [value])))]
-        : undefined)
+      (interactive && unit === 'usd' ? [Math.min(0, ...values), Math.max(0, ...values)] : undefined)
     return timelineGeometry(points, domain)
   }, [points, breakdown, interactive, unit])
   const bands = useMemo(
@@ -76,6 +80,7 @@ export function PerformanceTimeline({
   const coordinate = dateIndex === null ? null : geometry.coordinates[dateIndex]
   const gains = dateIndex === null || unit === 'usd' ? null : portfolioGainsAt(points, dateIndex, baselineDate)
   const closingBreakdown = breakdown?.data.at(-1)
+  const legendSeries = breakdown && (isBalance ? vaultsByClosingBalance(breakdown) : breakdown.series)
   const endpoints = [
     { label: 'Start', point: points[0] },
     { label: 'End', point: points.at(-1) }
@@ -101,13 +106,15 @@ export function PerformanceTimeline({
   if (finiteIndexes.length < (isBalance ? 1 : 2))
     return (
       <Note>
-        {showBreakdown
-          ? isBalance
-            ? 'Vault balances are unavailable.'
-            : 'Vault contributions are unavailable.'
-          : unit === 'usd'
-            ? 'Balance history is unavailable.'
-            : 'Not enough complete observations to plot this history.'}
+        {isEarnings
+          ? 'Vault earnings history is unavailable.'
+          : showBreakdown
+            ? isBalance
+              ? 'Vault balances are unavailable.'
+              : 'Vault contributions are unavailable.'
+            : unit === 'usd'
+              ? 'Balance history is unavailable.'
+              : 'Not enough complete observations to plot this history.'}
       </Note>
     )
   return (
@@ -131,17 +138,21 @@ export function PerformanceTimeline({
         preserveAspectRatio={interactive ? 'none' : 'xMidYMid meet'}
         role="img"
         aria-label={
-          interactive
-            ? showBreakdown
-              ? isBalance
-                ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
-                : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
-              : unit === 'usd'
-                ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
-                : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
-            : unit === 'usd'
-              ? 'Actual settled portfolio value over time'
-              : 'Actual vault performance index during held intervals'
+          vaultMetric === 'pps'
+            ? 'Vault price per share indexed to 100, during held periods'
+            : isEarnings
+              ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
+              : interactive
+                ? showBreakdown
+                  ? isBalance
+                    ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
+                    : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
+                  : unit === 'usd'
+                    ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
+                    : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
+                : unit === 'usd'
+                  ? 'Actual settled portfolio value over time'
+                  : 'Actual vault performance index during held intervals'
         }
         tabIndex={inspectDates ? 0 : undefined}
         aria-describedby={showBreakdown ? `${id}-breakdown` : point ? `${id}-tooltip` : undefined}
@@ -261,7 +272,9 @@ export function PerformanceTimeline({
             </>
           ) : (
             <div>
-              <span>{point.coverage === 'partial' ? 'Partial balance' : 'Balance'}</span>
+              <span>
+                {isEarnings ? 'Earnings to date' : point.coverage === 'partial' ? 'Partial balance' : 'Balance'}
+              </span>
               <strong>{format(point.value)}</strong>
             </div>
           )}
@@ -271,7 +284,15 @@ export function PerformanceTimeline({
         <div className="monthly-activity-details timeline-data">
           <div className="timeline-data-panel" inert={showBreakdown} aria-hidden={showBreakdown}>
             <div className="monthly-detail-period">
-              <strong>{isBalance ? 'Portfolio balance' : 'Growth Index'}</strong>
+              <strong>
+                {isEarnings
+                  ? 'Cumulative earnings (USD)'
+                  : vaultMetric === 'pps'
+                    ? 'Price per share index'
+                    : isBalance
+                      ? 'Portfolio balance'
+                      : 'Growth Index'}
+              </strong>
             </div>
             <dl className="monthly-detail-stats">
               {endpoints.map(({ label, point }) => (
@@ -288,42 +309,50 @@ export function PerformanceTimeline({
             inert={!showBreakdown}
             aria-hidden={!showBreakdown}
           >
-            <div className="monthly-detail-period">
-              <strong>{isBalance ? 'Closing vault balances' : 'Vault contributions'}</strong>
-            </div>
-            {bands?.length ? (
-              <ul>
-                {bands.map(({ key, label, color, partialAtClose }) => (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      title={label}
-                      aria-pressed={selectedBand === key}
-                      data-highlighted={highlightedBand === key}
-                      {...bandInteractions(key)}
-                    >
-                      <span className="timeline-vault-name">
-                        <i aria-hidden="true" style={{ backgroundColor: color }} />
-                        <span>{label}</span>
-                      </span>
-                      <span className="timeline-vault-value">
-                        {formatStackValue(closingBreakdown?.[key], unit, partialAtClose)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="timeline-no-vault-data">
-                {bands
-                  ? isBalance
-                    ? 'No vault balances.'
-                    : 'No vault changed the portfolio return.'
-                  : isBalance
-                    ? 'Vault balances are unavailable.'
-                    : 'Vault contributions are unavailable.'}
-              </p>
-            )}
+            <ChartLegend
+              key={String(showBreakdown)}
+              items={legendSeries ?? []}
+              heading={
+                <div className="monthly-detail-period">
+                  <strong>{isBalance ? 'Closing vault balances' : 'Vault contributions'}</strong>
+                </div>
+              }
+              renderItems={(entries) =>
+                entries.length ? (
+                  <ul className="chart-legend-items">
+                    {entries.map(({ key, label, color, partialAtClose }) => (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          title={label}
+                          aria-pressed={selectedBand === key}
+                          data-highlighted={highlightedBand === key}
+                          {...bandInteractions(key)}
+                        >
+                          <span className="timeline-vault-name">
+                            <i aria-hidden="true" style={{ backgroundColor: color }} />
+                            <span>{label}</span>
+                          </span>
+                          <span className="timeline-vault-value">
+                            {formatStackValue(closingBreakdown?.[key], unit, partialAtClose)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="timeline-no-vault-data">
+                    {bands
+                      ? isBalance
+                        ? 'No vault balances.'
+                        : 'No vault changed the portfolio return.'
+                      : isBalance
+                        ? 'Vault balances are unavailable.'
+                        : 'Vault contributions are unavailable.'}
+                  </p>
+                )
+              }
+            />
           </div>
           {(coverageNote || geometry.partialLine) && (
             <p className="timeline-coverage-note">{coverageNote ?? 'Dashed line shows partial balances.'}</p>

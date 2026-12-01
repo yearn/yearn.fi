@@ -1638,7 +1638,7 @@
   padding: 0;
   list-style: none;
 }
-.timeline-vault-legend button {
+.timeline-vault-legend li button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1675,7 +1675,7 @@
     flex: 0 0 auto;
     max-width: 100%;
   }
-  .timeline-vault-legend button {
+  .timeline-vault-legend li button {
     padding: 5px 8px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
@@ -1797,4 +1797,40 @@
   .monthly-bar-types {
     transition-property: none;
   }
+}
+.chart-legend {
+  min-width: 0;
+}
+.chart-legend-panel {
+  max-height: min(40cqh, 284px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.chart-legend[data-collapsible="true"] .chart-legend-items {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: none;
+  overflow: visible;
+  touch-action: auto;
+}
+.chart-legend-panel .timeline-vault-name span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chart-legend-toggle {
+  display: block;
+  min-width: 84px;
+  min-height: 28px;
+  margin: 6px auto 0;
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.chart-legend-toggle:hover {
+  background: var(--color-surface-secondary);
 }

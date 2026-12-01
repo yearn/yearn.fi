@@ -1,6 +1,12 @@
 import { dollars, longestHold } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
-import type { TBalanceCoverage, TLivePerformance, TLocalActivityHours, TWrapped } from '@yearn/wrapped-contract'
+import type {
+  TBalanceCoverage,
+  TLivePerformance,
+  TLocalActivityHours,
+  TWrapped,
+  TWrappedVaultResults
+} from '@yearn/wrapped-contract'
 
 export type TCard = {
   id: string
@@ -13,6 +19,10 @@ export type TCard = {
   chartKind?: 'line' | 'bars'
   activityByType?: TActivityBreakdownBar[]
   localHours?: TLocalActivityHours
+  resultVault?:
+    | NonNullable<TWrappedVaultResults['earnings']['winner']>
+    | NonNullable<TWrappedVaultResults['pps']['winner']>
+  earningsUsd?: number
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
@@ -37,6 +47,22 @@ export function buildCards(
   const { highlights } = payload
   const latestChainBalances = highlights?.chainBalances.at(-1)
   const goTo = highlights?.goTo
+  const results = highlights?.vaultResults
+  const ppsWinner = results?.pps.winner
+  const earningsWinner = results?.earnings.winner
+  const earningsUsd = results?.earnings.totalUsd ?? null
+  const coverageNote = (covered: number) =>
+    results && covered < results.vaultCount
+      ? `Includes ${covered} of ${results.vaultCount} vaults with available data.`
+      : ''
+  const ppsNote = coverageNote(results?.pps.covered ?? 0)
+  const earningsNote = coverageNote(results?.earnings.covered ?? 0)
+  const earningsLine =
+    earningsUsd === null
+      ? 'Vault earnings are unavailable.'
+      : earningsUsd < 0
+        ? `Your vaults lost ${dollars(-earningsUsd)} this year.`
+        : `You earned ${dollars(earningsUsd)} this year from your vaults.`
   const totalEvents = payload.activity.monthly.reduce((sum, month) => sum + month.count, 0)
   const busiest = payload.activity.monthly.toSorted((a, b) => b.count - a.count)[0]
   const closingBalance = balance.find(({ date }) => date === payload.period.end)
@@ -79,6 +105,15 @@ export function buildCards(
     },
     {
       ...common,
+      id: 'total-earnings',
+      title: earningsUsd === null ? 'Your vault earnings' : earningsUsd < 0 ? 'Your vaults lost' : 'You earned',
+      earningsUsd: earningsUsd ?? undefined,
+      value: earningsUsd === null ? 'Unavailable' : dollars(earningsUsd),
+      line: earningsLine,
+      note: earningsUsd === null ? '' : earningsNote
+    },
+    {
+      ...common,
       id: 'return',
       title: partialReturn ? 'Partial Portfolio Return' : 'Your Portfolio Return',
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
@@ -105,6 +140,30 @@ export function buildCards(
     },
     { ...balanceSlide, id: 'balance', title: 'Your Portfolio Balance' },
     { ...balanceSlide, id: 'balance-breakdown', title: 'Portfolio Balance by Vault' },
+    {
+      ...common,
+      id: 'best-pps',
+      title: 'Your best-performing vault',
+      resultVault: ppsWinner ?? undefined,
+      value: ppsWinner ? `${ppsWinner.pct > 0 ? '+' : ''}${ppsWinner.pct.toFixed(2)}%` : 'Unavailable',
+      line: ppsWinner
+        ? `${ppsWinner.label} · Price per share growth while you held it`
+        : 'Vault PPS history is unavailable.',
+      note: ppsWinner ? ppsNote : '',
+      chart: ppsWinner?.points.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line'
+    },
+    {
+      ...common,
+      id: 'top-earnings',
+      title: earningsWinner && earningsWinner.usd < 0 ? 'Your top vault by USD return' : 'Your highest-earning vault',
+      resultVault: earningsWinner ?? undefined,
+      value: earningsWinner ? dollars(earningsWinner.usd) : 'Unavailable',
+      line: earningsWinner ? `${earningsWinner.label} · Vault yield in USD` : 'Vault earnings are unavailable.',
+      note: earningsWinner ? earningsNote : '',
+      chart: earningsWinner?.points?.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line'
+    },
     {
       ...common,
       id: 'rhythm',

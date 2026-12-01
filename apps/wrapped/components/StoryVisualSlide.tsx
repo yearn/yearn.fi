@@ -6,6 +6,7 @@ import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
 import { VaultHighlights } from '@wrapped/components/VaultHighlights'
 import { VaultMarquee } from '@wrapped/components/VaultMarquee'
+import { VaultResultSlide } from '@wrapped/components/VaultResultSlide'
 import { isActivityCard, isBalanceCard, isHourlyActivityCard, isReturnCard, type TCard } from '@wrapped/lib/cards'
 import { explorePortfolio } from '@wrapped/lib/experiments'
 import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
@@ -27,6 +28,8 @@ export function StoryVisualSlide({
   breakdown: TPortfolioBreakdown | null
   balanceBreakdown?: TStackedTimeline | null
 }) {
+  if (card.id === 'best-pps' || card.id === 'top-earnings' || card.id === 'total-earnings')
+    return <VaultResultSlide card={card} vaultData={vaultData} />
   if (card.id === 'highlights')
     return (
       <>
