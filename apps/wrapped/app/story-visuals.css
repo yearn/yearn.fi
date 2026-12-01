@@ -1,5 +1,5 @@
 .slide.slide-visual {
-  --story-heading-size: clamp(32px, 5vw, 66px);
+  --story-heading-size: clamp(28px, 5.8cqw, 66px);
   --story-heading-lines: 1;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -33,6 +33,7 @@
   min-height: 0;
 }
 .highlight-card {
+  container-type: size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -45,7 +46,7 @@
 .highlight-card h2 {
   margin: 0;
   color: var(--wrapped-heading);
-  font-size: clamp(14px, 1.7vw, 22px);
+  font-size: clamp(14px, 5.1cqw, 36px);
   line-height: 1.15;
 }
 .highlight-card p {
@@ -68,12 +69,13 @@
 .highlight-ring {
   position: relative;
   aspect-ratio: 1;
-  height: min(100%, 36svh, 100cqw);
+  height: min(100%, 100cqw);
+  container-type: inline-size;
   justify-self: center;
 }
 .highlight-donut {
   position: absolute;
-  inset: 18%;
+  inset: 16%;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -92,10 +94,10 @@
 }
 .highlight-donut-center time {
   color: var(--color-text-secondary);
-  font-size: clamp(9px, 1.1vw, 12px);
+  font-size: clamp(9px, 3.6cqw, 22px);
 }
 .highlight-donut-center strong {
-  font-size: clamp(10px, 1.7vw, 24px);
+  font-size: clamp(10px, 7.6cqw, 48px);
   font-variant-numeric: tabular-nums;
 }
 .highlight-balance-status {
@@ -104,19 +106,19 @@
   font-weight: 600;
 }
 .highlight-donut-center .highlight-balance-status {
-  font-size: clamp(8px, 1vw, 11px);
+  font-size: clamp(8px, 3cqw, 15px);
 }
 .highlight-month {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 36px;
-  height: 28px;
+  width: 12%;
+  height: 9%;
   padding: 0;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: clamp(10px, 3.5cqw, 20px);
 }
 .highlight-month[aria-pressed="true"] {
   background: color-mix(in srgb, var(--color-primary) 10%, transparent);
@@ -125,11 +127,11 @@
 }
 .highlight-chain-legend {
   justify-self: center;
-  width: min(100%, 290px);
+  width: 100%;
   min-width: 0;
   max-height: 42cqh;
   overflow-y: auto;
-  font-size: 12px;
+  font-size: clamp(12px, 3.25cqw, 22px);
 }
 .highlight-chain-legend p {
   margin-bottom: 8px;
@@ -175,24 +177,25 @@
   overflow-wrap: anywhere;
 }
 .highlight-stat {
-  justify-content: center;
-  gap: clamp(10px, 2svh, 22px);
+  justify-content: space-evenly;
+  gap: 0.5em;
 }
 .highlight-vault {
+  --highlight-logo-size: clamp(20px, min(11.5cqw, 26.5cqh), 90px);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
+  gap: 4cqw;
   min-height: 0;
 }
 .slide-visual .highlight-vault .marquee-logo,
 .slide-visual .highlight-vault .marquee-logo > .marquee-asset {
-  width: var(--highlight-logo-size, clamp(44px, 6vw, 72px));
-  height: var(--highlight-logo-size, clamp(44px, 6vw, 72px));
+  width: var(--highlight-logo-size);
+  height: var(--highlight-logo-size);
 }
 .highlight-vault .highlight-vault-name {
   color: var(--wrapped-heading);
-  font-size: clamp(20px, 2.25vw, 30px);
+  font-size: clamp(19px, 6.3cqw, 46px);
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: -0.045em;
@@ -200,7 +203,7 @@
 }
 .highlight-vault .highlight-vault-symbol {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: clamp(11px, 2.9cqw, 20px);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -226,7 +229,6 @@
     display: grid;
     grid-template: "dial heading" auto "dial legend" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr);
     gap: 4px 12px;
-    container-type: size;
   }
   .highlight-chains h2 {
     grid-area: heading;
@@ -237,7 +239,7 @@
   .highlight-ring {
     grid-area: dial;
     align-self: center;
-    width: min(100%, 170px, 100cqh);
+    width: min(100%, 100cqh);
     height: auto;
   }
   .highlight-donut-center {
@@ -276,10 +278,11 @@
     flex-shrink: 0;
   }
   .highlight-stat {
+    justify-content: center;
     gap: clamp(6px, 1.7svh, 16px);
   }
   .highlight-vault {
-    --highlight-logo-size: clamp(38px, 12vw, 56px);
+    --highlight-logo-size: clamp(16px, min(11cqw, 24cqh), 47px);
     gap: 10px;
   }
   .highlight-vault .highlight-vault-name {
@@ -419,6 +422,7 @@
   inset: 0;
 }
 .slide-visual .screen-content[data-view="vaults"] {
+  container-type: size;
   justify-content: center;
 }
 .slide-visual .screen-content.vault-result {
@@ -443,6 +447,7 @@
 }
 .vault-result-identity .marquee-logo {
   flex-shrink: 0;
+  zoom: 0.75;
 }
 .vault-result-metric {
   display: grid;
@@ -541,25 +546,6 @@
     padding-bottom: 16px;
     gap: 16px;
   }
-  .slide-visual .screen-content[data-view="vaults"] {
-    gap: 16px;
-  }
-  .slide-visual .vault-marquee {
-    gap: 12px;
-  }
-  .slide-visual .marquee-card {
-    min-height: 124px;
-    padding: 16px;
-  }
-  .slide-visual .marquee-name strong {
-    font-size: 14px;
-  }
-  .slide-visual .marquee-return b {
-    font-size: 16px;
-  }
-  .slide-visual .marquee-return small {
-    font-size: 9px;
-  }
 }
 @media (max-height: 670px) {
   .slide.slide-visual {
@@ -570,22 +556,39 @@
   .slide-visual .screen-content {
     gap: 12px;
   }
+}
+@media (width > 600px) {
   .slide-visual .vault-marquee {
-    gap: 8px;
+    font-size: clamp(11px, 3.4cqh, 30px);
+    gap: 1em;
+  }
+  .slide-visual .marquee-group {
+    gap: 1em;
+    padding-right: 1em;
   }
   .slide-visual .marquee-card {
-    grid-template-columns: 36px minmax(0, 1fr);
-    min-height: 92px;
-    padding: 8px;
-    gap: 6px 10px;
+    width: 17em;
+    min-height: 9.25em;
+    padding: 1em;
+    grid-template-columns: 2.8em minmax(0, 1fr);
+    gap: 0.6em 1em;
   }
   .slide-visual .marquee-logo,
   .slide-visual .marquee-logo > .marquee-asset {
-    width: 36px;
-    height: 36px;
+    width: 2.8em;
+    height: 2.8em;
   }
-  .slide-visual .marquee-name strong {
-    font-size: 12px;
+  .slide-visual .marquee-logo > .marquee-chain {
+    width: 1em;
+    height: 1em;
+  }
+  .slide-visual .marquee-name strong,
+  .slide-visual .marquee-return b {
+    font-size: 1.05em;
+  }
+  .slide-visual .marquee-name small,
+  .slide-visual .marquee-return small {
+    font-size: max(9px, 0.68em);
   }
 }
 .slide-visual .marquee-lane-mobile {
@@ -593,7 +596,7 @@
 }
 @media (max-width: 600px) {
   .slide-visual .vault-marquee {
-    --marquee-card-height: 64px;
+    --marquee-card-height: clamp(60px, 15cqh, 112px);
     --marquee-mobile-gap: 10px;
     display: flex;
     gap: var(--marquee-mobile-gap);
@@ -666,7 +669,7 @@
     font-size: 14px;
   }
   .slide-visual .vault-marquee-columns {
-    --marquee-card-height: 152px;
+    --marquee-card-height: clamp(138px, 32cqh, 224px);
     flex-direction: row;
     align-items: flex-start;
   }
