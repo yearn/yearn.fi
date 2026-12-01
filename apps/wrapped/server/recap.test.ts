@@ -22,6 +22,17 @@ describe('Wrapped transport', () => {
     expect(response.headers.get('Cache-Control')).toContain('private, no-store')
     expect(fetch.mock.calls[0]![0].pathname).toBe('/api/holdings/wrapped')
   })
+  it('forwards one browser time zone with the wallet recap request', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(demo))
+    vi.stubGlobal('fetch', fetch)
+    const request = (zone: string) =>
+      new Request(`http://wrapped.test/api/recap?address=${demo.address}&timeZone=${zone}`)
+    expect((await GET(request('not-a-zone'))).status).toBe(400)
+    expect((await GET(request('UTC&timeZone=UTC'))).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+    expect((await GET(request('Asia%2FKathmandu'))).status).toBe(200)
+    expect(fetch.mock.calls[0]![0].searchParams.get('timeZone')).toBe('Asia/Kathmandu')
+  })
   it('rejects malformed addresses and unsupported years before fetching', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)

@@ -3,6 +3,104 @@ import { z } from 'zod'
 const finite = z.number().finite()
 const count = finite.int().nonnegative()
 const point = z.object({ date: z.iso.date(), value: finite.nullable() })
+const balanceCoverage = z.enum(['complete', 'partial', 'unavailable'])
+export type TBalanceCoverage = z.infer<typeof balanceCoverage>
+const activityCounts = z.object({
+  deposits: count,
+  withdrawals: count,
+  transfers: count,
+  stakes: count,
+  unstakes: count
+})
+export type TActivityCounts = z.infer<typeof activityCounts>
+export const emptyActivityCounts = (): TActivityCounts => ({
+  deposits: 0,
+  withdrawals: 0,
+  transfers: 0,
+  stakes: 0,
+  unstakes: 0
+})
+const totalActivityCounts = (counts: TActivityCounts) => Object.values(counts).reduce((sum, value) => sum + value, 0)
+const activityMonth = z
+  .object({ month: z.string().regex(/^2026-\d{2}$/), count, byType: activityCounts.optional() })
+  .refine((month) => !month.byType || totalActivityCounts(month.byType) === month.count, {
+    message: 'Activity type counts must add up to the monthly total.',
+    path: ['byType']
+  })
+const localActivityHours = z
+  .object({
+    timeZone: z.string().min(1).max(128),
+    counts: z.array(count).length(24),
+    byType: z.array(activityCounts).length(24).optional()
+  })
+  .refine(
+    ({ counts, byType }) => !byType || byType.every((hour, index) => totalActivityCounts(hour) === counts[index]),
+    {
+      message: 'Activity type counts must add up to each local hourly total.',
+      path: ['byType']
+    }
+  )
+export type TLocalActivityHours = z.infer<typeof localActivityHours>
+const highlights = z.object({
+  depositChains: z.array(z.object({ id: count, name: z.string().max(80) })).max(30),
+  vaultBalances: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        vaults: z.array(
+          z.object({
+            chainId: count,
+            address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+            usd: finite.nonnegative().nullable()
+          })
+        )
+      })
+    )
+    .max(366)
+    .optional(),
+  chainBalances: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        values: z
+          .array(
+            z.object({ chainId: count, usd: finite.nonnegative().nullable(), coverage: balanceCoverage.optional() })
+          )
+          .max(30)
+      })
+    )
+    .max(12),
+  goTo: z
+    .object({
+      chainId: count,
+      address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+      label: z.string().max(200),
+      deposits: count.positive()
+    })
+    .nullable()
+})
+export type TWrappedHighlights = z.infer<typeof highlights>
+type TActivityEvent = { timestamp: number; type: keyof TActivityCounts }
+
+export function localHourClock(timeZone: string): Intl.DateTimeFormat | null {
+  if (timeZone.length > 128) return null
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', hourCycle: 'h23' })
+  } catch {
+    return null
+  }
+}
+
+export function buildLocalActivityHours(events: TActivityEvent[], clock: Intl.DateTimeFormat): TLocalActivityHours {
+  const counts = Array.from({ length: 24 }, () => 0)
+  const byType = Array.from({ length: 24 }, emptyActivityCounts)
+  events.forEach(({ timestamp, type }) => {
+    const hour = Number(clock.format(timestamp * 1000))
+    counts[hour]! += 1
+    byType[hour]![type] += 1
+  })
+  return { timeZone: clock.resolvedOptions().timeZone, counts, byType }
+}
 export const wrappedSchema = z
   .object({
     version: z.literal(2),
@@ -16,11 +114,13 @@ export const wrappedSchema = z
       chains: z.array(z.object({ id: count, name: z.string().max(80) })).max(30)
     }),
     firstActivity: count.nullable(),
+    highlights: highlights.optional(),
     return: z.object({
       pct: finite.nullable(),
       baselineDate: z.iso.date().nullable(),
       isComplete: z.boolean(),
-      points: z.array(point).max(367)
+      points: z.array(point).max(367),
+      partial: z.object({ pct: finite, points: z.array(point).max(367) }).optional()
     }),
     vaults: z
       .array(
@@ -31,6 +131,7 @@ export const wrappedSchema = z
           heldDays: finite.nonnegative(),
           longestStreakDays: finite.nonnegative(),
           stillHolding: z.boolean(),
+          hasDailyPosition: z.boolean().optional(),
           isComplete: z.boolean()
         })
       )
@@ -39,11 +140,23 @@ export const wrappedSchema = z
       deposits: count,
       withdrawals: count,
       transfers: count,
-      monthly: z.array(z.object({ month: z.string().regex(/^2026-\d{2}$/), count })).max(12),
-      hours: z.array(count).length(24)
+      monthly: z.array(activityMonth).max(12),
+      hours: z.array(count).length(24),
+      localHours: localActivityHours.optional()
     })
   })
   .superRefine((payload, context) => {
+    const { hours, localHours } = payload.activity
+    if (
+      localHours &&
+      localHours.counts.reduce((sum, count) => sum + count, 0) !== hours.reduce((sum, count) => sum + count, 0)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Local and UTC hourly totals must describe the same events.',
+        path: ['activity', 'localHours']
+      })
+    }
     if (payload.return.pct !== null && (!payload.return.isComplete || payload.return.baselineDate === null)) {
       context.addIssue({
         code: 'custom',
@@ -58,6 +171,13 @@ export const wrappedSchema = z
         path: ['return', 'pct']
       })
     }
+    if (payload.return.partial && (payload.return.isComplete || payload.return.baselineDate === null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'A partial return requires incomplete index coverage and a baseline.',
+        path: ['return', 'partial']
+      })
+    }
   })
 
 export type TWrapped = z.infer<typeof wrappedSchema>
@@ -65,3 +185,117 @@ export type TWrapped = z.infer<typeof wrappedSchema>
 export function parseWrapped(input: unknown): TWrapped {
   return wrappedSchema.parse(input)
 }
+
+const performanceAddress = z.string().regex(/^0x[a-fA-F0-9]{40}$/)
+const performanceDate = z.iso.date()
+export const livePerformanceSchema = z.object({
+  address: performanceAddress,
+  generatedAt: z.iso.datetime(),
+  end: performanceDate,
+  issues: z.array(z.string()),
+  snapshots: z.array(
+    z.object({
+      date: performanceDate,
+      totalUsd: finite.nullable(),
+      complete: z.boolean(),
+      vaults: z.array(
+        z.object({ chainId: z.number().int(), address: performanceAddress, label: z.string(), usd: finite.nullable() })
+      )
+    })
+  ),
+  balance: z.array(point.extend({ coverage: balanceCoverage.optional() })),
+  families: z.array(
+    z.object({
+      chainId: z.number().int(),
+      address: performanceAddress,
+      label: z.string(),
+      returnPct: finite.nullable(),
+      drawdown: finite.nullable(),
+      contributionPp: finite.nullable(),
+      contributionPoints: z.array(z.object({ date: performanceDate, value: finite.nullable() })).optional(),
+      baselineDate: performanceDate.nullable(),
+      endDate: performanceDate.nullable(),
+      points: z.array(z.object({ date: performanceDate, value: finite.nullable() }))
+    })
+  )
+})
+export type TLivePerformance = z.infer<typeof livePerformanceSchema>
+export const parseLivePerformance = (input: unknown): TLivePerformance => livePerformanceSchema.parse(input)
+export const performanceHistoryInput = z.object({
+  address: performanceAddress,
+  summary: z.object({
+    isComplete: z.boolean(),
+    totalVaults: z.number().int(),
+    growthIsPartial: z.object({ index: z.boolean() }).passthrough().optional()
+  }),
+  dataPoints: z.array(z.object({ timestamp: finite, growthIndex: finite.nullable() })),
+  familySeries: z.array(
+    z.object({
+      chainId: z.number().int(),
+      vaultAddress: performanceAddress,
+      symbol: z.string().nullable(),
+      status: z.string(),
+      dataPoints: z.array(
+        z.object({
+          timestamp: finite,
+          growthIndex: finite.nullable(),
+          growthIndexContribution: finite.nullable().optional()
+        })
+      )
+    })
+  )
+})
+export const performanceBreakdownInput = z.object({
+  address: performanceAddress,
+  date: performanceDate,
+  summary: z.object({
+    totalUsdValue: finite,
+    missingMetadata: finite,
+    missingPps: finite,
+    missingPrice: finite,
+    hasIncompleteShares: z.boolean().optional()
+  }),
+  vaults: z.array(
+    z.object({
+      chainId: z.number().int(),
+      vaultAddress: performanceAddress,
+      usdValue: finite.nullable(),
+      status: z.string(),
+      metadata: z.object({ symbol: z.string() }).nullable()
+    })
+  )
+})
+export const performanceBalanceInput = z.object({
+  address: performanceAddress,
+  dataPoints: z.array(point.extend({ coverage: balanceCoverage }))
+})
+
+export const vaultIdentitiesSchema = z.object({
+  vaults: z
+    .array(
+      z.object({
+        chainId: count,
+        address: performanceAddress,
+        name: z.string().max(200),
+        assetSymbol: z.string().max(100),
+        logo: z.string().nullable(),
+        chainLogo: z.string()
+      })
+    )
+    .max(2000)
+})
+export type TVaultIdentity = z.infer<typeof vaultIdentitiesSchema>['vaults'][number]
+export const vaultIdentitySnapshotSchema = z.object({
+  address: performanceAddress,
+  chainId: count,
+  name: z.string().optional(),
+  asset: z.object({ address: performanceAddress, symbol: z.string().optional() }).nullable().optional(),
+  meta: z
+    .object({
+      name: z.string().optional(),
+      displayName: z.string().optional(),
+      token: z.object({ address: performanceAddress, symbol: z.string().optional() }).nullable().optional()
+    })
+    .nullable()
+    .optional()
+})

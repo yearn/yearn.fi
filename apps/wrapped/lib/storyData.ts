@@ -1,0 +1,107 @@
+import { isRelationshipVaultVisible, smallVaultLogo } from '@wrapped/lib/vaultIdentity'
+import {
+  parseLivePerformance,
+  parseWrapped,
+  type TLivePerformance,
+  type TVaultIdentity,
+  type TWrapped,
+  vaultIdentitiesSchema
+} from '@yearn/wrapped-contract'
+
+export type TStoryImages = Record<string, boolean>
+export type TStoryVaultData = {
+  performance: TLivePerformance
+  identities: TVaultIdentity[]
+  images: TStoryImages
+}
+
+function preloadImage(url: string, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    const cleanup = () => {
+      clearTimeout(timeout)
+      image.onload = null
+      image.onerror = null
+      signal.removeEventListener('abort', abort)
+    }
+    const finish = (loaded: boolean) => {
+      cleanup()
+      if (!loaded) image.src = ''
+      resolve(loaded)
+    }
+    const abort = () => {
+      cleanup()
+      image.src = ''
+      reject(signal.reason ?? new DOMException('Loading cancelled', 'AbortError'))
+    }
+    const timeout = setTimeout(() => finish(false), 15000)
+    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) {
+      abort()
+      return
+    }
+    image.decoding = 'async'
+    image.fetchPriority = url.includes('128.png') ? 'low' : 'auto'
+    image.onload = () =>
+      void image.decode().then(
+        () => finish(true),
+        () => finish(false)
+      )
+    image.onerror = () => finish(false)
+    image.src = url
+  })
+}
+
+export async function preloadVaultImages(vaults: TVaultIdentity[], signal: AbortSignal): Promise<TStoryImages> {
+  const urls = [
+    ...new Set(vaults.filter(isRelationshipVaultVisible).flatMap((v) => [smallVaultLogo(v.logo), v.logo, v.chainLogo]))
+  ].filter((url): url is string => Boolean(url))
+  const images = await Promise.all(urls.map(async (url) => [url, await preloadImage(url, signal)] as const))
+  return Object.fromEntries(images)
+}
+
+export async function loadStoryData(
+  address: string,
+  signal: AbortSignal,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+): Promise<{
+  payload: TWrapped
+  vaultData: TStoryVaultData
+}> {
+  const controller = new AbortController()
+  const requestSignal = AbortSignal.any([signal, controller.signal])
+  const read = async <T>(path: string, parse: (input: unknown) => T, error: string): Promise<T> => {
+    const response = await fetch(`${path}${path.includes('?') ? '&' : '?'}address=${encodeURIComponent(address)}`, {
+      signal: requestSignal,
+      cache: 'no-store'
+    })
+    if (!response.ok) throw new Error(error)
+    return parse(await response.json())
+  }
+  try {
+    const history = Promise.all([
+      read(
+        `/api/recap?year=2026&highlights=1&timeZone=${encodeURIComponent(timeZone)}`,
+        parseWrapped,
+        'Your recap could not be loaded. Please retry.'
+      ),
+      read('/api/performance', parseLivePerformance, 'Vault returns could not be loaded. Please retry.')
+    ]).then(([payload, performance]) => {
+      if ([payload.address, performance.address].some((value) => value.toLowerCase() !== address.toLowerCase()))
+        throw new Error('The wallet data did not match the request. Please retry.')
+      if (performance.end !== payload.period.end)
+        throw new Error('The wallet data covers different dates. Please retry.')
+      return { payload, performance }
+    })
+    const assets = read(
+      '/api/vault-identities',
+      (input) => vaultIdentitiesSchema.parse(input).vaults,
+      'Vault details could not be loaded. Please retry.'
+    ).then(async (identities) => ({ identities, images: await preloadVaultImages(identities, requestSignal) }))
+    const [{ payload, performance }, { identities, images }] = await Promise.all([history, assets])
+    return { payload, vaultData: { performance, identities, images } }
+  } catch (error) {
+    controller.abort()
+    throw error
+  }
+}

@@ -1,3 +1,4 @@
+import { localHourClock, parseWrapped } from '@yearn/wrapped-contract'
 import { describe, expect, it, vi } from 'vitest'
 import { buildPositionTimelineIndex } from '@/server/lib/holdings/services/holdings'
 import type { HoldingsPnLSimpleHistoryResponse } from '@/server/lib/holdings/services/pnlSimple'
@@ -6,7 +7,11 @@ import { buildWrappedReturn, getWrapped } from '@/server/lib/holdings/services/w
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import type { TimelineEvent, VaultMetadata } from '@/server/lib/holdings/types'
 
-const mocks = vi.hoisted(() => ({ context: vi.fn(), history: vi.fn() }))
+const mocks = vi.hoisted(() => ({ context: vi.fn(), history: vi.fn(), vaultBalances: vi.fn(async () => []) }))
+vi.mock('@/server/lib/holdings/services/aggregator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/lib/holdings/services/aggregator')>()),
+  getSettledVaultBalances: mocks.vaultBalances
+}))
 vi.mock('@/server/lib/holdings/services/pnlSimple', () => ({ getHoldingsProtocolReturnHistory: mocks.history }))
 vi.mock('@/server/lib/holdings/services/settledHoldingsContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/lib/holdings/services/settledHoldingsContext')>()),
@@ -59,6 +64,16 @@ describe('Wrapped calendar-year return', () => {
     expect(buildWrappedReturn(history([100, 110]), START + 2 * DAY - 1).pct).toBeNull()
     expect(buildWrappedReturn(history([0, 110]), START + DAY - 1).pct).toBeNull()
   })
+  it('preserves the covered index separately when Yearn marks the series partial', () => {
+    const partial = history([200, 202, 204], false)
+    partial.summary.growthIsPartial = { usd: true, eth: true, index: true }
+    const result = buildWrappedReturn(partial, START + 2 * DAY - 1)
+    expect(result.pct).toBeNull()
+    expect(result.isComplete).toBe(false)
+    expect(result.partial?.pct).toBeCloseTo(2)
+    expect(result.partial?.points.map(({ value }) => value)).toEqual([101, 102])
+    expect(buildWrappedReturn(partial, START + 3 * DAY - 1).partial).toBeUndefined()
+  })
   it('requires an opening baseline for pre-year positions', () => {
     expect(buildWrappedReturn(history([null, 100, 101]), START + 2 * DAY - 1, true).pct).toBeNull()
     const missingBaseline = history([100, 101])
@@ -101,8 +116,31 @@ describe('Wrapped holding spans from the existing normalized timeline', () => {
       START + 10 * DAY - 1
     )
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({ chainId: 1, heldDays: 10, longestStreakDays: 10, stillHolding: true })
+    expect(rows[0]).toMatchObject({
+      chainId: 1,
+      heldDays: 10,
+      longestStreakDays: 10,
+      stillHolding: true,
+      hasDailyPosition: true
+    })
     expect(rows[1]!.heldDays).toBe(9)
+  })
+  it('distinguishes a same-day exit from a short hold spanning a daily snapshot', () => {
+    const rows = summarizeWrappedPositions(
+      buildPositionTimelineIndex([
+        event(0.25, 100n),
+        event(0.5, -100n),
+        event(0.9, 100n, 8453),
+        event(1.1, -100n, 8453)
+      ]),
+      new Map(),
+      START,
+      START + 2 * DAY - 1
+    )
+    expect(rows.map(({ chainId, hasDailyPosition }) => [chainId, hasDailyPosition])).toEqual([
+      [1, false],
+      [8453, true]
+    ])
   })
   it('nets simultaneous self transfers and ends the span on full exit', () => {
     const rows = summarizeWrappedPositions(
@@ -135,9 +173,13 @@ describe('Wrapped holding spans from the existing normalized timeline', () => {
 })
 
 describe('Wrapped uses the main holdings context', () => {
-  it('honors hidden families and excludes staking flows from direct deposit counts', async () => {
+  it('breaks down the existing UTC activity totals without counting staking as direct flows', async () => {
     const hidden = '0x2222222222222222222222222222222222222222'
-    const deposit = (family: string, timestamp: number, staking = false): TRawPnlEvent => ({
+    const deposit = (
+      family: string,
+      timestamp: number,
+      staking = false
+    ): Extract<TRawPnlEvent, { kind: 'deposit' }> => ({
       kind: 'deposit',
       id: `${family}:${timestamp}:${staking}`,
       chainId: 1,
@@ -156,14 +198,20 @@ describe('Wrapped uses the main holdings context', () => {
       scopes: { address: true, tx: false }
     })
     const visibleMeta = meta(1)
+    const february = START + 31 * DAY
     const context = {
-      maxTimestamp: START + DAY - 1,
+      maxTimestamp: february + DAY - 1,
       metadataFetchFailedVaults: 0,
       rawEvents: [
         deposit(hidden, START - 10 * DAY),
+        deposit(hidden, START + 5),
         deposit(VAULT, START - DAY),
         deposit(VAULT, START + 1),
-        deposit(VAULT, START + 2, true)
+        deposit(VAULT, START + 2, true),
+        { ...deposit(VAULT, february - 1), kind: 'withdrawal' },
+        { ...deposit(VAULT, february, true), kind: 'withdrawal' },
+        { ...deposit(VAULT, february, true), kind: 'transfer', receiver: hidden },
+        deposit(VAULT, february + DAY)
       ],
       timeline: [event(-10, 100n), { ...event(-10, 100n), vaultAddress: hidden }],
       vaultMetadata: new Map([
@@ -172,13 +220,43 @@ describe('Wrapped uses the main holdings context', () => {
       ])
     }
     mocks.context.mockResolvedValue(context)
-    mocks.history.mockResolvedValue(history([100, 101]))
-    const result = await getWrapped(VAULT)
+    mocks.history.mockResolvedValue(history([100, ...Array<number>(32).fill(101)]))
+    const result = parseWrapped(await getWrapped(VAULT, localHourClock('Asia/Kathmandu')!, true))
     expect(result.firstActivity).toBe(START - DAY)
     expect(result.vaults).toHaveLength(1)
     expect(result.vaults[0]!.address).toBe(VAULT)
-    expect(result.activity.deposits).toBe(1)
-    expect(result.activity.monthly).toEqual([{ month: '2026-01', count: 2 }])
+    expect(result.activity).toMatchObject({ deposits: 1, withdrawals: 1, transfers: 1 })
+    expect(result.activity.monthly).toEqual([
+      {
+        month: '2026-01',
+        count: 3,
+        byType: { deposits: 1, withdrawals: 1, transfers: 0, stakes: 1, unstakes: 0 }
+      },
+      {
+        month: '2026-02',
+        count: 2,
+        byType: { deposits: 0, withdrawals: 0, transfers: 1, stakes: 0, unstakes: 1 }
+      }
+    ])
+    expect(result.activity.hours[0]).toBe(4)
+    expect(result.activity.hours[23]).toBe(1)
+    expect(result.activity.localHours?.counts[5]).toBe(5)
+    expect(result.activity.localHours?.byType?.[5]).toEqual({
+      deposits: 1,
+      withdrawals: 1,
+      transfers: 1,
+      stakes: 1,
+      unstakes: 1
+    })
+    expect(result.highlights).toMatchObject({
+      depositChains: [{ id: 1, name: 'ethereum' }],
+      goTo: { chainId: 1, address: VAULT, deposits: 1 }
+    })
+    expect(mocks.vaultBalances).toHaveBeenCalledWith(
+      context,
+      expect.any(Map),
+      Array.from({ length: 32 }, (_, index) => START + (index + 1) * DAY - 1)
+    )
     expect(result.return.pct).toBeCloseTo(1)
     expect(result.coverage.chains).toEqual([{ id: 1, name: 'ethereum' }])
     expect(mocks.history).toHaveBeenCalledWith(VAULT, 'all', undefined, expect.any(Promise))

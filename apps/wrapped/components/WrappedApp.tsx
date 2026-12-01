@@ -1,20 +1,38 @@
 'use client'
 
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { StoryChart } from '@wrapped/components/StoryChart'
-import { buildCards, shortAddress } from '@wrapped/lib/cards'
-import { demo } from '@wrapped/lib/demo'
+import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import {
+  buildCards,
+  isActivityCard,
+  isBalanceCard,
+  isHourlyActivityCard,
+  isReturnCard,
+  shortAddress
+} from '@wrapped/lib/cards'
+import { demo, demoLocalActivityHours, demoVaultBalances } from '@wrapped/lib/demo'
 import { renderCard } from '@wrapped/lib/export'
+import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
-import { setThemePreference, useThemePreference } from '@yearn/site-header/theme'
+import { loadStoryData, type TStoryVaultData } from '@wrapped/lib/storyData'
+import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { useWalletDrawer } from '@yearn/wallet-ui'
 import { resolveEnsAddress } from '@yearn/wallet-ui/ens'
-import { parseWrapped, type TWrapped } from '@yearn/wrapped-contract'
+import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAccount, useDisconnect, usePublicClient } from 'wagmi'
+
+const orbitLogos = [
+  '/landing-orbit/usdc.png',
+  '/landing-orbit/eth.png',
+  '/landing-orbit/usds.png',
+  '/landing-orbit/bold.svg',
+  '/landing-orbit/crvusd.png',
+  '/yvusd-128.png'
+]
 
 function Entry() {
   const router = useRouter()
@@ -40,15 +58,37 @@ function Entry() {
   })
   return (
     <main className="landing">
-      <div className="symbol-scene" aria-hidden="true">
-        <Image src="/yearn-symbol-white-rgb.png" alt="" width={600} height={600} priority />
-      </div>
       <section className="entry-copy">
-        <h1>
-          Yearn
-          <br />
-          <span>Wrapped</span>
-        </h1>
+        <div className="entry-orbit">
+          <h1>
+            <Image
+              className="entry-planet-type"
+              src="/yearn-wrapped-planet.svg"
+              alt="yearn wrapped"
+              width={340}
+              height={340}
+              loading="eager"
+            />
+            <Image
+              className="entry-planet-mark"
+              src="/landing-orbit/yearn-symbol.svg"
+              alt=""
+              width={72}
+              height={84}
+              loading="eager"
+            />
+          </h1>
+          {orbitLogos.map((src, index) => (
+            <span
+              key={src}
+              className="entry-orbit-token"
+              style={{ '--orbit-slot': index / orbitLogos.length } as React.CSSProperties}
+              aria-hidden="true"
+            >
+              <Image src={src} alt="" width={72} height={72} sizes="(max-width: 600px) 46px, 72px" loading="eager" />
+            </span>
+          ))}
+        </div>
         <p className="intro">A visual overview of your year using Yearn vaults.</p>
         <div className="entry-panel">
           <button
@@ -95,10 +135,11 @@ function Entry() {
           <p className="entry-status" role="status">
             {resolve.isPending
               ? 'Finding your wallet…'
-              : (resolve.error?.message ?? 'Read only. No signature or transaction required.')}
+              : (resolve.error?.message ?? 'This is a read only operation. No signature or transaction required.')}
           </p>
           <p className="entry-status">
-            Wallet data is fetched on demand and temporarily cached by Yearn’s data services.
+            For this recap, wallet data is fetched on demand and temporarily cached by Yearn’s data services. We do not
+            collect any data beyond what is publicly available onchain.
           </p>
         </div>
       </section>
@@ -135,15 +176,54 @@ function TypedGreeting({ text }: { text: string }) {
   )
 }
 
-function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; isDemo: boolean }) {
-  const cards = buildCards(payload, name, isDemo)
+function Story({
+  payload,
+  name,
+  isDemo,
+  vaultData
+}: {
+  payload: TWrapped
+  name?: string
+  isDemo: boolean
+  vaultData?: TStoryVaultData
+}) {
+  const localHours = useMemo(() => (isDemo ? demoLocalActivityHours() : payload.activity.localHours), [isDemo, payload])
+  const vaultBalance = useMemo(
+    () =>
+      buildVaultBalanceBreakdown(
+        isDemo ? demoVaultBalances : payload.highlights?.vaultBalances,
+        payload.vaults,
+        vaultData?.identities
+      ),
+    [isDemo, payload, vaultData]
+  )
+  const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
+  const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
+  const cards = buildCards(
+    payload,
+    name,
+    isDemo,
+    localHours,
+    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance
+  )
+  const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
   const [active, setActive] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
-  const touch = useRef({ x: 0, y: 0, canScrollUp: false, canScrollDown: false })
+  const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
   const card = cards[active]!
+  const slideKey = isReturnCard(card.id)
+    ? 'return'
+    : isBalanceCard(card.id)
+      ? 'balance'
+      : isActivityCard(card.id)
+        ? 'rhythm'
+        : isHourlyActivityCard(card.id)
+          ? 'hours'
+          : card.id
+  const visual = card.id !== 'identity'
   const previous = () => setActive((index) => Math.max(0, index - 1))
   const next = () => setActive((index) => Math.min(cards.length - 1, index + 1))
   // A non-passive native wheel listener can consume navigation gestures while
@@ -170,9 +250,13 @@ function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; is
   // Keyboard navigation is a document event subscription, independent of data fetching.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null
       if (
-        event.target instanceof HTMLElement &&
-        event.target.closest('input,summary,textarea,select,[contenteditable=true],[role=dialog]')
+        target?.closest('input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
+        (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
+        (target?.closest('.vault-marquee') &&
+          ['ArrowUp', 'ArrowDown'].includes(event.key) &&
+          window.matchMedia('(max-width: 600px)').matches)
       )
         return
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
@@ -192,7 +276,9 @@ function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; is
     setExporting(true)
     setAnnouncement('Preparing your image…')
     try {
-      const blob = await renderCard(card, isDemo)
+      const exportBreakdown =
+        card.id === 'return-breakdown' ? breakdown : card.id === 'balance-breakdown' ? balanceBreakdown : null
+      const blob = await renderCard(card, isDemo, exportBreakdown)
       const file = new File([blob], `yearn-wrapped-2026-${card.id}.png`, { type: 'image/png' })
       if (action === 'copy') {
         if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined')
@@ -237,52 +323,67 @@ function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; is
       )}
       <div className="story-stage">
         <section
-          key={card.id}
+          key={slideKey}
           className="slide-area"
           onTouchStart={(event) => {
+            if (event.touches.length !== 1) {
+              touch.current = null
+              return
+            }
             const target = event.target instanceof Element ? event.target : null
+            const finger = event.touches[0]!
             touch.current = {
-              x: event.touches[0]!.clientX,
-              y: event.touches[0]!.clientY,
+              x: finger.clientX,
+              y: finger.clientY,
+              id: finger.identifier,
               canScrollUp: story.current ? canScrollWithin(target, story.current, -1) : false,
               canScrollDown: story.current ? canScrollWithin(target, story.current, 1) : false
             }
           }}
+          onTouchCancel={() => {
+            touch.current = null
+          }}
           onTouchEnd={(event) => {
-            const dx = event.changedTouches[0]!.clientX - touch.current.x
-            const dy = event.changedTouches[0]!.clientY - touch.current.y
-            if (exporting) return
+            const start = touch.current
+            touch.current = null
+            const finger = event.changedTouches[0]
+            if (exporting || !start || !finger || finger.identifier !== start.id) return
+            const mobile = window.matchMedia('(max-width: 600px)').matches
+            const dx = finger.clientX - start.x
+            const dy = finger.clientY - start.y
             if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+              const target = event.target instanceof Element ? event.target : null
+              const legend = target?.closest('.timeline-vault-legend ul')
+              if (mobile ? legend && legend.scrollWidth > legend.clientWidth : target?.closest('.vault-marquee')) return
               if (dx < 0) next()
               else previous()
-            } else if (Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.5) {
-              if (dy < 0 && !touch.current.canScrollDown) next()
-              else if (dy > 0 && !touch.current.canScrollUp) previous()
+            } else if (!mobile && Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+              if (dy < 0 && !start.canScrollDown) next()
+              else if (dy > 0 && !start.canScrollUp) previous()
             }
           }}
         >
-          <article key={card.id} className="slide" aria-label={`Card ${active + 1} of ${cards.length}`}>
-            {card.id === 'identity' ? (
+          <article
+            className={`slide${visual ? ' slide-visual' : ''}`}
+            data-card={card.id}
+            aria-label={`Card ${active + 1} of ${cards.length}`}
+          >
+            {visual ? (
+              <StoryVisualSlide
+                card={card}
+                payload={payload}
+                isDemo={isDemo}
+                vaultData={vaultData}
+                breakdown={breakdown}
+                balanceBreakdown={balanceBreakdown}
+              />
+            ) : (
               <>
                 <TypedGreeting text={card.value} />
                 <p className="wallet-address">{payload.address}</p>
+                <p className="slide-line">{card.line}</p>
               </>
-            ) : (
-              <h1 className={card.value.length > 24 ? 'long-value' : ''}>{card.value}</h1>
             )}
-            <p className="slide-line">{card.line}</p>
-            {card.chart && <StoryChart points={card.chart} kind={card.chartKind ?? 'line'} />}
-            {card.facts.length > 0 && (
-              <dl className="facts">
-                {card.facts.map((fact) => (
-                  <div key={fact.label}>
-                    <dd>{fact.value}</dd>
-                    <dt>{fact.label}</dt>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {card.note && <p className="slide-note">{card.note}</p>}
           </article>
         </section>
         <nav className="dots" aria-label="Choose a card">
@@ -303,7 +404,12 @@ function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; is
       <footer className="story-controls">
         <div className="pagination">
           <button type="button" aria-label="Previous card" onClick={previous} disabled={active === 0 || exporting}>
-            ↑
+            <span className="pagination-arrow-vertical" aria-hidden="true">
+              ↑
+            </span>
+            <span className="pagination-arrow-horizontal" aria-hidden="true">
+              ←
+            </span>
           </button>
           <span aria-live="polite">
             {isDemo ? 'Demo · ' : ''}
@@ -315,7 +421,12 @@ function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; is
             onClick={next}
             disabled={active === cards.length - 1 || exporting}
           >
-            ↓
+            <span className="pagination-arrow-vertical" aria-hidden="true">
+              ↓
+            </span>
+            <span className="pagination-arrow-horizontal" aria-hidden="true">
+              →
+            </span>
           </button>
         </div>
         <div className="export-actions">
@@ -356,17 +467,10 @@ function Story({ payload, name, isDemo }: { payload: TWrapped; name?: string; is
 }
 
 function Recap({ address, name }: { address: string; name?: string }) {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const query = useQuery({
-    queryKey: ['wrapped', address.toLowerCase(), 2026],
-    queryFn: async ({ signal }) => {
-      const response = await fetch(`/api/recap?address=${encodeURIComponent(address)}&year=2026`, {
-        signal,
-        cache: 'no-store'
-      })
-      const body = await response.json()
-      if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Your recap could not be loaded.')
-      return parseWrapped(body)
-    },
+    queryKey: ['wrapped-prepared-story', address.toLowerCase(), 2026, timeZone],
+    queryFn: ({ signal }) => loadStoryData(address, signal, timeZone),
     retry: false,
     staleTime: 15 * 60_000,
     refetchOnWindowFocus: false
@@ -374,12 +478,18 @@ function Recap({ address, name }: { address: string; name?: string }) {
   if (query.isPending)
     return (
       <main className="state">
-        <div className="loader-symbol" aria-hidden="true">
-          <Image src="/yearn-symbol-white-rgb.png" alt="" width={600} height={600} priority />
-        </div>
-        <h1>Finding your story.</h1>
-        <p role="status">Reading your Yearn history and settled Growth Index.</p>
-        <p className="muted">A first recap can take a few minutes.</p>
+        <div className="loader-symbol" aria-hidden="true" />
+        <h1>
+          Finding your{' '}
+          <span className="loader-title-tail">
+            story
+            <span className="loader-dots" aria-hidden="true">
+              ...
+            </span>
+          </span>
+        </h1>
+        <p role="status">Preparing your history.</p>
+        <p className="muted">A first recap can take a few moments.</p>
         <Link href="/">Back to address entry</Link>
       </main>
     )
@@ -395,12 +505,18 @@ function Recap({ address, name }: { address: string; name?: string }) {
         <Link href="/">Try another wallet</Link>
       </main>
     )
-  return <Story key={`${address}:${query.data.generatedAt}`} payload={query.data} name={name} isDemo={false} />
+  return (
+    <Story
+      key={`${address}:${query.data.payload.generatedAt}`}
+      payload={query.data.payload}
+      vaultData={query.data.vaultData}
+      name={name}
+      isDemo={false}
+    />
+  )
 }
 
 export function WrappedApp({ address, name, isDemo }: { address?: string; name?: string; isDemo: boolean }) {
-  const theme = useThemePreference()
-  const isLight = theme === 'light'
   return (
     <div className="wrapped-shell">
       <header className="topbar">
@@ -408,14 +524,9 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
           <Image src="/yearn-wrapped-lockup.svg" alt="Yearn Wrapped" width={194} height={24} priority />
         </Link>
         <div className="header-actions">
-          <button
-            type="button"
-            className="theme-toggle"
-            aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
-            onClick={() => setThemePreference(isLight ? 'midnight' : 'light')}
-          >
-            <span aria-hidden="true">{isLight ? '☾' : '☀'}</span>
-          </button>
+          <Link className="experiments-link" href={address ? `/experiments?address=${address}` : '/experiments'}>
+            Explore ideas
+          </Link>
           <a href="https://yearn.fi" target="_blank" rel="noreferrer">
             Yearn ↗
           </a>

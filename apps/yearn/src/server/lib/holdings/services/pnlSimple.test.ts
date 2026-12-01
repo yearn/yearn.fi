@@ -1,4 +1,4 @@
-import { buildPortfolioGrowthContributionChart } from '@pages/portfolio/utils/portfolioGrowthContributions'
+import { buildPortfolioGrowthContributionChart } from '@yearn/wrapped-contract/growth-contributions'
 import * as viem from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import type { VaultMetadata } from '../types'
