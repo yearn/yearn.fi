@@ -1,5 +1,5 @@
 import type { TWrapped } from '@yearn/wrapped-contract'
-import type { TPositionTimelineIndex } from '@/server/lib/holdings/services/holdings'
+import { type TPositionTimelineIndex, toSettledDayTimestamp } from '@/server/lib/holdings/services/holdings'
 import type { VaultMetadata } from '@/server/lib/holdings/types'
 
 export function summarizeWrappedPositions(
@@ -26,6 +26,8 @@ export function summarizeWrappedPositions(
             held: state.held + duration,
             longest: Math.max(state.longest, current),
             current: point.balance > 0n ? current : 0,
+            hasDailyPosition:
+              state.hasDailyPosition || (duration > 0 && toSettledDayTimestamp(previous!.ts) < point.ts),
             complete: state.complete && point.balance >= 0n
           }
         },
@@ -33,6 +35,7 @@ export function summarizeWrappedPositions(
           held: 0,
           longest: 0,
           current: 0,
+          hasDailyPosition: false,
           complete:
             opening >= 0n && entry.balances.every((balance, index) => entry.timestamps[index]! > end || balance >= 0n)
         }
@@ -47,6 +50,7 @@ export function summarizeWrappedPositions(
           heldDays: summary.held / 86400,
           longestStreakDays: summary.longest / 86400,
           stillHolding: (changes.at(-1)?.balance ?? opening) > 0n,
+          hasDailyPosition: summary.hasDailyPosition,
           isComplete: summary.complete && Boolean(meta)
         }
       ]

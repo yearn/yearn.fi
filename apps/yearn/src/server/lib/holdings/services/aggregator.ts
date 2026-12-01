@@ -17,7 +17,7 @@ import {
   timestampToDateString,
   toSettledDayTimestamp
 } from './holdings'
-import { fetchMultipleVaultsPPS, getPPS, getPpsFetchFailedVaults } from './kong'
+import { fetchMultipleVaultsPPS, getPPS, getPpsFetchFailedVaults, type PPSTimeline } from './kong'
 import {
   deriveNestedVaultAssetPriceData,
   expandNestedVaultAssetPriceRequests,
@@ -182,6 +182,70 @@ function buildHeldAssetPriceRequests(args: {
     address: request.address,
     timestamps: Array.from(request.timestamps).sort((left, right) => left - right)
   }))
+}
+
+function heldVaultUsd(
+  shares: bigint,
+  metadata: VaultMetadata | undefined,
+  ppsMap: PPSTimeline | undefined,
+  priceData: Map<string, Map<number, number>>,
+  timestamp: number,
+  requirePriorPps: boolean
+): number | null {
+  if (!metadata || shares < 0n) return null
+  const pps = ppsMap ? getPPS(ppsMap, timestamp, requirePriorPps) : null
+  const priceKey = `${getChainPrefix(metadata.chainId)}:${metadata.token.address.toLowerCase()}`
+  const price = priceData.get(priceKey)?.get(timestamp)
+  if (!pps || pps <= 0 || !price || price <= 0) return null
+  const value = (Number(shares) / 10 ** metadata.decimals) * pps * price
+  return Number.isFinite(value) ? value : null
+}
+
+export async function getSettledVaultBalances(
+  context: TSettledAddressScopedContext,
+  positionTimelineIndex: TPositionTimelineIndex,
+  timestamps: number[]
+) {
+  const { vaultMetadata } = context
+  const vaults = filterVisibleVaults(context.rawVaultIdentifiers, vaultMetadata)
+  const basePriceRequests = buildHeldAssetPriceRequests({ vaults, vaultMetadata, positionTimelineIndex, timestamps })
+  const priceRequests = fillBoundedHeldAssetPriceRanges(
+    expandNestedVaultAssetPriceRequests(basePriceRequests, vaultMetadata)
+  )
+  const [ppsContext, fetchedPriceData] = await Promise.all([
+    getSettledPpsContext({ userAddress: context.address, context }),
+    fetchHistoricalPricesForTokenTimestamps(priceRequests)
+  ])
+  const priceData = deriveNestedVaultAssetPriceData({
+    priceData: fetchedPriceData,
+    priceRequests,
+    vaultMetadata,
+    ppsData: ppsContext.ppsData,
+    underlyingPriceLookup: 'exact',
+    requirePriorPps: true
+  })
+  return timestamps.map((timestamp) => ({
+    date: timestampToDateString(timestamp),
+    vaults: vaults.flatMap(({ chainId, vaultAddress }) => {
+      const shares = getIndexedShareBalanceAtTimestamp(positionTimelineIndex, vaultAddress, chainId, timestamp, true)
+      if (shares === 0n) return []
+      const key = toVaultKey(chainId, vaultAddress)
+      const usd = heldVaultUsd(shares, vaultMetadata.get(key), ppsContext.ppsData.get(key), priceData, timestamp, true)
+      return [{ chainId, address: vaultAddress.toLowerCase(), usd }]
+    })
+  }))
+}
+
+type TVaultBalanceDay = Awaited<ReturnType<typeof getSettledVaultBalances>>[number]
+
+export function summarizeSettledChainBalances(vaults: TVaultBalanceDay['vaults'], chainIds: number[]) {
+  return chainIds.map((chainId) => {
+    const held = vaults.filter((vault) => vault.chainId === chainId)
+    const values = held.flatMap(({ usd }) => (usd === null ? [] : [usd]))
+    const coverage: TWalletHistoryCoverage =
+      held.length === values.length ? 'complete' : values.length > 0 ? 'partial' : 'unavailable'
+    return { chainId, usd: coverage === 'unavailable' ? null : values.reduce((sum, value) => sum + value, 0), coverage }
+  })
 }
 
 const MAX_HELD_PRICE_RANGE_FILLER_RATIO = 0.15
@@ -512,15 +576,15 @@ export async function getHistoricalHoldings(
           if (shares === 0n) return
           day.held += 1
           const vaultKey = toVaultKey(vault.chainId, vault.vaultAddress)
-          const metadata = vaultMetadata.get(vaultKey)
-          if (!metadata || shares < 0n) return
-          const ppsMap = ppsContext.ppsData.get(vaultKey)
-          const pps = ppsMap ? getPPS(ppsMap, valuationTimestamp, includeCoverage) : null
-          const priceKey = `${getChainPrefix(metadata.chainId)}:${metadata.token.address.toLowerCase()}`
-          const tokenPrice = priceData.get(priceKey)?.get(valuationTimestamp)
-          if (!pps || pps <= 0 || !tokenPrice || tokenPrice <= 0) return
-          const usdValue = (Number(shares) / 10 ** metadata.decimals) * pps * tokenPrice
-          if (!Number.isFinite(usdValue)) return
+          const usdValue = heldVaultUsd(
+            shares,
+            vaultMetadata.get(vaultKey),
+            ppsContext.ppsData.get(vaultKey),
+            priceData,
+            valuationTimestamp,
+            includeCoverage
+          )
+          if (usdValue === null) return
           day.value += usdValue
           day.valued += 1
         })

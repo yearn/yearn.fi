@@ -1,7 +1,5 @@
-import {
-  buildPortfolioGrowthVaultColorMap,
-  getPortfolioGrowthStackDomain
-} from '@pages/portfolio/components/PortfolioGrowthContributionsChart'
+import { getPortfolioGrowthStackDomain } from '@pages/portfolio/components/PortfolioGrowthContributionsChart'
+import { buildPortfolioGrowthVaultColorMap } from '@yearn/wrapped-contract/growth-contributions'
 import { describe, expect, it } from 'vitest'
 
 describe('getPortfolioGrowthStackDomain', () => {

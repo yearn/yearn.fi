@@ -1,4 +1,6 @@
 import { WrappedApp } from '@wrapped/components/WrappedApp'
+import '@wrapped/app/experiments/screen.css'
+import '@wrapped/app/story-visuals.css'
 
 export default async function Page({
   searchParams

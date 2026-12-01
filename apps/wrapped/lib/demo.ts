@@ -1,4 +1,5 @@
-import type { TWrapped } from '@yearn/wrapped-contract'
+import { activityTypes } from '@wrapped/lib/monthlyActivity'
+import { buildLocalActivityHours, localHourClock, type TWrapped } from '@yearn/wrapped-contract'
 
 // Deliberately fictional, deterministic and loaded only by the explicit demo action.
 export const demo: TWrapped = {
@@ -16,6 +17,20 @@ export const demo: TWrapped = {
     ]
   },
   firstActivity: Date.UTC(2025, 3, 12) / 1000,
+  highlights: {
+    depositChains: [
+      { id: 1, name: 'ethereum' },
+      { id: 8453, name: 'base' }
+    ],
+    chainBalances: Array.from({ length: 11 }, (_, month) => ({
+      date: month === 10 ? '2026-11-16' : new Date(Date.UTC(2026, month + 1, 0)).toISOString().slice(0, 10),
+      values: [
+        { chainId: 1, usd: 820 + month * 69 },
+        { chainId: 8453, usd: month < 2 ? 0 : 330 + (month - 2) * 33 }
+      ]
+    })),
+    goTo: { chainId: 1, address: '0x1111111111111111111111111111111111111111', label: 'USDC', deposits: 7 }
+  },
   return: {
     pct: 7.42,
     baselineDate: '2025-12-31',
@@ -58,10 +73,49 @@ export const demo: TWrapped = {
     deposits: 12,
     withdrawals: 3,
     transfers: 5,
-    monthly: [2, 1, 4, 0, 3, 1, 2, 1, 3, 2, 1].map((count, month) => ({
+    monthly: (
+      [
+        [1, 0, 1, 0, 0],
+        [1, 0, 0, 0, 0],
+        [2, 1, 1, 1, 0],
+        [0, 0, 0, 0, 0],
+        [2, 0, 1, 0, 0],
+        [0, 1, 0, 0, 1],
+        [2, 0, 0, 0, 0],
+        [1, 0, 0, 0, 0],
+        [1, 1, 1, 0, 0],
+        [1, 0, 1, 0, 0],
+        [1, 0, 0, 0, 0]
+      ] as const
+    ).map(([deposits, withdrawals, transfers, stakes, unstakes], month) => ({
       month: `2026-${String(month + 1).padStart(2, '0')}`,
-      count
+      count: deposits + withdrawals + transfers + stakes + unstakes,
+      byType: { deposits, withdrawals, transfers, stakes, unstakes }
     })),
-    hours: Array.from({ length: 24 }, (_, hour) => ([8, 14, 15, 20].includes(hour) ? 5 : 0))
+    hours: Array.from({ length: 24 }, (_, hour) => ([8, 14].includes(hour) ? 6 : [15, 20].includes(hour) ? 5 : 0))
   }
+}
+
+export const demoVaultBalances = demo.highlights!.chainBalances.map(({ date, values }) => ({
+  date,
+  vaults: demo.vaults.map(({ chainId, address }, index) => ({
+    chainId,
+    address,
+    usd: values.find((chain) => chain.chainId === chainId)!.usd! * [0.76, 1, 0.24][index]!
+  }))
+}))
+
+export function demoLocalActivityHours() {
+  const clock = localHourClock(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  if (!clock) return undefined
+  const hours = demo.activity.hours.flatMap((count, hour) => Array<number>(count).fill(hour))
+  const events = demo.activity.monthly
+    .flatMap(({ byType }, month) =>
+      activityTypes.flatMap(({ key: type }) => Array.from({ length: byType?.[type] ?? 0 }, () => ({ month, type })))
+    )
+    .map(({ month, type }, index) => ({
+      timestamp: Date.UTC(2026, month, 15, hours[index]!, (index % 6) * 10) / 1000,
+      type
+    }))
+  return buildLocalActivityHours(events, clock)
 }

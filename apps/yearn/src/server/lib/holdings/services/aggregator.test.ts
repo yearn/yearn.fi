@@ -276,6 +276,40 @@ describe('getHistoricalHoldings', () => {
       { date: 'date-400', timestamp: 401, totalUsdValue: 12, coverage: 'complete' }
     ])
     expect(saveCachedTotalsMock).toHaveBeenCalledWith(address, [{ date: 'date-300', usdValue: 0, verified: true }])
+
+    const { getSettledVaultBalances, summarizeSettledChainBalances } = await import('./aggregator')
+    const days = await getSettledVaultBalances(context, new Map(), [101, 201, 301])
+    expect(days[0]?.vaults).toEqual([
+      { chainId: 1, address: firstVault, usd: 5 },
+      { chainId: 1, address: secondVault, usd: null }
+    ])
+    const snapshots = days.map(({ date, vaults }) => ({
+      date,
+      values: summarizeSettledChainBalances(vaults, [1, 8453])
+    }))
+    expect(snapshots).toEqual([
+      {
+        date: 'date-101',
+        values: [
+          { chainId: 1, usd: 5, coverage: 'partial' },
+          { chainId: 8453, usd: 0, coverage: 'complete' }
+        ]
+      },
+      {
+        date: 'date-201',
+        values: [
+          { chainId: 1, usd: null, coverage: 'unavailable' },
+          { chainId: 8453, usd: 0, coverage: 'complete' }
+        ]
+      },
+      {
+        date: 'date-301',
+        values: [
+          { chainId: 1, usd: 0, coverage: 'complete' },
+          { chainId: 8453, usd: 0, coverage: 'complete' }
+        ]
+      }
+    ])
   })
 
   it('uses the fixed bounded event-fetch pipeline', async () => {

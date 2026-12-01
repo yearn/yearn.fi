@@ -9,11 +9,18 @@ export class RecapError extends Error {
   }
 }
 
-export async function fetchRecap(address: string, signal?: AbortSignal): Promise<TWrapped> {
+export async function fetchRecap(
+  address: string,
+  signal?: AbortSignal,
+  timeZone?: string,
+  includeHighlights = false
+): Promise<TWrapped> {
   const base = process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi'
   const url = new URL('/api/holdings/wrapped', base)
   url.searchParams.set('address', address.toLowerCase())
   url.searchParams.set('year', '2026')
+  if (timeZone) url.searchParams.set('timeZone', timeZone)
+  if (includeHighlights) url.searchParams.set('highlights', '1')
   const response = await fetch(url, {
     cache: 'no-store',
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180_000)]) : AbortSignal.timeout(180_000)

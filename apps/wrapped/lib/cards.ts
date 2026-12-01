@@ -1,4 +1,6 @@
-import type { TWrapped } from '@yearn/wrapped-contract'
+import { dollars, longestHold } from '@wrapped/lib/highlights'
+import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
+import type { TBalanceCoverage, TLivePerformance, TLocalActivityHours, TWrapped } from '@yearn/wrapped-contract'
 
 export type TCard = {
   id: string
@@ -7,53 +9,66 @@ export type TCard = {
   line: string
   note: string
   facts: Array<{ label: string; value: string }>
-  chart?: Array<{ label: string; value: number | null }>
+  chart?: Array<{ label: string; value: number | null; coverage?: TBalanceCoverage }>
   chartKind?: 'line' | 'bars'
+  activityByType?: TActivityBreakdownBar[]
+  localHours?: TLocalActivityHours
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
 export const shortAddress = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`
+export const isReturnCard = (id: string): boolean => id === 'return' || id === 'return-breakdown'
+export const isBalanceCard = (id: string): boolean => id === 'balance' || id === 'balance-breakdown'
+export const isActivityCard = (id: string): boolean => id === 'rhythm' || id === 'rhythm-breakdown'
+export const isHourlyActivityCard = (id: string): boolean => id === 'hours' || id === 'hours-breakdown'
 const prettyDate = (date: string): string =>
   new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(date)
   )
 
-export function buildCards(payload: TWrapped, name?: string, isDemo = false): TCard[] {
-  const longest = payload.vaults
-    .filter((vault) => vault.isComplete)
-    .toSorted((a, b) => b.longestStreakDays - a.longestStreakDays)[0]
-  const home = payload.vaults.every((vault) => vault.isComplete) ? payload.vaults[0] : undefined
-  const period = `${prettyDate(payload.period.start)} – ${prettyDate(payload.period.end)}`
+export function buildCards(
+  payload: TWrapped,
+  name?: string,
+  isDemo = false,
+  localHours = payload.activity.localHours,
+  balance: TLivePerformance['balance'] = []
+): TCard[] {
+  const longest = longestHold(payload.vaults)
+  const { highlights } = payload
+  const latestChainBalances = highlights?.chainBalances.at(-1)
+  const goTo = highlights?.goTo
   const totalEvents = payload.activity.monthly.reduce((sum, month) => sum + month.count, 0)
   const busiest = payload.activity.monthly.toSorted((a, b) => b.count - a.count)[0]
+  const closingBalance = balance.find(({ date }) => date === payload.period.end)
   const common = { facts: [] as TCard['facts'], note: '' }
+  const partialReturn = payload.return.partial
+  const returnPct = partialReturn?.pct ?? payload.return.pct
+  const returnPoints = partialReturn?.points ?? payload.return.points
+  const partialReturnNote = 'Includes vaults with enough pricing data to calculate returns.'
+  const balanceSlide = {
+    ...common,
+    value:
+      closingBalance?.value == null
+        ? 'Unavailable'
+        : `${dollars(closingBalance.value)}${closingBalance.coverage === 'partial' ? ' (partial)' : ''}`,
+    line: `Yearn vault balance in USD as of ${prettyDate(payload.period.end)}.`,
+    chart: balance.map(({ date, ...point }) => ({ label: date, ...point })),
+    note: balance.some(({ coverage }) => coverage === 'partial') ? 'Dashed line shows partial balances.' : '',
+    chartKind: 'line' as const
+  }
   return [
     {
       ...common,
       id: 'identity',
       title: 'Your year in yVaults',
       value: `Hello ${name || 'Anon'}`,
-      line: `${isDemo ? 'Fictional demo. ' : ''}Every position has a story. Here’s yours.`,
+      line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story. Here’s yours.`,
       note: ''
     },
-    ...(payload.firstActivity !== null
-      ? [
-          {
-            ...common,
-            id: 'first',
-            title: 'The first chapter',
-            value: new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(
-              new Date(payload.firstActivity * 1000)
-            ),
-            line: 'Your first indexed Yearn activity.',
-            note: 'Within the available indexer history. Other wallets are not included.'
-          }
-        ]
-      : []),
     {
       ...common,
       id: 'vaults',
-      title: 'Vaults explored',
+      title: 'All your Vaults this year.',
       value: String(payload.vaults.length),
       line: payload.vaults.length === 1 ? 'You found your place.' : 'A little exploration. A lot of possibility.',
       facts: [
@@ -64,65 +79,36 @@ export function buildCards(payload: TWrapped, name?: string, isDemo = false): TC
     },
     {
       ...common,
-      id: 'chains',
-      title: 'Your onchain map',
-      value: String(payload.coverage.chains.length),
-      line: payload.coverage.chains.map((chain) => chain.name).join(' · ') || 'No positive positions in this period.',
-      note: 'Uses the same supported networks and hidden-vault rules as Yearn Portfolio.'
-    },
-    ...(home
-      ? [
-          {
-            ...common,
-            id: 'home',
-            title: 'Your home base',
-            value: home.label,
-            line: `${number(home.heldDays)} days with shares in this vault.`,
-            note: 'Ranked by time held during 2026, not dollars invested. Simultaneous holdings each accrue time.'
-          }
-        ]
-      : []),
-    {
-      ...common,
-      id: 'ledger',
-      title: 'You made moves',
-      value: String(payload.activity.deposits),
-      line: 'Deposits into Yearn vaults.',
-      facts: [
-        { value: String(payload.activity.withdrawals), label: 'withdrawals' },
-        { value: String(payload.activity.transfers), label: 'share transfers' }
-      ],
-      note: 'Indexed events, not unique transactions. Direct staking deposits and withdrawals are excluded from these flow counts.'
-    },
-    {
-      ...common,
       id: 'return',
-      title: 'Your vault return',
-      value: payload.return.pct === null ? 'Still a story.' : signed(payload.return.pct),
-      line: payload.return.pct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
-      note:
-        payload.return.pct === null
+      title: partialReturn ? 'Partial Portfolio Return' : 'Your Portfolio Return',
+      value: returnPct === null ? 'Still a story.' : signed(returnPct),
+      line: returnPct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
+      note: partialReturn
+        ? partialReturnNote
+        : returnPct === null
           ? 'Incomplete pricing or index coverage. Missing data is not zero return.'
           : `Estimated protocol performance using Yearn Portfolio’s Growth Index. Baseline: ${payload.return.baselineDate}. Through ${payload.period.end}. Not personal profit or USD earnings.`,
-      chart: payload.return.points.map((point) => ({ label: point.date, value: point.value })),
+      chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line' as const
     },
-    ...(longest
-      ? [
-          {
-            ...common,
-            id: 'streak',
-            title: 'You stayed the course',
-            value: `${number(longest.longestStreakDays)} days`,
-            line: `Your longest uninterrupted hold: ${longest.label}.`,
-            note: 'Positive share balance in one vault family, bounded to the recap year.'
-          }
-        ]
-      : []),
+    {
+      ...common,
+      id: 'return-breakdown',
+      title: partialReturn ? 'Partial Portfolio Return by Vault' : 'Portfolio Return by Vault',
+      value: returnPct === null ? 'Still a story.' : signed(returnPct),
+      line: 'How each vault contributed to your portfolio return.',
+      note: partialReturn
+        ? partialReturnNote
+        : 'Contributions in percentage points of the portfolio Growth Index return.',
+      chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line'
+    },
+    { ...balanceSlide, id: 'balance', title: 'Your Portfolio Balance' },
+    { ...balanceSlide, id: 'balance-breakdown', title: 'Portfolio Balance by Vault' },
     {
       ...common,
       id: 'rhythm',
-      title: 'The shape of your year',
+      title: 'Your activity by month',
       value: busiest?.count
         ? new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(`${busiest.month}-01`))
         : 'Quietly holding.',
@@ -133,35 +119,73 @@ export function buildCards(payload: TWrapped, name?: string, isDemo = false): TC
       chartKind: 'bars' as const,
       note: 'UTC months. No activity is not the same as no holdings.'
     },
+    {
+      ...common,
+      id: 'rhythm-breakdown',
+      title: 'Your activity by type',
+      value: `${number(totalEvents)} indexed events`,
+      line: 'Your monthly activity across Yearn vaults.',
+      note: 'Number of indexed events by type · UTC',
+      activityByType: payload.activity.monthly.map(({ month, count, byType }) => ({
+        label: monthName(month, 'short'),
+        count,
+        byType
+      }))
+    },
     ...(totalEvents > 0
       ? [
           {
             ...common,
             id: 'hours',
-            title: 'Your farming hours',
-            value: `${String(payload.activity.hours.indexOf(Math.max(...payload.activity.hours))).padStart(2, '0')}:00`,
-            line: 'Your busiest hour, in UTC.',
-            chart: payload.activity.hours.map((value, hour) => ({ label: `${hour}:00`, value })),
+            title: 'Your activity by time of day',
+            value: localHours
+              ? formatActivityHour(localHours.counts.indexOf(Math.max(...localHours.counts)))
+              : 'Unavailable',
+            line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
+            chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
             chartKind: 'bars' as const,
-            note: 'Indexed deposits, withdrawals and share transfers. Tied hours use the earliest UTC hour.'
+            note: localHours ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.` : '',
+            localHours
+          },
+          {
+            ...common,
+            id: 'hours-breakdown',
+            title: 'Your hourly activity by type',
+            value: `${number(totalEvents)} indexed events`,
+            line: localHours
+              ? 'Your local hourly activity across Yearn vaults.'
+              : 'Local activity history is unavailable.',
+            note: localHours ? `Indexed events by type · ${localHours.timeZone}` : '',
+            localHours,
+            activityByType: localHours?.counts.map((count, hour) => ({
+              label: formatActivityHour(hour),
+              count,
+              byType: localHours.byType?.[hour]
+            }))
           }
         ]
       : []),
     {
       ...common,
-      id: 'summary',
-      title: 'Your 2026, wrapped',
-      value: payload.return.pct === null ? `${payload.vaults.length} vaults. Your story.` : signed(payload.return.pct),
-      line:
-        payload.return.pct === null
-          ? 'A year measured in more than returns.'
-          : 'Estimated vault return. A year made yours.',
+      id: 'highlights',
+      title: 'More vault stats',
+      value: latestChainBalances ? `${highlights?.depositChains.length} deposit chains` : 'More vault stats',
+      line: latestChainBalances
+        ? `Vault balances on ${prettyDate(latestChainBalances.date)} · USD`
+        : 'Longest hold and most deposits',
       facts: [
-        { value: String(payload.vaults.length), label: 'vaults held' },
-        { value: String(payload.activity.deposits), label: 'deposits' },
-        { value: longest ? number(longest.longestStreakDays) : '—', label: 'longest hold · days' }
+        ...(longest
+          ? [{ label: `${longest.label} · Longest hold`, value: `${number(longest.longestStreakDays)} days` }]
+          : []),
+        ...(goTo ? [{ label: `${goTo.label} · Your go-to`, value: `${number(goTo.deposits)} deposits` }] : [])
       ],
-      note: `${period}${payload.period.partial ? ' · Year to date' : ''}. ${payload.coverage.isComplete ? 'Built with Yearn Portfolio data.' : 'Some data is incomplete.'} Percentage is Growth Index performance, not USD earnings.`
+      note:
+        latestChainBalances?.values
+          .map(({ chainId, usd, coverage }) => {
+            const chain = highlights?.depositChains.find(({ id }) => id === chainId)?.name ?? `Chain ${chainId}`
+            return `${chain} ${usd === null ? 'unavailable' : dollars(usd)}${coverage === 'partial' ? ' (partial)' : ''}`
+          })
+          .join(' · ') ?? ''
     }
   ]
 }
