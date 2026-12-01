@@ -2,6 +2,8 @@ import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '@pag
 import { type Address, isAddress, zeroAddress } from 'viem'
 import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
 
+export { PORTFOLIO_BUNDLE_STORAGE_KEY } from '@yearn/wallet-ui/portfolioBundles'
+
 export function normalizeSavedWallet(value: string): Address | null {
   return isAddress(value, { strict: false }) && value !== zeroAddress ? (value.toLowerCase() as Address) : null
 }

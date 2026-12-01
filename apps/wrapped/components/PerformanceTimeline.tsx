@@ -75,7 +75,11 @@ export function PerformanceTimeline({
   const point = dateIndex === null ? null : points[dateIndex]
   const coordinate = dateIndex === null ? null : geometry.coordinates[dateIndex]
   const gains = dateIndex === null || unit === 'usd' ? null : portfolioGainsAt(points, dateIndex, baselineDate)
-  const finalContribution = breakdown?.data.at(-1)
+  const closingBreakdown = breakdown?.data.at(-1)
+  const endpoints = [
+    { label: 'Start', point: points[0] },
+    { label: 'End', point: points.at(-1) }
+  ]
   const finiteIndexes = points.flatMap((p, i) => (p.value === null ? [] : [i]))
   const inspectKeyboardDate = (event: KeyboardEvent<SVGSVGElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) return
@@ -122,12 +126,6 @@ export function PerformanceTimeline({
         } as React.CSSProperties
       }
     >
-      {interactive && (
-        <div className="timeline-endpoints">
-          <span>Start · {endpoint(points[0])}</span>
-          <span>End · {endpoint(points.at(-1))}</span>
-        </div>
-      )}
       <svg
         viewBox={interactive ? '15 20 570 130' : '0 0 600 190'}
         preserveAspectRatio={interactive ? 'none' : 'xMidYMid meet'}
@@ -136,8 +134,8 @@ export function PerformanceTimeline({
           interactive
             ? showBreakdown
               ? isBalance
-                ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed in the legend.'
-                : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed in the legend.'
+                ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
+                : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
               : unit === 'usd'
                 ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
                 : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
@@ -247,9 +245,6 @@ export function PerformanceTimeline({
           <time dateTime={points.at(-1)?.date}>{dateLabels?.[1] ?? points.at(-1)?.date}</time>
         </div>
       )}
-      {interactive && (coverageNote || geometry.partialLine) && (
-        <p className="timeline-coverage-note">{coverageNote ?? 'Dashed line shows partial balances.'}</p>
-      )}
       {point && (
         <div className="timeline-tooltip" id={`${id}-tooltip`} role="tooltip">
           <time dateTime={point.date}>{point.date} · UTC</time>
@@ -272,23 +267,31 @@ export function PerformanceTimeline({
           )}
         </div>
       )}
-      {(showBreakdown || bands) && (
-        <div
-          className="timeline-vault-legend"
-          id={`${id}-breakdown`}
-          inert={!showBreakdown}
-          aria-hidden={!showBreakdown}
-        >
-          {!bands ? (
-            <strong>{isBalance ? 'Vault balances are unavailable.' : 'Vault contributions are unavailable.'}</strong>
-          ) : bands.length === 0 ? (
-            <strong>{isBalance ? 'No vault balances.' : 'No vault changed the portfolio return.'}</strong>
-          ) : (
-            <>
-              <strong>
-                {isBalance ? 'Vault balances' : 'Vault contributions'}
-                <span>{finalContribution ? ` · ${finalContribution.date}` : ''}</span>
-              </strong>
+      {interactive && (
+        <div className="monthly-activity-details timeline-data">
+          <div className="timeline-data-panel" inert={showBreakdown} aria-hidden={showBreakdown}>
+            <div className="monthly-detail-period">
+              <strong>{isBalance ? 'Portfolio balance' : 'Growth Index'}</strong>
+            </div>
+            <dl className="monthly-detail-stats">
+              {endpoints.map(({ label, point }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{endpoint(point)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div
+            className="timeline-data-panel timeline-vault-legend"
+            id={`${id}-breakdown`}
+            inert={!showBreakdown}
+            aria-hidden={!showBreakdown}
+          >
+            <div className="monthly-detail-period">
+              <strong>{isBalance ? 'Closing vault balances' : 'Vault contributions'}</strong>
+            </div>
+            {bands?.length ? (
               <ul>
                 {bands.map(({ key, label, color, partialAtClose }) => (
                   <li key={key}>
@@ -304,13 +307,26 @@ export function PerformanceTimeline({
                         <span>{label}</span>
                       </span>
                       <span className="timeline-vault-value">
-                        {formatStackValue(finalContribution?.[key], unit, partialAtClose)}
+                        {formatStackValue(closingBreakdown?.[key], unit, partialAtClose)}
                       </span>
                     </button>
                   </li>
                 ))}
               </ul>
-            </>
+            ) : (
+              <p className="timeline-no-vault-data">
+                {bands
+                  ? isBalance
+                    ? 'No vault balances.'
+                    : 'No vault changed the portfolio return.'
+                  : isBalance
+                    ? 'Vault balances are unavailable.'
+                    : 'Vault contributions are unavailable.'}
+              </p>
+            )}
+          </div>
+          {(coverageNote || geometry.partialLine) && (
+            <p className="timeline-coverage-note">{coverageNote ?? 'Dashed line shows partial balances.'}</p>
           )}
         </div>
       )}

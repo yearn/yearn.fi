@@ -1,7 +1,9 @@
 'use client'
 
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
 import {
   buildCards,
   isActivityCard,
@@ -14,15 +16,17 @@ import { demo, demoLocalActivityHours, demoVaultBalances } from '@wrapped/lib/de
 import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
-import { loadStoryData, type TStoryVaultData } from '@wrapped/lib/storyData'
+import { loadBundleStoryData, loadStoryData, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { useWalletDrawer } from '@yearn/wallet-ui'
 import { resolveEnsAddress } from '@yearn/wallet-ui/ens'
+import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { Address } from 'viem'
 import { useAccount, useDisconnect, usePublicClient } from 'wagmi'
 
 const orbitLogos = [
@@ -91,20 +95,6 @@ function Entry() {
         </div>
         <p className="intro">A visual overview of your year using Yearn vaults.</p>
         <div className="entry-panel">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => (address ? resolve.mutate(address) : openWalletDrawer())}
-            disabled={resolve.isPending}
-          >
-            {address ? `Wrap ${shortAddress(address)}` : 'Connect wallet'}
-          </button>
-          {address && (
-            <button type="button" className="text-button" onClick={() => disconnect()}>
-              Disconnect wallet
-            </button>
-          )}
-          <div className="entry-divider">or look up an address</div>
           <form
             onSubmit={(event) => {
               event.preventDefault()
@@ -132,6 +122,22 @@ function Entry() {
               ↗
             </button>
           </form>
+          <div className="entry-divider">
+            <BundlePicker />
+          </div>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => (address ? resolve.mutate(address) : openWalletDrawer())}
+            disabled={resolve.isPending}
+          >
+            {address ? `Wrap ${shortAddress(address)}` : 'Connect wallet'}
+          </button>
+          {address && (
+            <button type="button" className="text-button" onClick={() => disconnect()}>
+              Disconnect wallet
+            </button>
+          )}
           <p className="entry-status" role="status">
             {resolve.isPending
               ? 'Finding your wallet…'
@@ -380,7 +386,11 @@ function Story({
             ) : (
               <>
                 <TypedGreeting text={card.value} />
-                <p className="wallet-address">{payload.address}</p>
+                <p className="wallet-address">
+                  {payload.addresses
+                    ? `${payload.addresses.length} ${payload.addresses.length === 1 ? 'wallet' : 'wallets'}`
+                    : payload.address}
+                </p>
                 <p className="slide-line">{card.line}</p>
               </>
             )}
@@ -466,11 +476,30 @@ function Story({
   )
 }
 
-function Recap({ address, name }: { address: string; name?: string }) {
+function clearBundleHash() {
+  window.location.hash = ''
+}
+
+function subscribeToBundleHash(onChange: () => void) {
+  window.addEventListener('hashchange', onChange)
+  return () => window.removeEventListener('hashchange', onChange)
+}
+
+function Recap({ target, name }: { target: string | Address[]; name?: string }) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const client = usePublicClient()
+  const wallets = typeof target === 'string' ? target.toLowerCase() : target.toSorted()
+  const isBundle = Array.isArray(wallets)
   const query = useQuery({
-    queryKey: ['wrapped-prepared-story', address.toLowerCase(), 2026, timeZone],
-    queryFn: ({ signal }) => loadStoryData(address, signal, timeZone),
+    queryKey: ['wrapped-prepared-story', wallets, 2026, timeZone],
+    queryFn: async ({ signal }) => {
+      if (!isBundle) return { ...(await loadStoryData(wallets, signal, timeZone)), bundleName: undefined }
+      const [story, bundleName] = await Promise.all([
+        loadBundleStoryData(wallets, signal, timeZone),
+        client ? resolveBundleEnsName(client, wallets) : undefined
+      ])
+      return { ...story, bundleName }
+    },
     retry: false,
     staleTime: 15 * 60_000,
     refetchOnWindowFocus: false
@@ -490,7 +519,9 @@ function Recap({ address, name }: { address: string; name?: string }) {
         </h1>
         <p role="status">Preparing your history.</p>
         <p className="muted">A first recap can take a few moments.</p>
-        <Link href="/">Back to address entry</Link>
+        <Link href="/" onClick={isBundle ? clearBundleHash : undefined}>
+          {isBundle ? 'Back to wallet entry' : 'Back to address entry'}
+        </Link>
       </main>
     )
   if (query.isError)
@@ -502,29 +533,41 @@ function Recap({ address, name }: { address: string; name?: string }) {
         <button type="button" className="primary" onClick={() => void query.refetch()}>
           Retry recap
         </button>
-        <Link href="/">Try another wallet</Link>
+        <Link href="/" onClick={isBundle ? clearBundleHash : undefined}>
+          {isBundle ? 'Try another wallet or bundle' : 'Try another wallet'}
+        </Link>
       </main>
     )
   return (
     <Story
-      key={`${address}:${query.data.payload.generatedAt}`}
+      key={`${query.data.payload.address}:${query.data.payload.generatedAt}`}
       payload={query.data.payload}
       vaultData={query.data.vaultData}
-      name={name}
+      name={isBundle ? query.data.bundleName : name}
       isDemo={false}
     />
   )
 }
 
 export function WrappedApp({ address, name, isDemo }: { address?: string; name?: string; isDemo: boolean }) {
+  const hash = useSyncExternalStore(
+    subscribeToBundleHash,
+    () => window.location.hash,
+    () => ''
+  )
+  const shared = new URLSearchParams(hash.slice(1)).get('bundle')
+  const bundle = shared && !isDemo ? parseBundleShare(shared) : null
   return (
     <div className="wrapped-shell">
       <header className="topbar">
-        <Link href="/" aria-label="Yearn Wrapped home">
+        <Link href="/" onClick={bundle ? clearBundleHash : undefined} aria-label="Yearn Wrapped home">
           <Image src="/yearn-wrapped-lockup.svg" alt="Yearn Wrapped" width={194} height={24} priority />
         </Link>
         <div className="header-actions">
-          <Link className="experiments-link" href={address ? `/experiments?address=${address}` : '/experiments'}>
+          <Link
+            className="experiments-link"
+            href={address && !bundle ? `/experiments?address=${address}` : '/experiments'}
+          >
             Explore ideas
           </Link>
           <a href="https://yearn.fi" target="_blank" rel="noreferrer">
@@ -534,8 +577,10 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
       </header>
       {isDemo ? (
         <Story payload={demo} isDemo />
+      ) : bundle ? (
+        <Recap target={bundle.wallets} />
       ) : address ? (
-        <Recap key={address} address={address} name={name} />
+        <Recap key={address} target={address} name={name} />
       ) : (
         <Entry />
       )}

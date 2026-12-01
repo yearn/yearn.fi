@@ -5,7 +5,9 @@ import {
   type TLivePerformance,
   type TVaultIdentity,
   type TWrapped,
-  vaultIdentitiesSchema
+  vaultIdentitiesSchema,
+  wrappedBundleRequestSchema,
+  wrappedBundleStorySchema
 } from '@yearn/wrapped-contract'
 
 export type TStoryImages = Record<string, boolean>
@@ -104,4 +106,31 @@ export async function loadStoryData(
     controller.abort()
     throw error
   }
+}
+
+export async function loadBundleStoryData(addresses: string[], signal: AbortSignal, timeZone: string) {
+  const input = wrappedBundleRequestSchema.parse({ addresses, timeZone })
+  const response = await fetch('/api/recap', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    cache: 'no-store',
+    signal
+  })
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(
+      response.status === 404
+        ? 'No indexed Yearn history found for this bundle.'
+        : 'Your bundle could not be loaded. Please retry.'
+    )
+  }
+  const parsed = wrappedBundleStorySchema.safeParse(body)
+  if (!parsed.success) throw new Error('Your bundle could not be verified. Please retry.')
+  const { payload, performance, identities } = parsed.data
+  if (payload.addresses?.join() !== input.addresses.join() || performance.address !== payload.address) {
+    throw new Error('The recap did not match the requested bundle. Please retry.')
+  }
+  if (performance.end !== payload.period.end) throw new Error('The wallet data covers different dates. Please retry.')
+  return { payload, vaultData: { performance, identities, images: await preloadVaultImages(identities, signal) } }
 }

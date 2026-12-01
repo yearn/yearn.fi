@@ -22,7 +22,6 @@ export function ActivityBarChart({
   bars,
   label,
   caption,
-  basis,
   details,
   frequency = 'monthly',
   showBreakdown = false
@@ -30,7 +29,6 @@ export function ActivityBarChart({
   bars: TActivityBar[]
   label: string
   caption: string
-  basis?: string
   details: (active: number | null) => TActivityDetail
   frequency?: 'monthly' | 'hourly'
   showBreakdown?: boolean
@@ -50,10 +48,7 @@ export function ActivityBarChart({
         if (event.pointerType !== 'touch') setActive(null)
       }}
     >
-      <figcaption className="monthly-chart-heading">
-        <span>{caption}</span>
-        {basis && <span>{basis}</span>}
-      </figcaption>
+      <figcaption className="monthly-chart-heading">{caption}</figcaption>
       <div className="monthly-chart-body">
         <div className="monthly-y-axis" aria-hidden="true">
           {[max, max / 2, 0].map((tick, i) => (

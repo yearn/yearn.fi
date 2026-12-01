@@ -1043,6 +1043,15 @@
   list-style: none;
   flex-shrink: 0;
 }
+@media (min-width: 601px) and (prefers-reduced-motion: no-preference) {
+  .vault-marquee:has(> .marquee-lane:only-child) {
+    container-type: inline-size;
+  }
+  .marquee-lane:only-child .marquee-group {
+    min-width: 100cqw;
+    justify-content: space-evenly;
+  }
+}
 .marquee-card {
   display: flex;
   align-items: center;
@@ -1215,7 +1224,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .timeline-reveal {
-    animation: none;
+    animation-name: none;
   }
 }
 .timeline-tooltip {
@@ -1344,7 +1353,6 @@
     0 6px 24px #172d4d0d,
     0 1px 4px #172d4d08;
 }
-.timeline-endpoints,
 .timeline-dates {
   display: flex;
   align-items: center;
@@ -1356,7 +1364,6 @@
     11px / 1.4 AeonikMono,
     monospace;
 }
-.timeline-endpoints > :last-child,
 .timeline-dates > :last-child {
   text-align: right;
 }
@@ -1378,7 +1385,6 @@
     gap: 12px;
     border-radius: 12px;
   }
-  .timeline-endpoints,
   .timeline-dates {
     gap: 12px;
     font-size: 10px;
@@ -1426,15 +1432,8 @@
   visibility: hidden;
 }
 .monthly-chart-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   flex-shrink: 0;
   font-size: 12px;
-  color: var(--color-text-secondary);
-}
-.monthly-chart-heading > span:first-child {
   font-weight: 700;
   color: var(--color-text-primary);
 }
@@ -1588,7 +1587,8 @@
 .monthly-activity-chart[data-breakdown="true"] .monthly-detail-stats {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-.monthly-detail-stats dt {
+.monthly-detail-stats dt,
+.timeline-vault-name {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1596,17 +1596,90 @@
   font-size: 11px;
   line-height: 1.2;
 }
-.monthly-detail-stats dt i {
+.monthly-detail-stats dt i,
+.timeline-vault-name i {
   flex: 0 0 7px;
   height: 7px;
   border-radius: 2px;
 }
-.monthly-detail-stats dd {
+.monthly-detail-stats dd,
+.timeline-vault-value {
   margin: 4px 0 0;
   font-size: 17px;
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+}
+.timeline-data {
+  display: grid;
+  gap: 8px;
+}
+.timeline-data-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.timeline-data-panel[aria-hidden="true"] {
+  visibility: hidden;
+}
+.timeline-data .monthly-detail-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto;
+}
+.timeline-no-vault-data {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.timeline-vault-legend ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline-vault-legend button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.timeline-vault-legend button[data-highlighted="true"] {
+  background: color-mix(in srgb, var(--timeline-blue) 12%, transparent);
+}
+.timeline-vault-name {
+  max-width: 100%;
+}
+.timeline-vault-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .timeline-vault-legend ul {
+    display: flex;
+    gap: 6px;
+    padding: 2px 1px 5px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    touch-action: pan-x pinch-zoom;
+  }
+  .timeline-vault-legend li {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+  .timeline-vault-legend button {
+    padding: 5px 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
 }
 .monthly-detail-stats dd:has(.activity-value-context) {
   display: flex;
@@ -1687,10 +1760,12 @@
     grid-row: 1 / -1;
     align-self: center;
   }
-  .monthly-detail-stats dt {
+  .monthly-detail-stats dt,
+  .timeline-vault-name {
     font-size: 10px;
   }
-  .monthly-detail-stats dd {
+  .monthly-detail-stats dd,
+  .timeline-vault-value {
     font-size: 13px;
   }
   .monthly-activity-chart[data-frequency="hourly"][data-breakdown="false"] .monthly-detail-stats > div {
@@ -1716,10 +1791,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .monthly-bar-fill {
-    animation: none;
+    animation-name: none;
     transform: none;
   }
   .monthly-bar-types {
-    transition: none;
+    transition-property: none;
   }
 }

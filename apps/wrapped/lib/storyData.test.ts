@@ -1,5 +1,5 @@
 import { demo } from '@wrapped/lib/demo'
-import { loadStoryData, preloadVaultImages } from '@wrapped/lib/storyData'
+import { loadBundleStoryData, loadStoryData, preloadVaultImages } from '@wrapped/lib/storyData'
 import type { TLivePerformance, TVaultIdentity } from '@yearn/wrapped-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -56,6 +56,38 @@ describe('prepared slideshow data', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+  it('posts canonical wallet members and rejects a recap for a different bundle', async () => {
+    const wallets = ['0x2222222222222222222222222222222222222222', '0x1111111111111111111111111111111111111111']
+    const address = `bundle-growth:v1:${'c'.repeat(64)}`
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        payload: { ...demo, address, addresses: wallets },
+        performance: { ...performance, address },
+        identities: []
+      })
+    )
+    vi.stubGlobal('fetch', fetcher)
+    const notRequested = '0x3333333333333333333333333333333333333333'
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        payload: { ...demo, address, addresses: [wallets[0], notRequested] },
+        performance: { ...performance, address },
+        identities: []
+      })
+    )
+    await expect(loadBundleStoryData([...wallets, wallets[0]!], new AbortController().signal, 'UTC')).rejects.toThrow(
+      'did not match the requested bundle'
+    )
+    const result = await loadBundleStoryData(wallets, new AbortController().signal, 'UTC')
+    expect(result.payload.addresses).toEqual(wallets.toSorted())
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/recap',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ addresses: wallets.toSorted(), timeZone: 'UTC' })
+      })
+    )
   })
   it('starts all sources together and waits for decoded logos before declaring the story ready', async () => {
     const releases = new Map<string, () => void>()

@@ -1,8 +1,18 @@
-import { localHourClock, parseWrapped } from '@yearn/wrapped-contract'
+import {
+  localHourClock,
+  parseWrapped,
+  wrappedBundleRequestSchema,
+  wrappedBundleSourceSchema
+} from '@yearn/wrapped-contract'
 import { GET_CORS_HEADERS, json, noContent, queryString, WALLET_SCOPED_CACHE_CONTROL } from '@/server/http'
 
-const headers = { ...GET_CORS_HEADERS, 'Cache-Control': WALLET_SCOPED_CACHE_CONTROL }
-export const OPTIONS = (): Response => noContent(GET_CORS_HEADERS)
+const corsHeaders = {
+  ...GET_CORS_HEADERS,
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type'
+}
+const headers = { ...corsHeaders, 'Cache-Control': WALLET_SCOPED_CACHE_CONTROL }
+export const OPTIONS = (): Response => noContent(corsHeaders)
 
 export async function GET(request: Request): Promise<Response> {
   const address = queryString(request, 'address')
@@ -25,6 +35,25 @@ export async function GET(request: Request): Promise<Response> {
     if (!payload.firstActivity && payload.vaults.length === 0)
       return json({ error: 'No indexed Yearn history found.' }, { status: 404, headers })
     return json(payload, { headers })
+  } catch {
+    return json({ error: 'Yearn history is temporarily unavailable. Please try again.' }, { status: 502, headers })
+  }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const parsed = wrappedBundleRequestSchema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return json({ error: 'Provide valid bundle wallet addresses.' }, { status: 400, headers })
+  const { addresses, timeZone } = parsed.data
+  const clock = timeZone === undefined ? undefined : localHourClock(timeZone)
+  if (clock === null) return json({ error: 'Provide one valid time zone.' }, { status: 400, headers })
+  if (!process.env.ENVIO_GRAPHQL_URL)
+    return json({ error: 'Holdings data is not configured.' }, { status: 503, headers })
+  try {
+    const { getWrappedBundle } = await import('@/server/lib/holdings/services/wrapped')
+    const result = await getWrappedBundle(addresses, clock)
+    if (!result.payload.firstActivity && result.payload.vaults.length === 0)
+      return json({ error: 'No indexed Yearn history found.' }, { status: 404, headers })
+    return json(wrappedBundleSourceSchema.parse(result), { headers })
   } catch {
     return json({ error: 'Yearn history is temporarily unavailable. Please try again.' }, { status: 502, headers })
   }

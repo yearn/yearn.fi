@@ -1,6 +1,13 @@
 import { z } from 'zod'
 
 const finite = z.number().finite()
+const performanceAddress = z.string().regex(/^0x[a-fA-F0-9]{40}$/)
+const storyAddress = z.union([performanceAddress, z.string().regex(/^bundle-growth:v1:[a-f0-9]{64}$/)])
+const recapBundleAddresses = z
+  .array(z.string().regex(/^0x(?!0{40}$)[a-fA-F0-9]{40}$/))
+  .min(1)
+  .transform((wallets) => [...new Set(wallets.map((wallet) => wallet.toLowerCase()))].sort())
+export const wrappedBundleRequestSchema = z.object({ addresses: recapBundleAddresses, timeZone: z.string().optional() })
 const count = finite.int().nonnegative()
 const point = z.object({ date: z.iso.date(), value: finite.nullable() })
 const balanceCoverage = z.enum(['complete', 'partial', 'unavailable'])
@@ -104,7 +111,8 @@ export function buildLocalActivityHours(events: TActivityEvent[], clock: Intl.Da
 export const wrappedSchema = z
   .object({
     version: z.literal(2),
-    address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+    address: storyAddress,
+    addresses: recapBundleAddresses.optional(),
     generatedAt: z.iso.datetime(),
     source: z.literal('yearn-holdings'),
     period: z.object({ year: z.literal(2026), start: z.iso.date(), end: z.iso.date(), partial: z.boolean() }),
@@ -146,6 +154,14 @@ export const wrappedSchema = z
     })
   })
   .superRefine((payload, context) => {
+    const { address, addresses } = payload
+    const validIdentity =
+      addresses?.length === 1
+        ? addresses[0] === address.toLowerCase()
+        : Boolean(addresses) === address.startsWith('bundle-growth:')
+    if (!validIdentity) {
+      context.addIssue({ code: 'custom', message: 'Wallets must match the recap identity.', path: ['addresses'] })
+    }
     const { hours, localHours } = payload.activity
     if (
       localHours &&
@@ -186,10 +202,9 @@ export function parseWrapped(input: unknown): TWrapped {
   return wrappedSchema.parse(input)
 }
 
-const performanceAddress = z.string().regex(/^0x[a-fA-F0-9]{40}$/)
 const performanceDate = z.iso.date()
 export const livePerformanceSchema = z.object({
-  address: performanceAddress,
+  address: storyAddress,
   generatedAt: z.iso.datetime(),
   end: performanceDate,
   issues: z.array(z.string()),
@@ -222,7 +237,7 @@ export const livePerformanceSchema = z.object({
 export type TLivePerformance = z.infer<typeof livePerformanceSchema>
 export const parseLivePerformance = (input: unknown): TLivePerformance => livePerformanceSchema.parse(input)
 export const performanceHistoryInput = z.object({
-  address: performanceAddress,
+  address: storyAddress,
   summary: z.object({
     isComplete: z.boolean(),
     totalVaults: z.number().int(),
@@ -245,6 +260,7 @@ export const performanceHistoryInput = z.object({
     })
   )
 })
+export const wrappedBundleSourceSchema = z.object({ payload: wrappedSchema, history: performanceHistoryInput })
 export const performanceBreakdownInput = z.object({
   address: performanceAddress,
   date: performanceDate,
@@ -285,6 +301,11 @@ export const vaultIdentitiesSchema = z.object({
     .max(2000)
 })
 export type TVaultIdentity = z.infer<typeof vaultIdentitiesSchema>['vaults'][number]
+export const wrappedBundleStorySchema = z.object({
+  payload: wrappedSchema,
+  performance: livePerformanceSchema,
+  identities: vaultIdentitiesSchema.shape.vaults
+})
 export const vaultIdentitySnapshotSchema = z.object({
   address: performanceAddress,
   chainId: count,

@@ -259,7 +259,7 @@ h1 {
   font-size: clamp(16px, 1.5vw, 20px);
   line-height: 1.55;
   color: var(--color-text-secondary);
-  margin: 0 0 22px;
+  margin: 0 0 clamp(32px, 5svh, 44px);
   max-width: 540px;
 }
 .entry-panel {
@@ -295,14 +295,112 @@ h1 {
   flex: 1;
   background: var(--color-border);
 }
-.entry-panel form {
+.entry-bundle-trigger {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+.bundle-picker {
+  width: min(calc(100% - 32px), 420px);
+  max-height: calc(100svh - 32px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 16px 48px var(--wrapped-shadow);
+}
+.bundle-picker::backdrop {
+  background: #10172455;
+}
+.bundle-picker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.bundle-picker-heading h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.bundle-picker-heading button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 19px;
+}
+.bundle-picker ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.bundle-picker li button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-app);
+  text-align: left;
+}
+.bundle-picker li button strong {
+  overflow-wrap: anywhere;
+}
+.bundle-picker li button span {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.bundle-picker form {
+  display: grid;
+  gap: 8px;
+}
+.bundle-picker-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+.bundle-picker-hint a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.bundle-picker :is(input, textarea) {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-app);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.bundle-picker textarea {
+  resize: vertical;
+}
+.bundle-picker form button {
+  margin-top: 4px;
+}
+.bundle-picker [role="alert"] {
+  margin: 0;
+  color: var(--color-error);
+}
+.entry-panel > form {
   display: flex;
   background: var(--color-input-bg, var(--color-app));
   border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 3px;
 }
-.entry-panel input {
+.entry-panel > form input {
   width: 0;
   flex: 1;
   color: var(--color-text-primary);
@@ -313,10 +411,10 @@ h1 {
   font-size: 15px;
   outline-offset: 0;
 }
-.entry-panel input::placeholder {
+.entry-panel > form input::placeholder {
   color: var(--color-text-secondary);
 }
-.entry-panel form button {
+.entry-panel > form button {
   width: 44px;
   height: 44px;
   border: 0;
@@ -700,6 +798,11 @@ h1 {
     grid-template-columns: 1fr 1fr;
   }
 }
+@media (min-width: 601px) and (max-height: 730px) {
+  .landing {
+    padding-block: 12px 34px;
+  }
+}
 @media (max-width: 600px) {
   .topbar {
     height: 70px;
@@ -735,10 +838,11 @@ h1 {
   .intro {
     font-size: 16px;
     line-height: 1.4;
-    margin: 0 0 16px;
+    margin-bottom: 26px;
   }
   .entry-divider {
     margin: 12px 0;
+    gap: 8px;
   }
   .story {
     height: calc(100svh - 70px);
@@ -824,23 +928,22 @@ h1 {
 }
 @media (max-width: 600px) and (max-height: 640px) {
   .landing {
-    padding-inline: 16px;
-    padding-bottom: 54px;
+    padding: 5px 16px 54px;
   }
   .intro {
     font-size: 15px;
-    margin-bottom: 12px;
+    margin-bottom: 18px;
   }
   .entry-panel > .primary {
     min-height: 46px;
     padding: 10px 14px;
   }
-  .entry-panel form button {
+  .entry-panel > form button {
     width: 42px;
     height: 40px;
   }
   .entry-divider {
-    margin: 9px 0;
+    margin: 7px 0;
   }
   .entry-status {
     min-height: 0;

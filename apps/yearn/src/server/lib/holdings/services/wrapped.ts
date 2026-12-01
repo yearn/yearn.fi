@@ -6,15 +6,24 @@ import {
   type TWrappedHighlights
 } from '@yearn/wrapped-contract'
 import { getSettledVaultBalances, summarizeSettledChainBalances } from '@/server/lib/holdings/services/aggregator'
+import { getBundleGrowthIdentity, loadBundleGrowthContext } from '@/server/lib/holdings/services/bundleGrowthContext'
 import {
   buildPositionTimelineIndex,
   generateDailyTimestampsFromRange,
   toSettledDayTimestamp
 } from '@/server/lib/holdings/services/holdings'
+import { projectBundleGrowthEvents } from '@/server/lib/holdings/services/pnlEvents'
 import type { HoldingsPnLSimpleHistoryResponse } from '@/server/lib/holdings/services/pnlSimple'
-import { getHoldingsProtocolReturnHistory } from '@/server/lib/holdings/services/pnlSimple'
+import {
+  getHoldingsProtocolReturnHistory,
+  getHoldingsProtocolReturnPortfolio
+} from '@/server/lib/holdings/services/pnlSimple'
 import type { TRawPnlEvent } from '@/server/lib/holdings/services/pnlTypes'
-import { getSettledAddressScopedContext, selectEvents } from '@/server/lib/holdings/services/settledHoldingsContext'
+import {
+  getSettledAddressScopedContext,
+  selectEvents,
+  type TSettledAddressScopedContext
+} from '@/server/lib/holdings/services/settledHoldingsContext'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import { SUPPORTED_CHAINS } from '@/server/lib/holdings/types'
 
@@ -86,9 +95,50 @@ export async function getWrapped(
     contextRequest,
     getHoldingsProtocolReturnHistory(address, 'all', undefined, contextRequest)
   ])
+  return buildWrapped(address, context, history, clock, includeHighlights)
+}
+
+export async function getWrappedBundle(addresses: string[], clock?: Intl.DateTimeFormat) {
+  const first = addresses[0]!
+  const isMultiWallet = addresses.length > 1
+  const address = isMultiWallet ? getBundleGrowthIdentity(addresses) : first
+  const members = isMultiWallet ? new Set(addresses) : undefined
+  const contextRequest = isMultiWallet
+    ? loadBundleGrowthContext(addresses, address)
+    : getSettledAddressScopedContext({ userAddress: first })
+  const [context, { protocolReturn: history }] = await Promise.all([
+    contextRequest,
+    getHoldingsProtocolReturnPortfolio(address, 'all', undefined, contextRequest, members)
+  ])
+  const payload = await buildWrapped(address, context, history, clock, true, addresses)
+  const withinRecap = ({ timestamp }: { timestamp: number }) =>
+    timestamp >= START - 86400 && timestamp <= Math.min(context.maxTimestamp, YEAR_END)
+  return {
+    payload,
+    history: {
+      ...history,
+      dataPoints: history.dataPoints.filter(withinRecap),
+      familySeries: history.familySeries.map((family) => ({
+        ...family,
+        dataPoints: family.dataPoints.filter(withinRecap)
+      }))
+    }
+  }
+}
+
+async function buildWrapped(
+  address: string,
+  context: TSettledAddressScopedContext,
+  history: HoldingsPnLSimpleHistoryResponse,
+  clock: Intl.DateTimeFormat | undefined,
+  includeHighlights: boolean,
+  addresses?: string[]
+): Promise<TWrapped> {
   const end = Math.min(context.maxTimestamp, YEAR_END)
   if (end < START) throw new Error('The recap year has no settled days')
-  const visible = selectEvents(context).events.filter((event) => event.blockTimestamp <= end)
+  const events = selectEvents(context).events.filter((event) => event.blockTimestamp <= end)
+  const visible =
+    addresses && addresses.length > 1 ? projectBundleGrowthEvents(events, new Set(addresses), address) : events
   const timeline = context.timeline.filter(
     (event) => !context.vaultMetadata.get(`${event.chainId}:${event.vaultAddress}`)?.isHidden
   )
@@ -170,6 +220,7 @@ export async function getWrapped(
   return {
     version: 2,
     address: address.toLowerCase(),
+    ...(addresses ? { addresses } : {}),
     generatedAt: new Date().toISOString(),
     source: 'yearn-holdings',
     period: { year: 2026, start: date(START), end: date(end), partial: end < YEAR_END },

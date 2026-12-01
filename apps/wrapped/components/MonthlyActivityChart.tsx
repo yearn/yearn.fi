@@ -7,12 +7,10 @@ import { activityTypeStats, activityTypes, monthName, type TActivityMonth } from
 type TChartMonth = TActivityMonth & { return: number | null; partial: boolean }
 export function MonthlyActivityChart({
   months,
-  end,
   periodReturn,
   showBreakdown = false
 }: {
   months: TChartMonth[]
-  end: string
   periodReturn: number | null
   showBreakdown?: boolean
 }) {
@@ -29,7 +27,6 @@ export function MonthlyActivityChart({
       }))}
       label={showBreakdown ? 'Monthly indexed events by type' : 'Monthly indexed events, not unique transactions'}
       caption="Monthly activity"
-      basis="Indexed events · UTC"
       showBreakdown={showBreakdown}
       details={(active) => {
         const selected = active === null ? null : months[active]
@@ -46,7 +43,7 @@ export function MonthlyActivityChart({
             ]
         return {
           period: selected ? `${monthName(selected.month, 'long')} ${selected.month.slice(0, 4)}` : 'Recap total',
-          coverage: !selected || selected.partial ? `Through ${end}` : 'Full calendar month',
+          coverage: selected ? (selected.partial ? 'Month to date' : 'Full calendar month') : undefined,
           stats: [
             {
               label: 'Indexed events',
