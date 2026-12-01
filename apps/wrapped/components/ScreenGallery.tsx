@@ -163,7 +163,7 @@ function MockScreen({ id, payload, fictional }: { id: string; payload: TWrapped;
     return (
       <>
         <Hero value={`${d.activityTotal} indexed events`} label="Your activity across the year" />
-        <MonthlyActivityChart months={d.months} end={payload.period.end} periodReturn={payload.return.pct} />
+        <MonthlyActivityChart months={d.months} periodReturn={payload.return.pct} />
       </>
     )
   if (id === 'continuity')

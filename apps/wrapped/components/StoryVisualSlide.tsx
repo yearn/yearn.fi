@@ -101,7 +101,6 @@ export function StoryVisualSlide({
         ) : (
           <MonthlyActivityChart
             months={explorePortfolio(payload).months}
-            end={payload.period.end}
             periodReturn={payload.return.pct}
             showBreakdown={card.id === 'rhythm-breakdown'}
           />

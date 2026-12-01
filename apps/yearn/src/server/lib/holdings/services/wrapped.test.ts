@@ -1,18 +1,32 @@
 import { localHourClock, parseWrapped } from '@yearn/wrapped-contract'
 import { describe, expect, it, vi } from 'vitest'
+import { getBundleGrowthIdentity } from '@/server/lib/holdings/services/bundleGrowthContext'
 import { buildPositionTimelineIndex } from '@/server/lib/holdings/services/holdings'
 import type { HoldingsPnLSimpleHistoryResponse } from '@/server/lib/holdings/services/pnlSimple'
 import type { TRawPnlEvent } from '@/server/lib/holdings/services/pnlTypes'
-import { buildWrappedReturn, getWrapped } from '@/server/lib/holdings/services/wrapped'
+import { buildWrappedReturn, getWrapped, getWrappedBundle } from '@/server/lib/holdings/services/wrapped'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import type { TimelineEvent, VaultMetadata } from '@/server/lib/holdings/types'
 
-const mocks = vi.hoisted(() => ({ context: vi.fn(), history: vi.fn(), vaultBalances: vi.fn(async () => []) }))
+const mocks = vi.hoisted(() => ({
+  context: vi.fn(),
+  history: vi.fn(),
+  bundleContext: vi.fn(),
+  bundlePortfolio: vi.fn(),
+  vaultBalances: vi.fn(async () => [])
+}))
 vi.mock('@/server/lib/holdings/services/aggregator', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/lib/holdings/services/aggregator')>()),
   getSettledVaultBalances: mocks.vaultBalances
 }))
-vi.mock('@/server/lib/holdings/services/pnlSimple', () => ({ getHoldingsProtocolReturnHistory: mocks.history }))
+vi.mock('@/server/lib/holdings/services/bundleGrowthContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/lib/holdings/services/bundleGrowthContext')>()),
+  loadBundleGrowthContext: mocks.bundleContext
+}))
+vi.mock('@/server/lib/holdings/services/pnlSimple', () => ({
+  getHoldingsProtocolReturnHistory: mocks.history,
+  getHoldingsProtocolReturnPortfolio: mocks.bundlePortfolio
+}))
 vi.mock('@/server/lib/holdings/services/settledHoldingsContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/lib/holdings/services/settledHoldingsContext')>()),
   getSettledAddressScopedContext: mocks.context
@@ -173,6 +187,52 @@ describe('Wrapped holding spans from the existing normalized timeline', () => {
 })
 
 describe('Wrapped uses the main holdings context', () => {
+  it('uses the pooled Growth Index and filters internal transfers from bundle activity', async () => {
+    const second = '0x2222222222222222222222222222222222222222'
+    const outsider = '0x3333333333333333333333333333333333333333'
+    const addresses = [VAULT, second]
+    const address = getBundleGrowthIdentity(addresses)
+    const transfer: TRawPnlEvent = {
+      kind: 'transfer',
+      id: 'internal',
+      chainId: 1,
+      vaultAddress: VAULT,
+      familyVaultAddress: VAULT,
+      isStakingVault: false,
+      blockNumber: 1,
+      blockTimestamp: START + 1,
+      logIndex: 1,
+      transactionHash: '0x1',
+      transactionFrom: VAULT,
+      sender: VAULT,
+      receiver: second,
+      shares: 50n,
+      scopes: { address: true, tx: false }
+    }
+    mocks.bundleContext.mockResolvedValue({
+      address,
+      maxTimestamp: START + 2 * DAY - 1,
+      metadataFetchFailedVaults: 0,
+      rawEvents: [transfer, { ...transfer, id: 'external', receiver: outsider, shares: 10n }],
+      timeline: [event(-1, 100n), event(0.5, -10n)],
+      vaultMetadata: new Map([[`1:${VAULT}`, meta(1)]])
+    })
+    mocks.bundlePortfolio.mockResolvedValue({ protocolReturn: { ...history([120, 121, 123]), address } })
+
+    const result = await getWrappedBundle(addresses)
+    expect(parseWrapped(result.payload)).toMatchObject({ address, addresses, activity: { transfers: 1 } })
+    expect(result.payload.return.pct).toBeCloseTo(2.5)
+    expect(result.payload.vaults[0]).toMatchObject({ heldDays: 2, stillHolding: true })
+    expect(mocks.bundleContext).toHaveBeenCalledWith(addresses, address)
+    expect(mocks.bundlePortfolio).toHaveBeenCalledWith(
+      address,
+      'all',
+      undefined,
+      expect.any(Promise),
+      new Set(addresses)
+    )
+  })
+
   it('breaks down the existing UTC activity totals without counting staking as direct flows', async () => {
     const hidden = '0x2222222222222222222222222222222222222222'
     const deposit = (

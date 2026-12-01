@@ -50,9 +50,12 @@ export function VaultMarquee({
     ) ?? vaultIdentity(v, null)),
     hasDailyPosition: v.hasDailyPosition
   }))
-  const lanes = [0, 1].map((lane) => vaults.filter((_, i) => i % 2 === lane)).filter((lane) => lane.length)
+  const splitLanes = vaults.length >= 6
+  const lanes = (splitLanes ? [0, 1].map((lane) => vaults.filter((_, i) => i % 2 === lane)) : [vaults]).filter(
+    (lane) => lane.length
+  )
   const mobileColumns = vaults.length > 6
-  const hasMobileLane = !showHeading && vaults.length > 1 && !mobileColumns
+  const hasMobileLane = !showHeading && splitLanes && !mobileColumns
   const marqueeLanes = [
     ...lanes.map((lane, index) => ({
       vaults: lane,
