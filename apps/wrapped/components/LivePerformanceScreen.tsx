@@ -328,7 +328,6 @@ export function LivePerformanceScreen({
         <Note>
           The existing engine has not reconciled annual net flows and earnings for this screen. We cannot split this
           change into deposits, withdrawals and investment profit.
-          {p.balance.some((point) => point.coverage === 'partial') && ' Dashed line shows partial balances.'}
         </Note>
       </>
     )
@@ -358,7 +357,7 @@ export function LivePerformanceScreen({
         <Note>
           Not a performance return. Crossings may reflect capital flows or price moves.{' '}
           {known.length < p.balance.length
-            ? 'The peak covers complete observations only. Dashed line shows any partial balances.'
+            ? 'The peak covers complete observations only.'
             : 'All returned observations have complete coverage.'}
         </Note>
       </>

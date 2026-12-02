@@ -70,7 +70,7 @@ describe('gradient area geometry', () => {
     expect(chart.min).toBe(0)
     expect(chart.max).toBe(0)
   })
-  it('dashes partial stretches and leaves unavailable days open', () => {
+  it('connects partial and complete balances with one solid line and leaves unavailable days open', () => {
     const chart = timelineGeometry([
       { date: 'a', value: 1, coverage: 'partial' },
       { date: 'b', value: 1.5, coverage: 'partial' },
@@ -79,9 +79,9 @@ describe('gradient area geometry', () => {
       { date: 'e', value: null, coverage: 'unavailable' },
       { date: 'f', value: 3, coverage: 'partial' }
     ])
-    expect(chart.partialLine.match(/M/g)).toHaveLength(2)
-    expect(chart.partialLine).toMatch(/M585,20h0$/)
-    expect(chart.line.match(/L/g)).toHaveLength(1)
+    expect(chart.line.match(/M/g)).toHaveLength(2)
+    expect(chart.line).toMatch(/M585,20h0$/)
+    expect(chart.line.match(/L/g)).toHaveLength(3)
     expect(chart.area.match(/Z/g)).toHaveLength(2)
   })
 })

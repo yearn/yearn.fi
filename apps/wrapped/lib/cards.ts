@@ -25,7 +25,6 @@ export type TCard = {
   earningsUsd?: number
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
-const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
 export const shortAddress = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`
 export const isReturnCard = (id: string): boolean => id === 'return' || id === 'return-breakdown'
 export const isBalanceCard = (id: string): boolean => id === 'balance' || id === 'balance-breakdown'
@@ -41,7 +40,8 @@ export function buildCards(
   name?: string,
   isDemo = false,
   localHours = payload.activity.localHours,
-  balance: TLivePerformance['balance'] = []
+  balance: TLivePerformance['balance'] = [],
+  growth: TLivePerformance['balance'] = []
 ): TCard[] {
   const longest = longestHold(payload.vaults)
   const { highlights } = payload
@@ -67,10 +67,15 @@ export function buildCards(
   const busiest = payload.activity.monthly.toSorted((a, b) => b.count - a.count)[0]
   const closingBalance = balance.find(({ date }) => date === payload.period.end)
   const common = { facts: [] as TCard['facts'], note: '' }
-  const partialReturn = payload.return.partial
-  const returnPct = partialReturn?.pct ?? payload.return.pct
-  const returnPoints = partialReturn?.points ?? payload.return.points
-  const partialReturnNote = 'Includes vaults with enough pricing data to calculate returns.'
+  const growthSlide = {
+    ...common,
+    value: earningsUsd === null ? 'Unavailable' : dollars(earningsUsd),
+    earningsUsd: earningsUsd ?? undefined,
+    line: 'Vault earnings during 2026, in USD.',
+    note: earningsNote,
+    chart: growth.map(({ date, ...point }) => ({ label: date, ...point })),
+    chartKind: 'line' as const
+  }
   const balanceSlide = {
     ...common,
     value:
@@ -79,7 +84,6 @@ export function buildCards(
         : `${dollars(closingBalance.value)}${closingBalance.coverage === 'partial' ? ' (partial)' : ''}`,
     line: `Yearn vault balance in USD as of ${prettyDate(payload.period.end)}.`,
     chart: balance.map(({ date, ...point }) => ({ label: date, ...point })),
-    note: balance.some(({ coverage }) => coverage === 'partial') ? 'Dashed line shows partial balances.' : '',
     chartKind: 'line' as const
   }
   const governance = highlights?.governance
@@ -141,32 +145,8 @@ export function buildCards(
       line: earningsLine,
       note: earningsUsd === null ? '' : earningsNote
     },
-    {
-      ...common,
-      id: 'return',
-      title: partialReturn ? 'Partial Portfolio Return' : 'Your Portfolio Return',
-      value: returnPct === null ? 'Still a story.' : signed(returnPct),
-      line: returnPct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
-      note: partialReturn
-        ? partialReturnNote
-        : returnPct === null
-          ? 'Incomplete pricing or index coverage. Missing data is not zero return.'
-          : `Estimated protocol performance using Yearn Portfolio’s Growth Index. Baseline: ${payload.return.baselineDate}. Through ${payload.period.end}. Not personal profit or USD earnings.`,
-      chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
-      chartKind: 'line' as const
-    },
-    {
-      ...common,
-      id: 'return-breakdown',
-      title: partialReturn ? 'Partial Portfolio Return by Vault' : 'Portfolio Return by Vault',
-      value: returnPct === null ? 'Still a story.' : signed(returnPct),
-      line: 'How each vault contributed to your portfolio return.',
-      note: partialReturn
-        ? partialReturnNote
-        : 'Contributions in percentage points of the portfolio Growth Index return.',
-      chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
-      chartKind: 'line'
-    },
+    { ...growthSlide, id: 'return', title: 'Your Portfolio Growth' },
+    { ...growthSlide, id: 'return-breakdown', title: 'Portfolio Growth by Vault' },
     { ...balanceSlide, id: 'balance', title: 'Your Portfolio Balance' },
     { ...balanceSlide, id: 'balance-breakdown', title: 'Portfolio Balance by Vault' },
     {

@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
 import {
   buildCards,
@@ -143,10 +144,6 @@ function Entry() {
               ? 'Finding your wallet…'
               : (resolve.error?.message ?? 'This is a read only operation. No signature or transaction required.')}
           </p>
-          <p className="entry-status">
-            For this recap, wallet data is fetched on demand and temporarily cached by Yearn’s data services. We do not
-            collect any data beyond what is publicly available onchain.
-          </p>
         </div>
       </section>
       <Link className="demo-link" href="/?demo=1">
@@ -201,14 +198,16 @@ function Story({
   )
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
   const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
+  const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData), [payload, vaultData])
   const cards = buildCards(
     payload,
     name,
     isDemo,
     localHours,
-    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance
+    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
+    breakdown?.totalPoints
   )
-  const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
+
   const [active, setActive] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -254,7 +253,7 @@ function Story({
     const handler = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null
       if (
-        target?.closest('input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
+        target?.closest('#head,input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
         (target?.closest('.vault-marquee') &&
           ['ArrowUp', 'ArrowDown'].includes(event.key) &&
@@ -315,14 +314,6 @@ function Story({
   }
   return (
     <main className="story" ref={story}>
-      {!payload.coverage.isComplete && (
-        <details className="coverage">
-          <summary>Some data is incomplete</summary>
-          {payload.coverage.issues.map((issue) => (
-            <p key={issue}>{issue}</p>
-          ))}
-        </details>
-      )}
       <div className="story-stage">
         <section
           key={slideKey}
@@ -555,22 +546,7 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
   const bundle = shared && !isDemo ? parseBundleShare(shared) : null
   return (
     <div className="wrapped-shell">
-      <header className="topbar">
-        <Link href="/" onClick={bundle ? clearBundleHash : undefined} aria-label="Yearn Wrapped home">
-          <Image src="/yearn-wrapped-lockup.svg" alt="Yearn Wrapped" width={194} height={24} priority />
-        </Link>
-        <div className="header-actions">
-          <Link
-            className="experiments-link"
-            href={address && !bundle ? `/experiments?address=${address}` : '/experiments'}
-          >
-            Explore ideas
-          </Link>
-          <a href="https://yearn.fi" target="_blank" rel="noreferrer">
-            Yearn ↗
-          </a>
-        </div>
-      </header>
+      <WrappedHeader address={bundle ? undefined : address} onHome={bundle ? clearBundleHash : undefined} />
       {isDemo ? (
         <Story payload={demo} isDemo />
       ) : bundle ? (

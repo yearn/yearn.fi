@@ -1,13 +1,9 @@
 'use client'
 
+import { dollars } from '@wrapped/lib/highlights'
 import { useEffect, useState } from 'react'
 
-const returnFormatter = new Intl.NumberFormat('en', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-  signDisplay: 'exceptZero'
-})
-const formatReturn = (value: number | null) => (value === null ? 'Unavailable' : `${returnFormatter.format(value)}%`)
+const formatReturn = (value: number | null) => (value === null ? 'Unavailable' : dollars(value))
 
 export function AnimatedReturn({ value }: { value: number | null }) {
   const [displayed, setDisplayed] = useState(0)

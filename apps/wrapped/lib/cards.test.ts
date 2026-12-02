@@ -130,19 +130,28 @@ describe('Wrapped stories', () => {
   it('retains unavailable rather than displaying zero return and removes unverified rankings', () => {
     const cards = buildCards({
       ...demo,
-      return: { ...demo.return, pct: null, isComplete: false },
+      highlights: { ...demo.highlights!, vaultResults: undefined },
       vaults: demo.vaults.map((vault) => ({ ...vault, isComplete: false }))
     })
-    expect(cards.find((card) => card.id === 'return')!.value).toBe('Still a story.')
+    expect(cards.find((card) => card.id === 'return')!.value).toBe('Unavailable')
     expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual(['7 deposits'])
   })
   it('keeps zero and losses visible and omits addresses from exportable card models', () => {
-    expect(
-      buildCards({ ...demo, return: { ...demo.return, pct: 0 } }).find((card) => card.id === 'return')!.value
-    ).toBe('0%')
-    expect(
-      buildCards({ ...demo, return: { ...demo.return, pct: -4 } }).find((card) => card.id === 'return')!.value
-    ).toBe('-4%')
+    const withEarnings = (totalUsd: number) => {
+      const results = demo.highlights!.vaultResults!
+      return {
+        ...demo,
+        highlights: {
+          ...demo.highlights!,
+          vaultResults: {
+            ...results,
+            earnings: { ...results.earnings, totalUsd }
+          }
+        }
+      }
+    }
+    expect(buildCards(withEarnings(0)).find((card) => card.id === 'return')!.value).toBe('$0.00')
+    expect(buildCards(withEarnings(-4)).find((card) => card.id === 'return')!.value).toBe('-$4.00')
     const cards = buildCards(demo)
     expect(JSON.stringify(cards.filter((card) => card.id !== 'identity'))).not.toContain(demo.address)
   })

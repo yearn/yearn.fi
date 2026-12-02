@@ -1,70 +1,48 @@
 import { dollars } from '@wrapped/lib/highlights'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
-import { isRelationshipVaultVisible } from '@wrapped/lib/vaultIdentity'
-import type { TWrapped } from '@yearn/wrapped-contract'
+import type { TBalanceCoverage, TWrapped } from '@yearn/wrapped-contract'
 import {
   buildPortfolioGrowthContributionChart,
   buildPortfolioGrowthVaultColorMap,
   CONTRIBUTION_COLORS,
   getPortfolioGrowthVaultKey,
   OTHER_COLOR,
-  PORTFOLIO_GROWTH_MAX_VAULTS,
-  type TPortfolioGrowthContributionFamily
+  PORTFOLIO_GROWTH_MAX_VAULTS
 } from '@yearn/wrapped-contract/growth-contributions'
 
-const timestamp = (date: string) => Date.parse(date) / 1000
-const STARTING_INDEX = 100
+export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVaultData) {
+  const results = payload.highlights?.vaultResults
+  const history = results?.earnings.history
+  if (!results || !history?.vaults.length) return null
 
-export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVaultData, isDemo = false) {
-  const { baselineDate, isComplete, partial } = payload.return
-  const points = partial?.points ?? payload.return.points
-  if ((!isComplete && !partial) || !baselineDate || points.filter((point) => point.value !== null).length < 2)
-    return null
-
-  const hasVirtualBaseline = baselineDate < points[0]!.date
-  const totalPoints = hasVirtualBaseline ? [{ date: baselineDate, value: STARTING_INDEX }, ...points] : points
   const names = new Map(
-    vaultData?.identities.map((vault) => [getPortfolioGrowthVaultKey(vault.chainId, vault.address), vault.name])
+    payload.vaults.map((vault) => [getPortfolioGrowthVaultKey(vault.chainId, vault.address), vault.label])
   )
-  const families = (vaultData?.performance.families ?? []).filter(isRelationshipVaultVisible)
-  const familySeries: TPortfolioGrowthContributionFamily[] = families.flatMap((vault) => {
-    const contributionByDate = new Map(vault.contributionPoints?.map((point) => [point.date, point.value]))
-    if (contributionByDate.get(baselineDate) == null) return []
-    return [
-      {
-        chainId: vault.chainId,
-        vaultAddress: vault.address,
-        label: names.get(getPortfolioGrowthVaultKey(vault.chainId, vault.address)) ?? vault.label,
-        dataPoints: totalPoints.map(({ date }) => ({
-          timestamp: timestamp(date),
-          value: contributionByDate.get(date) ?? null
-        }))
-      }
-    ]
+  vaultData?.identities.forEach((vault) => {
+    names.set(getPortfolioGrowthVaultKey(vault.chainId, vault.address), vault.name)
   })
-  if (isDemo) {
-    const shares = [0.6, 0.28, 0.12]
-    payload.vaults.forEach((vault, index) => {
-      familySeries.push({
-        chainId: vault.chainId,
-        vaultAddress: vault.address,
-        label: vault.label,
-        dataPoints: totalPoints.map(({ date, value }) => ({
-          timestamp: timestamp(date),
-          value: value === null ? null : (value - STARTING_INDEX) * (shares[index] ?? 0)
-        }))
-      })
-    })
-  }
-  if (!familySeries.some((family) => family.dataPoints.at(-1)?.value != null)) return null
-
+  const timestamps = history.dates.map((date) => Date.parse(date) / 1000)
+  const totalPoints = history.dates.map((date, i) => {
+    const known = history.vaults.flatMap(({ values }) => (values[i] == null ? [] : [values[i]]))
+    const coverage: TBalanceCoverage = !known.length
+      ? 'unavailable'
+      : known.length === results.vaultCount
+        ? 'complete'
+        : 'partial'
+    return { date, coverage, value: known.length ? known.reduce((sum, value) => sum + value, 0) : null }
+  })
+  const familySeries = history.vaults.map(({ chainId, address, values }) => ({
+    chainId,
+    vaultAddress: address,
+    label: names.get(getPortfolioGrowthVaultKey(chainId, address)) ?? address,
+    dataPoints: values.map((value, i) => ({ timestamp: timestamps[i]!, value }))
+  }))
   const chart = buildPortfolioGrowthContributionChart({
     totalPoints,
     familySeries,
-    maxVaults: PORTFOLIO_GROWTH_MAX_VAULTS,
-    baseContribution: { key: 'starting_index', label: 'Starting index', value: STARTING_INDEX }
+    maxVaults: PORTFOLIO_GROWTH_MAX_VAULTS
   })
-  const data = hasVirtualBaseline ? chart.data.slice(1) : chart.data
+  const { data } = chart
   const colors = buildPortfolioGrowthVaultColorMap(
     chart.series.flatMap(({ chainId, vaultAddress }) =>
       chainId !== null && vaultAddress !== null ? [{ chainId, vaultAddress }] : []
@@ -79,11 +57,8 @@ export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVau
           ? (colors.get(getPortfolioGrowthVaultKey(item.chainId, item.vaultAddress)) ?? CONTRIBUTION_COLORS[0])
           : OTHER_COLOR
     }))
-  const domain: [number, number] = [
-    Math.min(STARTING_INDEX, ...chart.bounds),
-    Math.max(STARTING_INDEX, ...chart.bounds)
-  ]
-  return { data, series, domain }
+  const domain: [number, number] = [Math.min(0, ...chart.bounds), Math.max(0, ...chart.bounds)]
+  return { data, series, domain, totalPoints }
 }
 
 export type TPortfolioBreakdown = NonNullable<ReturnType<typeof buildPortfolioBreakdown>>
