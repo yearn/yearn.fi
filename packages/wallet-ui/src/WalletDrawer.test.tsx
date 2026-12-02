@@ -1,9 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TWalletConnectorSummary } from '@yearn/wallet-ui/connectors'
 import { useWalletDrawer } from '@yearn/wallet-ui/context'
 import { WalletDrawerProvider } from '@yearn/wallet-ui/WalletDrawer'
 import { CURATED_WALLETS } from '@yearn/wallet-ui/wallets'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorAlreadyConnectedError } from 'wagmi'
 
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   message: undefined as ((event: { type: string; data?: unknown }) => void) | undefined,
   restorePreviousAccount: vi.fn(),
   accountChange: undefined as ((account: TMockAccount, previousAccount: TMockAccount) => void) | undefined,
-  config: {},
+  config: { chains: [{ id: 1 }, { id: 8453 }] },
   isConnected: false,
   connector: undefined as { uid: string } | undefined,
   mobile: false,
@@ -76,10 +77,13 @@ function Trigger() {
 }
 
 function App() {
+  const [queryClient] = useState(() => new QueryClient())
   return (
-    <WalletDrawerProvider onAnalytics={mocks.track}>
-      <Trigger />
-    </WalletDrawerProvider>
+    <QueryClientProvider client={queryClient}>
+      <WalletDrawerProvider onAnalytics={mocks.track} walletConnectProjectId="test-project">
+        <Trigger />
+      </WalletDrawerProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -447,19 +451,143 @@ describe('connection attempt ownership', () => {
     await act(async () => request.resolve())
   })
 
-  it('routes phone WalletConnect to the curated chooser and exposes a user-initiated app link', async () => {
-    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone)' })
+  it.each([
+    ['iPhone', 'Trust Wallet', 'trust://wc'],
+    ['iPhone', 'Tangem Wallet', 'tangem://wc'],
+    ['Android', 'Tangem Wallet', 'tangem://wc']
+  ])('opens More wallets on %s and exposes the app link for %s', (device, wallet, appLink) => {
+    const uri = 'wc:test@2?relay-protocol=irn&symKey=secret'
+    vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (${device})` })
     mocks.connectAsync.mockReturnValue(new Promise(() => undefined))
     render(<App />)
     open()
-    fireEvent.click(screen.getByRole('button', { name: 'WalletConnect' }))
-    expect(screen.getByRole('button', { name: 'Trust Wallet' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'WalletConnect' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More wallets' }))
     expect(mocks.connectAsync).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Trust Wallet' }))
-    act(() => mocks.message?.({ type: 'display_uri', data: 'wc:test@2?key=secret' }))
-    expect(screen.getByRole('link', { name: 'Open Trust Wallet' }).getAttribute('href')).toBe(
-      'trust://wc?uri=wc%3Atest%402%3Fkey%3Dsecret'
+    fireEvent.click(screen.getByRole('button', { name: wallet }))
+    act(() => mocks.message?.({ type: 'display_uri', data: uri }))
+    expect(screen.getByRole('link', { name: `Open ${wallet}` }).getAttribute('href')).toBe(
+      `${appLink}?uri=${encodeURIComponent(uri)}`
     )
+  })
+
+  it('searches WalletGuide, hands off to an unlisted wallet, and reuses the pairing for QR', async () => {
+    const uri = 'wc:test@2?relay-protocol=irn&symKey=secret'
+    const fetchDirectory = vi.fn().mockResolvedValue(
+      Response.json({
+        total: 2,
+        listings: {
+          unlisted: {
+            name: 'Example Wallet',
+            mobile: { native: 'examplewallet://' },
+            app: { android: 'https://play.google.com/store/apps/details?id=example.wallet' }
+          },
+          unusable: { name: 'Example Wallet Desktop', mobile: { native: 'javascript://invalid' } }
+        }
+      })
+    )
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Android)' })
+    vi.stubGlobal('fetch', fetchDirectory)
+    mocks.connectAsync.mockReturnValue(new Promise(() => undefined))
+    render(<App />)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'More wallets' }))
+    expect(fetchDirectory).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search wallets' }), { target: { value: 'Example' } })
+    const result = await screen.findByRole('button', { name: 'Example Wallet' })
+    const requestUrl = fetchDirectory.mock.calls[0][0] as URL
+    expect(requestUrl.origin).toBe('https://explorer-api.walletconnect.com')
+    expect(requestUrl.pathname).toBe('/v3/wallets')
+    expect(Object.fromEntries(requestUrl.searchParams)).toEqual({
+      projectId: 'test-project',
+      chains: 'eip155:1,eip155:8453',
+      platforms: 'android',
+      sdks: 'sign_v2',
+      search: 'example',
+      page: '1',
+      entries: '20'
+    })
+    expect(screen.queryByRole('button', { name: 'Example Wallet Desktop' })).toBeNull()
+    fireEvent.click(result)
+    act(() => mocks.message?.({ type: 'display_uri', data: uri }))
+    expect(screen.getByRole('link', { name: 'Open Example Wallet' }).getAttribute('href')).toBe(
+      `examplewallet://wc?uri=${encodeURIComponent(uri)}`
+    )
+    expect(screen.getByRole('link', { name: 'Get Example Wallet' }).getAttribute('href')).toBe(
+      'https://play.google.com/store/apps/details?id=example.wallet'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Example')
+    fireEvent.click(screen.getByRole('button', { name: 'Show QR code' }))
+    expect(screen.getByAltText('WalletConnect QR code').getAttribute('data-uri')).toBe(uri)
+    expect(screen.queryByRole('link', { name: 'Open Example Wallet' })).toBeNull()
+    expect(mocks.connectAsync).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Example Wallet' })).toBeTruthy()
+  })
+
+  it('loads additional results and opens a wallet using its universal link on iPhone', async () => {
+    const fetchDirectory = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          total: 21,
+          listings: {
+            first: { name: 'First Wallet', mobile: { native: 'firstwallet://' } }
+          }
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          total: 21,
+          listings: {
+            second: { name: 'Second Wallet', mobile: { universal: 'https://connect.secondwallet.example' } }
+          }
+        })
+      )
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone)' })
+    vi.stubGlobal('fetch', fetchDirectory)
+    mocks.connectAsync.mockReturnValue(new Promise(() => undefined))
+    render(<App />)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'More wallets' }))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Wallet' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more wallets' }))
+    const result = await screen.findByRole('button', { name: 'Second Wallet' })
+    const requestUrl = fetchDirectory.mock.calls[1][0] as URL
+    expect(requestUrl.searchParams.get('platforms')).toBe('ios')
+    expect(requestUrl.searchParams.get('page')).toBe('2')
+    expect(screen.getByRole('button', { name: 'First Wallet' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Load more wallets' })).toBeNull()
+    fireEvent.click(result)
+    act(() => mocks.message?.({ type: 'display_uri', data: 'wc:test@2?key=secret' }))
+    expect(screen.getByRole('link', { name: 'Open Second Wallet' }).getAttribute('href')).toBe(
+      'https://connect.secondwallet.example/wc?uri=wc%3Atest%402%3Fkey%3Dsecret'
+    )
+  })
+
+  it('keeps curated matches available when WalletGuide is down and lets the user retry', async () => {
+    const fetchDirectory = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue(
+        Response.json({
+          listings: { tangem: { name: 'Tangem Wallet', mobile: { native: 'tangem://' } } }
+        })
+      )
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone)' })
+    vi.stubGlobal('fetch', fetchDirectory)
+    render(<App />)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'More wallets' }))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Tangem' } })
+    expect(screen.getByRole('button', { name: 'Tangem Wallet' })).toBeTruthy()
+    expect(await screen.findByText('WalletGuide is unavailable.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Show QR code' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry search' }))
+    await waitFor(() => expect(screen.queryByText('WalletGuide is unavailable.')).toBeNull())
+    expect(fetchDirectory).toHaveBeenCalledTimes(2)
+    expect(screen.getAllByRole('button', { name: 'Tangem Wallet' })).toHaveLength(1)
   })
 
   it.each(['walletchan', 'external-wallet'])(
@@ -575,6 +703,41 @@ describe('connection attempt ownership', () => {
 })
 
 describe('adaptive wallet surface', () => {
+  it('keeps mobile search above the results as the keyboard resizes and pans the viewport', async () => {
+    const viewport = Object.assign(new EventTarget(), { height: 760, offsetTop: 0 })
+    vi.stubGlobal('visualViewport', viewport)
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone)' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ listings: {}, total: 0 })))
+    mocks.mobile = true
+    render(<App />)
+    open()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('')
+    await act(() => new Promise(requestAnimationFrame))
+    fireEvent.click(screen.getByRole('button', { name: 'More wallets' }))
+    const search = screen.getByRole('searchbox', { name: 'Search wallets' })
+    const results = dialog.querySelector('[data-wallet-content]')
+    expect(results?.contains(search)).toBe(false)
+    expect(results?.contains(screen.getByRole('button', { name: 'Tangem Wallet' }))).toBe(true)
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('760px')
+
+    search.focus()
+    viewport.height = 440
+    viewport.dispatchEvent(new Event('resize'))
+    viewport.offsetTop = 28
+    viewport.dispatchEvent(new Event('scroll'))
+    fireEvent.change(search, { target: { value: 'No example wallet' } })
+    expect(results?.contains(await screen.findByText('No matching wallets.'))).toBe(true)
+    expect(document.activeElement).toBe(search)
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('440px')
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-top')).toBe('28px')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    viewport.dispatchEvent(new Event('resize'))
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-height')).toBe('')
+    expect(dialog.style.getPropertyValue('--wallet-ui-viewport-top')).toBe('')
+  })
+
   it('clears a stalled relay spinner and retries without starting an overlapping pairing', async () => {
     vi.useFakeTimers()
     try {
