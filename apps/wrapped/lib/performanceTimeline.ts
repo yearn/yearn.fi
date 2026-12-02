@@ -1,7 +1,6 @@
 import type { TBalanceCoverage } from '@yearn/wrapped-contract'
 
 export type TTimelinePoint = { date: string; value: number | null; coverage?: TBalanceCoverage }
-const day = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86400000
 
 export function timelineGeometry(points: TTimelinePoint[], domain?: [number, number]) {
   const values = points.flatMap((p) => (p.value === null ? [] : [p.value]))
@@ -43,30 +42,4 @@ export function timelineGeometry(points: TTimelinePoint[], domain?: [number, num
     min,
     max
   }
-}
-
-export function portfolioGainsAt(points: TTimelinePoint[], index: number, baselineDate: string | null) {
-  const current = points[index]
-  if (!current || current.value === null || !baselineDate || current.date < baselineDate)
-    return { monthly: null, cumulative: null }
-  const date = new Date(`${current.date}T00:00:00Z`)
-
-  const previousMonthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 0)).toISOString().slice(0, 10)
-  const isFirstMonth = baselineDate >= previousMonthEnd && baselineDate <= current.date
-  const anchorDate = isFirstMonth ? baselineDate : previousMonthEnd
-  const anchorValue = isFirstMonth ? 100 : points.find((p) => p.date === previousMonthEnd)?.value
-  const interval = points.filter((p) => p.date > anchorDate && p.date <= current.date)
-  const complete =
-    interval.length === day(current.date) - day(anchorDate) &&
-    interval.every((p, i) => p.value !== null && day(p.date) === day(anchorDate) + i + 1)
-  const monthly = complete && anchorValue != null && anchorValue > 0 ? (current.value / anchorValue - 1) * 100 : null
-  const exposed = points.filter((p) => p.date >= baselineDate && p.date <= current.date)
-  // The virtual Dec 31 baseline is 100; in-year baselines are actual first-exposure points.
-  const cumulativeComplete =
-    baselineDate === '2025-12-31'
-      ? exposed.length === day(current.date) - day(baselineDate) &&
-        exposed.every((p, i) => p.value !== null && day(p.date) === day(baselineDate) + i + 1)
-      : exposed.length === day(current.date) - day(baselineDate) + 1 &&
-        exposed.every((p, i) => p.value !== null && day(p.date) === day(baselineDate) + i)
-  return { monthly, cumulative: cumulativeComplete ? (current.value / 100 - 1) * 100 : null }
 }

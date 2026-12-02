@@ -45,7 +45,7 @@ export function vaultIdentity(
     chainId: vault.chainId,
     address: vault.address.toLowerCase(),
     name: isStakedYBold ? 'yBOLD' : name,
-    assetSymbol: isStakedYBold ? 'BOLD' : (token?.symbol ?? vault.label).slice(0, 100),
+    assetSymbol: isStakedYBold ? 'BOLD' : (token?.symbol ?? '').slice(0, 100),
     logo: isStakedYBold
       ? `${assetsBase}/tokens/1/${BOLD}/logo-128.png`
       : isYvUsd

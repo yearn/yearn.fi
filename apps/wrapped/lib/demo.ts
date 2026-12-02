@@ -146,17 +146,8 @@ export const demo: TWrapped = {
   }
 }
 
-export const demoVaultBalances = demo.highlights!.chainBalances.map(({ date, values }) => ({
-  date,
-  vaults: demo.vaults.map(({ chainId, address }, index) => ({
-    chainId,
-    address,
-    usd: values.find((chain) => chain.chainId === chainId)!.usd! * [0.76, 1, 0.24][index]!
-  }))
-}))
-
-export function demoLocalActivityHours() {
-  const clock = localHourClock(Intl.DateTimeFormat().resolvedOptions().timeZone)
+export function demoLocalActivityHours(timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const clock = localHourClock(timeZone)
   if (!clock) return undefined
   const hours = demo.activity.hours.flatMap((count, hour) => Array<number>(count).fill(hour))
   const events = demo.activity.monthly

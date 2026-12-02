@@ -1,249 +1,205 @@
-import { isBalanceCard, isReturnCard, type TCard } from '@wrapped/lib/cards'
-import { chartGeometry } from '@wrapped/lib/chart'
-import { activityAxisMax, activityTypes, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
-import { type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
-import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
-import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
+import type { TCard, TDeck } from '@wrapped/lib/cards'
+import { monthName } from '@wrapped/lib/monthlyActivity'
+import { timelineGeometry } from '@wrapped/lib/performanceTimeline'
+import { personaArt } from '@wrapped/lib/persona'
+import { contributionArea } from '@wrapped/lib/portfolioBreakdown'
+import { safeVaultLabel, type TFormat, type TShareCopy } from '@wrapped/lib/share'
+import type { TWrapped } from '@yearn/wrapped-contract'
 
-function textLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+function lines(ctx: CanvasRenderingContext2D, text: string, width: number) {
   return text.split(/\s+/).reduce<string[]>(
-    (lines, word) => {
-      const previous = lines.at(-1) ?? ''
-      if (ctx.measureText(`${previous} ${word}`).width <= width) {
-        lines[lines.length - 1] = `${previous} ${word}`.trim()
-        return lines
-      }
-      lines.push(word)
-      return lines
+    (acc, word) => {
+      const last = acc.at(-1) ?? ''
+      if (last && ctx.measureText(last + ' ' + word).width > width) acc.push(word)
+      else acc[acc.length - 1] = [last, word].filter(Boolean).join(' ')
+      return acc
     },
     ['']
   )
 }
-
-function drawVaultBreakdown(
-  ctx: CanvasRenderingContext2D,
-  card: TCard,
-  breakdown: TStackedTimeline,
-  accent: string,
-  text: string
-) {
-  ctx.save()
-  ctx.translate(120, 560)
-  ctx.scale(960 / 570, 195 / 130)
-  ctx.translate(-15, -20)
-  breakdown.series.forEach(({ key, color }) => {
-    const path = new Path2D(contributionArea(breakdown.data, key, breakdown.domain))
-    ctx.fillStyle = color
-    ctx.globalAlpha = 0.3
-    ctx.fill(path)
-    ctx.strokeStyle = color
-    ctx.globalAlpha = 1
-    ctx.stroke(path)
-  })
-  ctx.restore()
-  ctx.save()
-  ctx.translate(120, 560)
-  ctx.strokeStyle = accent
-  ctx.lineWidth = 4
-  strokeTimeline(
-    ctx,
-    card.chart?.map(({ label, ...point }) => ({ date: label, ...point })) ?? [],
-    breakdown.domain,
-    195
-  )
-  ctx.restore()
-  ctx.font = '18px AeonikMono'
-  ctx.fillStyle = text
-  ctx.textAlign = 'left'
-  ctx.fillText(breakdown.data[0]?.date ?? '', 120, 785)
-  ctx.textAlign = 'right'
-  ctx.fillText(breakdown.data.at(-1)?.date ?? '', 1080, 785)
-  const cutoff = breakdown.data.at(-1)
-  ctx.font = '22px Aeonik'
-  ctx.textAlign = 'left'
-  const legendSeries = isBalanceCard(card.id) ? vaultsByClosingBalance(breakdown) : breakdown.series
-  legendSeries.forEach(({ key, color, label, partialAtClose }, index) => {
-    const x = 120 + (index % 3) * 330
-    const y = 836 + Math.floor(index / 3) * 36
-    ctx.fillStyle = color
-    ctx.fillRect(x, y - 11, 10, 10)
-    ctx.fillStyle = text
-    ctx.fillText(label, x + 16, y, 184)
-    ctx.fillText(formatStackValue(cutoff?.[key], 'usd', partialAtClose), x + 205, y, 100)
-  })
-  ctx.textAlign = 'center'
+async function picture(src: string) {
+  const image = new Image()
+  image.src = src
+  await image.decode()
+  return image
 }
-
-function strokeTimeline(
-  ctx: CanvasRenderingContext2D,
-  points: TTimelinePoint[],
-  domain: [number, number],
-  height: number
-) {
-  const { line } = timelineGeometry(points, domain)
-  const scaleX = 960 / 570
-  const scaleY = height / 130
-  const transform = new DOMMatrix([scaleX, 0, 0, scaleY, -15 * scaleX, -20 * scaleY])
-  ctx.lineCap = 'round'
-  const path = new Path2D()
-  path.addPath(new Path2D(line), transform)
-  ctx.stroke(path)
-}
-
-function drawActivityBreakdown(
-  ctx: CanvasRenderingContext2D,
-  bars: TActivityBreakdownBar[],
-  accent: string,
-  text: string
-) {
-  const max = activityAxisMax(bars)
-  const slotWidth = 960 / bars.length
-  const width = slotWidth * 0.7
-  const baseline = 785
-  const height = 195
-  ctx.font = '18px AeonikMono'
-  bars.forEach(({ label, count, byType }, index) => {
-    const x = 120 + slotWidth * (index + 0.5)
-    if (byType) {
-      activityTypes.reduce((bottom, { key, color }) => {
-        const segmentHeight = (byType[key] / max) * height
-        ctx.fillStyle = color
-        ctx.fillRect(x - width / 2, bottom - segmentHeight, width, segmentHeight)
-        return bottom - segmentHeight
-      }, baseline)
-    } else {
-      const barHeight = (count / max) * height
-      ctx.fillStyle = accent
-      ctx.fillRect(x - width / 2, baseline - barHeight, width, barHeight)
-    }
-    ctx.fillStyle = text
-    if (bars.length <= 12 || index % 3 === 0) ctx.fillText(label, x, 817)
-  })
-  if (bars.some((bar) => bar.byType)) {
-    ctx.font = '22px Aeonik'
-    ctx.textAlign = 'left'
-    activityTypes.forEach(({ label, color }, index) => {
-      const x = 120 + index * 193
-      ctx.fillStyle = color
-      ctx.fillRect(x, 867, 12, 12)
-      ctx.fillStyle = text
-      ctx.fillText(label, x + 19, 879)
-    })
-    ctx.textAlign = 'center'
-  }
-}
-
 export async function renderCard(
+  copy: TShareCopy,
   card: TCard,
-  isDemo: boolean,
-  breakdown: TStackedTimeline | null = null
+  deck: TDeck,
+  format: TFormat,
+  dark: boolean,
+  byVault: boolean,
+  options: {
+    vaults?: TWrapped['vaults']
+    ens?: string
+    demo?: boolean
+    months?: Array<{ month: string; count: number }>
+  } = {}
 ): Promise<Blob> {
-  if (card.id === 'identity') throw new Error('Identity cards cannot be exported.')
-  await document.fonts.ready
+  await Promise.all([document.fonts.load('700 64px Aeonik'), document.fonts.load('400 32px Aeonik')])
   const canvas = document.createElement('canvas')
-  canvas.width = 1200
-  canvas.height = 1200
+  canvas.width = format === 'story' ? 1080 : 1200
+  canvas.height = format === 'story' ? 1920 : 1200
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Image export is unavailable in this browser.')
-  const styles = getComputedStyle(document.documentElement)
-  const isLight = document.documentElement.dataset.theme === 'light'
-  const background = styles.getPropertyValue('--color-app').trim() || '#0a0a0a'
-  const text = styles.getPropertyValue('--color-text-primary').trim() || '#fafafa'
-  const secondary = styles.getPropertyValue('--color-text-secondary').trim() || '#b8c0cd'
-  const accent = isLight ? '#0657f9' : '#5c9aff'
-  ctx.fillStyle = background
-  ctx.fillRect(0, 0, 1200, 1200)
-  const glow = ctx.createRadialGradient(900, 250, 0, 900, 250, 650)
-  glow.addColorStop(0, isLight ? '#eaf1ff' : '#102b52')
-  glow.addColorStop(1, background)
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, 1200, 1200)
-  const logo = new Image()
-  logo.src = '/yearn-wrapped-lockup.svg'
-  await logo.decode()
-  ctx.filter = isLight ? 'invert(1)' : 'none'
-  ctx.drawImage(logo, 72, 60, 260, 32)
-  ctx.filter = 'none'
-  ctx.textAlign = 'center'
-  ctx.fillStyle = secondary
-  ctx.font = '24px AeonikMono'
-  ctx.fillText(card.title.toUpperCase(), 600, 210)
-  ctx.fillStyle = text
-  ctx.font = `700 ${Math.min(106, 1500 / Math.max(card.value.length, 1))}px Aeonik`
-  ctx.fillText(card.value, 600, 380, 1056)
-  ctx.font = '32px Aeonik'
-  textLines(ctx, card.line, 960).forEach((line, index) => {
-    ctx.fillText(line, 600, 460 + index * 42)
+  if (!ctx) throw new Error('PNG export is unavailable.')
+  const { width: w, height: h } = canvas,
+    pad = 76,
+    inner = w - 2 * pad
+  const ink = dark ? '#f6f8ff' : '#152139',
+    accent = dark ? '#84aaff' : '#1559ee',
+    muted = dark ? '#bdc8dc' : '#4f6079'
+  ctx.fillStyle = dark ? '#111b31' : '#eef3fc'
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = accent
+  ctx.font = '700 32px Aeonik'
+  ctx.fillText('yearn wrapped', pad, 100)
+  ctx.textAlign = 'right'
+  ctx.font = '26px Aeonik'
+  ctx.fillStyle = muted
+  ctx.fillText((options.demo ? 'Demo · ' : '') + (copy.range || '2026'), w - pad, 100)
+  ctx.textAlign = 'left'
+  ctx.font = '700 72px Aeonik'
+  ctx.fillStyle = ink
+  const top = h * 0.22
+  const title = lines(ctx, copy.title, inner).slice(0, 3)
+  title.forEach((line, i) => {
+    ctx.fillText(line, pad, top + i * 77, inner)
   })
-  if (breakdown) {
-    drawVaultBreakdown(ctx, card, breakdown, accent, text)
-  } else if (card.activityByType?.length) {
-    drawActivityBreakdown(ctx, card.activityByType, accent, text)
-  } else if (card.chart?.some((point) => point.value !== null)) {
-    const geometry = chartGeometry(card.chart, 960, 140)
+  ctx.font = '34px Aeonik'
+  ctx.fillStyle = muted
+  const captionY = top + title.length * 77
+  const caption = lines(ctx, copy.line, inner)
+  caption.slice(0, 3).forEach((line, i) => {
+    ctx.fillText(line, pad, captionY + 42 * i, inner)
+  })
+  const visualY = Math.max(h * 0.45, captionY + Math.min(3, caption.length) * 42 + 22),
+    visualH = h - visualY - 170
+  if (copy.facts.length) {
+    const row = Math.min(130, visualH / 3),
+      col = inner / 2
+    copy.facts.forEach((fact, i) => {
+      const x = pad + (i % 2) * col,
+        y = visualY + Math.floor(i / 2) * row
+      ctx.fillStyle = muted
+      ctx.font = '26px Aeonik'
+      ctx.fillText(fact.label, x, y + 30)
+      ctx.fillStyle = ink
+      ctx.font = '700 45px Aeonik'
+      ctx.fillText(fact.value, x, y + 87, col - 20)
+    })
+  } else if (card.id === 'vaults' && options.vaults?.length) {
+    const cols = 2,
+      row = Math.min(112, visualH / 3)
+    options.vaults.slice(0, 6).forEach((v, i) => {
+      const label = safeVaultLabel(v.label) || 'Yearn vault'
+      const x = pad + ((i % cols) * inner) / cols,
+        y = visualY + Math.floor(i / cols) * row + row * 0.5
+      ctx.fillStyle = accent
+      ctx.beginPath()
+      ctx.arc(x + 26, y, 25, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.fillStyle = dark ? '#111b31' : 'white'
+      ctx.textAlign = 'center'
+      ctx.font = '700 23px Aeonik'
+      ctx.fillText(label.slice(0, 1), x + 26, y + 8)
+      ctx.fillStyle = ink
+      ctx.textAlign = 'left'
+      ctx.font = '700 34px Aeonik'
+      ctx.fillText(label, x + 65, y + 12, inner / cols - 82)
+    })
+  } else if ((card.id === 'growth' || card.id === 'mvp') && copy.mode === 'usd' && card.chart?.length) {
+    const data = card.chart
+    const b = card.id === 'growth' ? deck.breakdown : null
+    const values = data.flatMap((p) => (p.value == null ? [] : [p.value]))
+    const domain = b?.domain ?? ([Math.min(...values), Math.max(...values)] as [number, number])
+    const { line } = timelineGeometry(data, domain)
+    const chartH = Math.min(visualH * 0.65, 320)
     ctx.save()
-    ctx.translate(120, 590)
-    ctx.strokeStyle = accent
-    ctx.fillStyle = accent
-    ctx.lineWidth = 5
-    if (card.chartKind === 'bars')
-      geometry.bars.forEach((bar) => {
-        ctx.fillRect(bar.x, 140 - bar.height, bar.width, bar.height)
+    ctx.translate(pad, visualY)
+    ctx.scale(inner / 570, chartH / 130)
+    ctx.translate(-15, -20)
+    if (byVault && b)
+      b.series.forEach((s) => {
+        ctx.fillStyle = s.color
+        ctx.globalAlpha = 0.68
+        ctx.fill(new Path2D(contributionArea(b.data, s.key, domain)))
       })
-    else if (isBalanceCard(card.id) || isReturnCard(card.id) || card.id === 'top-earnings') {
-      const points = card.chart.map(({ label, ...point }) => ({ date: label, ...point }))
-      strokeTimeline(ctx, points, [Math.min(0, geometry.min), Math.max(0, geometry.max)], 140)
-    } else ctx.stroke(new Path2D(geometry.line))
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = accent
+    ctx.lineWidth = 2
+    ctx.stroke(new Path2D(line))
     ctx.restore()
-    ctx.font = '18px AeonikMono'
-    ctx.fillStyle = secondary
-    ctx.textAlign = 'left'
-    ctx.fillText(geometry.first ?? '', 120, 765)
-    ctx.textAlign = 'right'
-    ctx.fillText(geometry.last ?? '', 1080, 765)
+    if (byVault && b) {
+      ctx.font = '22px Aeonik'
+      b.series.forEach((s, i) => {
+        const x = pad + ((i % 3) * inner) / 3,
+          y = visualY + chartH + 35 + 32 * Math.floor(i / 3)
+        ctx.fillStyle = s.color
+        ctx.fillRect(x, y - 12, 12, 12)
+        ctx.fillStyle = ink
+        ctx.fillText(s.label.replace(/0x[\da-f]{40}/gi, 'Vault'), x + 22, y, inner / 3 - 26)
+      })
+    }
+  } else if (card.id === 'loyalty') {
+    const radius = Math.min(visualH * 0.39, 165),
+      x = w / 2,
+      y = visualY + radius + 16
+    ctx.lineWidth = 22
+    ctx.strokeStyle = dark ? '#33435e' : '#d1ddf4'
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, 2 * Math.PI)
+    ctx.stroke()
+    ctx.strokeStyle = accent
+    ctx.beginPath()
+    ctx.arc(x, y, radius, -Math.PI / 2, Math.PI * 2 * Math.min(1, deck.hold / deck.days) - Math.PI / 2)
+    ctx.stroke()
+    ctx.fillStyle = ink
+    ctx.font = '700 64px Aeonik'
     ctx.textAlign = 'center'
-    ctx.fillText(
-      card.chartKind === 'bars'
-        ? card.localHours
-          ? 'Indexed events · Local time'
-          : 'Indexed events · UTC'
-        : isBalanceCard(card.id)
-          ? 'Balance · USD'
-          : isReturnCard(card.id) || card.id === 'top-earnings'
-            ? 'Vault earnings · USD'
-            : `Index · ${geometry.min.toFixed(1)}–${geometry.max.toFixed(1)}`,
-      600,
-      765
-    )
+    ctx.fillText(String(deck.hold), x, y + 19)
+    ctx.textAlign = 'left'
+  } else if (card.id === 'rhythm' && options.months) {
+    const months = options.months,
+      max = Math.max(1, ...months.map((m) => m.count)),
+      height = Math.min(visualH * 0.7, 230)
+    Array.from({ length: 12 }).forEach((_, i) => {
+      const key = '2026-' + String(i + 1).padStart(2, '0'),
+        value = months.find((m) => m.month === key)?.count ?? 0
+      const x = pad + (inner * i) / 12,
+        y = visualY + height
+      ctx.fillStyle = accent
+      ctx.fillRect(x, y - (height * value) / max, inner / 18, (height * value) / max)
+      ctx.font = '24px Aeonik'
+      ctx.fillStyle = muted
+      ctx.fillText(monthName(key, 'short')[0]!, x, y + 36)
+    })
+  } else {
+    const img = await picture(copy.persona ? personaArt(copy.persona) : '/landing-orbit/yearn-symbol.svg')
+    const size = Math.min(visualH - 28, inner * 0.55, 450)
+    ctx.drawImage(img, (w - size) / 2, visualY, size, size)
+    if (card.id === 'persona' && (copy.traits.length || copy.goTo)) {
+      ctx.fillStyle = ink
+      ctx.font = '27px Aeonik'
+      ctx.textAlign = 'center'
+      ctx.fillText(
+        [...copy.traits, ...(copy.goTo ? ['Go-to vault: ' + copy.goTo] : [])].join('  ·  '),
+        w / 2,
+        visualY + size + 26,
+        inner
+      )
+      ctx.textAlign = 'left'
+    }
   }
-  card.facts.forEach((fact, index) => {
-    const x = 120 + (960 * (index + 0.5)) / card.facts.length
-    ctx.fillStyle = text
-    ctx.font = '700 48px Aeonik'
-    ctx.fillText(fact.value, x, 850)
-    ctx.fillStyle = secondary
-    ctx.font = '23px Aeonik'
-    ctx.fillText(fact.label, x, 890)
-  })
+  ctx.fillStyle = muted
   ctx.font = '24px Aeonik'
-  ctx.fillStyle = secondary
-  const notes = textLines(
-    ctx,
-    card.id === 'return-breakdown' && !breakdown
-      ? 'Vault contributions are unavailable.'
-      : card.activityByType && !card.activityByType.every((bar) => bar.byType)
-        ? card.localHours
-          ? `Activity types are unavailable · ${card.localHours.timeZone}`
-          : 'Activity types are unavailable for some months.'
-        : card.note,
-    1010
-  )
-  notes.forEach((line, index) => {
-    ctx.fillText(line, 600, 975 + index * 32)
-  })
-  ctx.font = '20px AeonikMono'
-  ctx.fillText(isDemo ? 'FICTIONAL DEMO · 2026' : 'YEAR IN REVIEW · 2026', 600, 1150)
+  if (copy.coverage) ctx.fillText(copy.coverage, pad, h - 115, inner)
+  ctx.fillText('yearn.fi/wrapped · 2026', pad, h - 65)
+  if (options.ens) {
+    ctx.textAlign = 'right'
+    ctx.fillText(options.ens, w - pad, h - 65, inner * 0.48)
+  }
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create image.'))), 'image/png')
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG export failed.'))), 'image/png')
   )
 }

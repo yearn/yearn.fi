@@ -1,95 +1,76 @@
-import { buildCards } from '@wrapped/lib/cards'
-import { chartGeometry } from '@wrapped/lib/chart'
-import { demo, demoLocalActivityHours } from '@wrapped/lib/demo'
-import { renderCard } from '@wrapped/lib/export'
+import { buildDeck } from '@wrapped/lib/cards'
+import { demo } from '@wrapped/lib/demo'
+import { shareCopy, shareParams } from '@wrapped/lib/share'
 import { parseWrapped } from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
 
-describe('Wrapped stories', () => {
-  it('shows total earnings immediately after the vault carousel', () => {
-    const cards = buildCards(demo)
-    expect(cards.map((card) => card.id)).toEqual([
+describe('Wrapped deck', () => {
+  it('orders all nine eligible cards and uses the partial period', () => {
+    const { cards, range, days } = buildDeck(demo)
+    expect(cards.map((c) => c.id)).toEqual([
       'identity',
       'vaults',
-      'total-earnings',
-      'return',
-      'return-breakdown',
-      'balance',
-      'balance-breakdown',
-      'best-pps',
-      'top-earnings',
+      'earned',
+      'growth',
+      'mvp',
+      'loyalty',
       'rhythm',
-      'rhythm-breakdown',
-      'hours',
-      'hours-breakdown',
-      'highlights'
+      'persona',
+      'summary'
     ])
-    expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual([
-      '320 days',
-      '7 deposits'
-    ])
+    expect(range).toBe('Jan 1 – Nov 16')
+    expect(days).toBe(320)
+    expect(cards.find((c) => c.id === 'mvp')).toMatchObject({ usd: 105.24, pct: undefined })
   })
-  it('uses separate measures for the PPS and dollar yield winners', () => {
-    const cards = buildCards(demo)
-    expect(cards.find(({ id }) => id === 'best-pps')).toMatchObject({
-      resultVault: { label: 'WETH' },
-      value: '+11.80%'
-    })
-    expect(cards.find(({ id }) => id === 'top-earnings')).toMatchObject({
-      resultVault: { label: 'USDC' },
-      value: '$105.24'
-    })
-    expect(cards.find(({ id }) => id === 'top-earnings')?.chart?.at(-1)).toEqual({
-      label: demo.period.end,
-      value: 105.24
-    })
-    expect(cards.find(({ id }) => id === 'total-earnings')?.line).toBe('You earned $184.75 this year from your vaults.')
+  it('combines metrics only for the same vault', () => {
+    const data = structuredClone(demo),
+      r = data.highlights!.vaultResults!
+    Object.assign(r.pps.winner!, { address: r.earnings.winner!.address, chainId: r.earnings.winner!.chainId })
+    expect(buildDeck(data).cards.find((c) => c.id === 'mvp')?.line).toContain('+11.80%')
   })
-  it.each([
-    [null, 'Unavailable'],
-    [0, '$0.00'],
-    [123.45, '$123.45']
-  ])('uses the cutoff balance for the headline and preserves missing dates in the chart', (value, headline) => {
-    const points = [
-      { date: '2026-11-14', value: 250 },
-      { date: '2026-11-15', value: null },
-      { date: demo.period.end, value }
-    ]
-    const card = buildCards(demo, undefined, false, undefined, points).find(({ id }) => id === 'balance')
-    expect(card?.value).toBe(headline)
-    expect(card?.chart).toEqual(points.map(({ date, value }) => ({ label: date, value })))
+  it.each([null, 0, -21])('handles loss or unknown earnings (%s)', (total) => {
+    const data = structuredClone(demo),
+      r = data.highlights!.vaultResults!
+    r.earnings.totalUsd = total
+    data.return.pct = -4
+    const deck = buildDeck(data)
+    expect(deck.cards.some((c) => c.id === 'earned')).toBe(false)
+    expect(deck.cards.find((c) => c.id === 'growth')?.title).toBe('Your earnings over time')
+    expect(deck.winner).toBe(r.pps.winner)
+    expect(shareCopy(shareParams(deck.cards.at(-1)!, deck, 'pct')).facts.some((f) => f.value.includes('-4'))).toBe(
+      false
+    )
+    r.pps.winner!.pct = 0
+    expect(buildDeck(data).cards.some((c) => c.id === 'mvp')).toBe(false)
   })
-  it('uses local hours for the time-of-day slide and its export', () => {
-    const localHours = {
-      timeZone: 'Asia/Kathmandu',
-      counts: Array.from({ length: 24 }, (_, hour) => (hour === 9 ? 22 : 0))
+  it('honors non-null points, complete streaks and minimum moves', () => {
+    const data = structuredClone(demo)
+    data.highlights = undefined
+    data.vaults.forEach((v) => {
+      v.isComplete = false
+    })
+    data.activity.monthly = [{ month: '2026-01', count: 4 }]
+    expect(buildDeck(data).cards.map((c) => c.id)).toEqual(['identity', 'vaults', 'persona', 'summary'])
+    const r = structuredClone(demo.highlights!)
+    data.highlights = r
+    r.vaultResults!.earnings.history!.vaults.forEach((v) => {
+      v.values = v.values.map((_, i) => (i === 0 ? 2 : null))
+    })
+    expect(buildDeck(data).cards.some((c) => c.id === 'growth')).toBe(false)
+  })
+  it('redacts money before encoding URLs and rechecks the mode when decoding', () => {
+    const deck = buildDeck(demo)
+    for (const card of deck.cards) {
+      const hidden = shareParams(card, deck, 'hidden')
+      expect(hidden.has('usd') || hidden.has('pct')).toBe(false)
+      hidden.set('usd', '184.75')
+      hidden.set('pct', '7.42')
+      hidden.set('name', 'spoof.eth')
+      hidden.set('vault', demo.address)
+      const copy = shareCopy(hidden)
+      expect(JSON.stringify(copy)).not.toMatch(/\$|%|184\.75|7\.42|spoof\.eth|0x000000/)
+      expect(shareParams(card, deck, 'pct').has('usd')).toBe(false)
     }
-    const hours = buildCards(demo, undefined, true, localHours).find((card) => card.id === 'hours')
-    expect(hours?.value).toBe('09:00')
-    expect(hours?.chart?.[9]).toEqual({ label: '09:00', value: 22 })
-    expect(hours?.note).toContain(localHours.timeZone)
-    expect(buildCards(demo).find((card) => card.id === 'hours')?.chart).toBeUndefined()
-  })
-  it('rejects identity exports even when called directly', async () => {
-    await expect(renderCard(buildCards(demo).find(({ id }) => id === 'identity')!, true)).rejects.toThrow(
-      'Identity cards cannot be exported.'
-    )
-  })
-  it('keeps the same local totals on the stacked slide and rejects inconsistent hourly stacks', () => {
-    const localHours = demoLocalActivityHours()!
-    expect(parseWrapped({ ...demo, activity: { ...demo.activity, localHours } }).activity.localHours).toEqual(
-      localHours
-    )
-    const cards = buildCards(demo, undefined, true, localHours)
-    const breakdown = cards.find((card) => card.id === 'hours-breakdown')
-    const hours = cards.find((card) => card.id === 'hours')
-    expect(breakdown?.activityByType?.map(({ label, count }) => ({ label, value: count }))).toEqual(hours?.chart)
-    expect(breakdown?.activityByType?.map(({ byType }) => byType)).toEqual(localHours.byType)
-
-    const byType = localHours.byType!.map((hour, index) => (index === 0 ? { ...hour, stakes: hour.stakes + 1 } : hour))
-    expect(() =>
-      parseWrapped({ ...demo, activity: { ...demo.activity, localHours: { ...localHours, byType } } })
-    ).toThrow('Activity type counts must add up to each local hourly total.')
   })
   it('shares a valid contract with the holdings producer', () => {
     expect(parseWrapped(demo)).toEqual(demo)
@@ -106,42 +87,5 @@ describe('Wrapped stories', () => {
     expect(() => parseWrapped(withMonth({ ...first!, count: first!.count + 1 }))).toThrow(
       'Activity type counts must add up to the monthly total.'
     )
-  })
-  it('retains unavailable rather than displaying zero return and removes unverified rankings', () => {
-    const cards = buildCards({
-      ...demo,
-      highlights: { ...demo.highlights!, vaultResults: undefined },
-      vaults: demo.vaults.map((vault) => ({ ...vault, isComplete: false }))
-    })
-    expect(cards.find((card) => card.id === 'return')!.value).toBe('Unavailable')
-    expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual(['7 deposits'])
-  })
-  it('keeps zero and losses visible and omits addresses from exportable card models', () => {
-    const withEarnings = (totalUsd: number) => {
-      const results = demo.highlights!.vaultResults!
-      return {
-        ...demo,
-        highlights: {
-          ...demo.highlights!,
-          vaultResults: {
-            ...results,
-            earnings: { ...results.earnings, totalUsd }
-          }
-        }
-      }
-    }
-    expect(buildCards(withEarnings(0)).find((card) => card.id === 'return')!.value).toBe('$0.00')
-    expect(buildCards(withEarnings(-4)).find((card) => card.id === 'return')!.value).toBe('-$4.00')
-    const cards = buildCards(demo)
-    expect(JSON.stringify(cards.filter((card) => card.id !== 'identity'))).not.toContain(demo.address)
-  })
-  it('uses common chart geometry for screen and exports', () => {
-    const points = [
-      { label: 'a', value: 100 },
-      { label: 'b', value: 105 },
-      { label: 'c', value: 110 }
-    ]
-    expect(chartGeometry(points, 800, 160).line).toBe('M0,160 L400,80 L800,0')
-    expect(chartGeometry(points, 960, 140).line).toBe('M0,140 L480,70 L960,0')
   })
 })

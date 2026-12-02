@@ -93,7 +93,7 @@ export function MoneyConfetti({ onComplete }: { onComplete: (playing: false) => 
   useEffect(() => {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx) return
+    if (!canvas || !ctx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio, 2)
       canvas.width = Math.round(canvas.clientWidth * ratio)

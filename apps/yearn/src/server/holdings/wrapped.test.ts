@@ -40,11 +40,19 @@ describe('main holdings Wrapped route', () => {
   })
   it('serves an honest incomplete story and preserves private/no-store headers', async () => {
     vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')
-    mocks.getWrapped.mockResolvedValue(payload)
+    mocks.getWrapped.mockResolvedValue({
+      ...payload,
+      activity: { ...payload.activity, monthly: [{ month: '2026-01', count: 1 }] }
+    })
     const response = await GET(request())
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toContain('private, no-store')
     expect((await response.json()).return.pct).toBeNull()
+  })
+  it('serves the empty story when all activity and holdings ended before 2026', async () => {
+    vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')
+    mocks.getWrapped.mockResolvedValue({ ...payload, firstActivity: Date.UTC(2025, 0, 1) / 1000 })
+    expect((await GET(request())).status).toBe(404)
   })
   it('returns retryable upstream failure rather than manufacturing an empty recap', async () => {
     vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')

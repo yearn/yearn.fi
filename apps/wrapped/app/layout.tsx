@@ -5,7 +5,7 @@ import '@wrapped/app/globals.css'
 export const metadata: Metadata = {
   title: 'Yearn Wrapped · Your year in yVaults',
   description: 'Your 2026 Yearn story, built from your onchain activity.',
-  robots: { index: false, follow: false }
+  robots: { index: process.env.WRAPPED_LAUNCHED === '1', follow: process.env.WRAPPED_LAUNCHED === '1' }
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

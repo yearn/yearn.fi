@@ -27,11 +27,23 @@ The main Yearn server adds a small recap adapter around its existing settled hol
 
 The portfolio growth chart shows cumulative 2026 vault earnings in USD. It starts at zero at the year boundary, values realized yield at exit, and values yield on remaining shares at the observation date. The by-vault view uses the same earnings series. Partial observations include the vaults with available values. A day with no valuation stays blank.
 
-The holdings timeline supplies positive holding spans, longest streak, still-held vaults and chain counts. Home base means most time held, not highest monetary value. Flow counts are indexed events, not unique transactions, and omit direct staking deposit/withdrawal events. Self transfers net at the same timestamp. Raw share amounts remain `bigint` inside the existing engine and are never serialized as unsafe JavaScript numbers.
+The holdings timeline supplies positive holding spans, longest streak, still-held vaults and chain counts. Flow counts are indexed events, not unique transactions, and omit direct staking deposit/withdrawal events. Self transfers net at the same timestamp. Raw share amounts remain `bigint` inside the existing engine and are never serialized as unsafe JavaScript numbers.
 
 Incomplete metadata/share histories suppress rankings that require complete comparisons. The response carries explicit coverage reasons. Unsupported years, no indexed history, unavailable upstreams and invalid addresses remain separate HTTP outcomes. Wallet responses use private/no-store headers. No new process-local cache, queue or disk cache is introduced; upstream coordination stays with the main site.
 
 Withdrawal counterfactuals, cohort comparisons and independent market-price collection are outside this recap. Those require separately defined and validated data. The original prototype's Three.js dependency is not required for this version: the official symbol uses CSS perspective/motion with a static reduced-motion state. Existing Yearn fonts and lockup are retained.
+
+## Cards and sharing
+
+The deck contains up to nine cards. The greeting uses reverse-verified ENS or a shortened wallet address. A wallet with no activity or holdings gets a three-card introduction. Errors from the holdings service offer a retry. Persona selection uses the actual period length, complete streaks, local activity hours, and known underlying assets.
+
+The Share sheet defaults to Percent only. Dollars and Hidden are also available. The app renders square and vertical PNGs locally and remembers the format. A single-wallet link uses `/r/{address-or-ens}/{card}`. A bundle exports only its summary image. The deck URL keeps the active card and any local bundle fragment during navigation.
+
+Link previews use URL parameters. When someone shares, Wrapped includes only the fields for that card and display mode. Anyone with the URL can read and edit those highlights. Metadata and the 1200×630 OG route read those parameters independently of the private recap service. A plain link without a snapshot gets the generic preview. Changing the display mode affects future shares. A previously shared URL keeps its original fields. A recipient who opens a wallet link can load the full onchain recap.
+
+Set `NEXT_PUBLIC_APP_URL` to the public Wrapped origin for previews. Set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` to the registered domain to enable the six recap events. They use a fixed `/wrapped` analytics URL and omit the referrer. The first share action per recap carries `first=true`. Card views, summary completion, referrals, and empty-story CTA clicks have separate event properties.
+
+Set `WRAPPED_LAUNCHED=1` on the release build to enable indexing for landing and share pages. The launch runbook covers rate limits, the 500-wallet sample, and latency checks. [Launch runbook](./scripts/launch.md)
 
 ## Checks and review
 

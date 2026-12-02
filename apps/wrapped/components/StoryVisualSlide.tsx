@@ -1,108 +1,124 @@
 'use client'
-
 import { AnimatedReturn } from '@wrapped/components/AnimatedReturn'
-import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
-import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
+import { LoyaltySlide } from '@wrapped/components/LoyaltySlide'
+import { MoneyConfetti } from '@wrapped/components/MoneyConfetti'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
-import { VaultHighlights } from '@wrapped/components/VaultHighlights'
+import { RhythmSlide } from '@wrapped/components/RhythmSlide'
+import { SummarySlide } from '@wrapped/components/SummarySlide'
 import { VaultMarquee } from '@wrapped/components/VaultMarquee'
 import { VaultResultSlide } from '@wrapped/components/VaultResultSlide'
-import { isActivityCard, isBalanceCard, isHourlyActivityCard, isReturnCard, type TCard } from '@wrapped/lib/cards'
-import { explorePortfolio } from '@wrapped/lib/experiments'
-import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { track } from '@wrapped/lib/analytics'
+import type { TCard, TDeck } from '@wrapped/lib/cards'
+import { personaArt } from '@wrapped/lib/persona'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import type { TWrapped } from '@yearn/wrapped-contract'
+import Image from 'next/image'
+import { useState } from 'react'
 
 export function StoryVisualSlide({
   card,
+  deck,
   payload,
-  isDemo,
   vaultData,
-  breakdown,
-  balanceBreakdown = null
+  isDemo,
+  byVault,
+  onToggle
 }: {
   card: TCard
+  deck: TDeck
   payload: TWrapped
-  isDemo: boolean
   vaultData?: TStoryVaultData
-  breakdown: TPortfolioBreakdown | null
-  balanceBreakdown?: TStackedTimeline | null
+  isDemo: boolean
+  byVault: boolean
+  onToggle: () => void
 }) {
-  if (card.id === 'best-pps' || card.id === 'top-earnings' || card.id === 'total-earnings')
-    return <VaultResultSlide card={card} vaultData={vaultData} />
-  if (card.id === 'highlights')
-    return (
-      <>
-        <header className="story-visual-title">
-          <h1>{card.title}</h1>
-        </header>
-        <VaultHighlights payload={payload} vaultData={vaultData} />
-      </>
-    )
-  const hourly = isHourlyActivityCard(card.id)
-  const view = isReturnCard(card.id)
-    ? 'brief'
-    : isActivityCard(card.id) || hourly
-      ? 'activity'
-      : isBalanceCard(card.id)
-        ? 'balance'
-        : 'vaults'
+  const [confetti, setConfetti] = useState(true)
+  const id = card.id
   return (
     <>
-      <header className="story-visual-title">
-        <h1 className={view === 'brief' ? 'portfolio-return-heading' : undefined}>
-          {view === 'brief' ? (
+      <header className="recap-heading">
+        <h1>
+          {id === 'earned' ? (
             <>
-              <span className="portfolio-return-label">{card.title}</span>{' '}
-              <AnimatedReturn value={card.earningsUsd ?? null} />
+              You earned <AnimatedReturn value={card.usd!} />
             </>
-          ) : view === 'balance' ? (
-            <>
-              Your Portfolio Balance: <span className="portfolio-balance-value">{card.value}</span>
-            </>
-          ) : view === 'vaults' ? (
-            card.title
-          ) : hourly ? (
-            'Your activity by time of day.'
           ) : (
-            'Your activity by month.'
+            card.title
           )}
         </h1>
+        {card.line && (
+          <p>
+            {id === 'rhythm' && deck.hour != null && <span aria-hidden="true">◷ </span>}
+            {card.line}
+          </p>
+        )}
       </header>
-      <div className="screen-content" data-view={view}>
-        {view === 'brief' ? (
-          <PerformanceTimeline
-            points={breakdown?.totalPoints ?? []}
-            coverageNote={card.note}
-            vaultMetric="earnings"
-            interactive
-            breakdown={breakdown}
-            showBreakdown={card.id === 'return-breakdown'}
-          />
-        ) : view === 'balance' ? (
-          <PerformanceTimeline
-            points={card.chart?.map(({ label, ...point }) => ({ date: label, ...point })) ?? []}
-            interactive
-            breakdown={balanceBreakdown}
-            showBreakdown={card.id === 'balance-breakdown'}
-          />
-        ) : view === 'vaults' ? (
+      {id === 'vaults' && (
+        <div className="screen-content" data-view="vaults">
           <VaultMarquee
             payload={payload}
-            performance={vaultData?.performance}
             preparedIdentities={vaultData?.identities}
-            images={vaultData?.images}
+            performance={vaultData?.performance}
             isDemo={isDemo}
             showHeading={false}
           />
-        ) : hourly ? (
-          <HourlyActivityChart data={card.localHours} showBreakdown={card.id === 'hours-breakdown'} />
-        ) : (
-          <MonthlyActivityChart
-            months={explorePortfolio(payload).months}
-            periodReturn={payload.return.pct}
-            showBreakdown={card.id === 'rhythm-breakdown'}
+        </div>
+      )}
+      {id === 'earned' && confetti && <MoneyConfetti onComplete={setConfetti} />}
+      {id === 'growth' && deck.breakdown && (
+        <div className="growth-visual">
+          <button type="button" className="recap-toggle" aria-pressed={byVault} onClick={onToggle}>
+            By vault
+          </button>
+          <PerformanceTimeline
+            points={deck.breakdown.totalPoints}
+            vaultMetric="earnings"
+            interactive
+            breakdown={deck.breakdown}
+            showBreakdown={byVault}
           />
+        </div>
+      )}
+      {id === 'mvp' && <VaultResultSlide card={card} vaultData={vaultData} />}
+      {id === 'loyalty' && <LoyaltySlide days={deck.hold} period={deck.days} />}
+      {id === 'rhythm' && <RhythmSlide monthly={payload.activity.monthly} />}
+      {id === 'persona' && (
+        <>
+          <Image
+            className="persona-art"
+            src={personaArt(deck.persona.name)}
+            alt=""
+            width={360}
+            height={360}
+            loading="eager"
+          />
+          <div className="trait-chips">
+            {deck.persona.traits.map((trait) => (
+              <span key={trait}>{trait}</span>
+            ))}
+          </div>
+        </>
+      )}
+      {id === 'summary' && (
+        <>
+          <SummarySlide facts={card.facts ?? []} />
+          <a
+            className="recap-cta"
+            href="https://yearn.fi"
+            onClick={() => track('cta_clicked', { card: id, action: 'yearn' })}
+          >
+            Explore Yearn vaults →
+          </a>
+        </>
+      )}
+      <div className="recap-caption">
+        {id === 'persona' && deck.goTo && <span>Go-to vault · {deck.goTo}</span>}
+        {deck.partial && deck.range}
+        {card.note && (
+          <details className="coverage">
+            <summary aria-label="Data coverage">ⓘ</summary>
+            <p>{card.note}</p>
+          </details>
         )}
       </div>
     </>

@@ -44,7 +44,9 @@ export function VaultAssetLogo({
     observer.observe(element)
     return () => observer.disconnect()
   }, [largeReady, vault.logo, images])
-  const initials = vault.assetSymbol.toLowerCase().startsWith('yv') ? 'YV' : vault.assetSymbol.charAt(0).toUpperCase()
+  const initials = vault.assetSymbol.toLowerCase().startsWith('yv')
+    ? 'YV'
+    : (vault.assetSymbol || vault.name).charAt(0).toUpperCase()
   return (
     <span className="marquee-logo" ref={container} aria-hidden="true">
       {smallStatus !== 'loaded' && !largeLoaded ? <span>{initials}</span> : null}

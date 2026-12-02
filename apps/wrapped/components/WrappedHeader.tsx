@@ -12,14 +12,13 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { useAccount } from 'wagmi'
 
-export function WrappedHeader({ address, onHome }: { address?: string; onHome?: () => void }) {
+export function WrappedHeader({ onHome }: { onHome?: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const isDarkTheme = useThemePreference() !== 'light'
   const toggleTheme = () => setThemePreference(isDarkTheme ? 'light' : 'soft-dark')
   const { address: connected } = useAccount()
   const { openWalletDrawer } = useWalletDrawer()
   const router = useRouter()
-  const experiments = address ? `/experiments?address=${encodeURIComponent(address)}` : '/experiments'
   return (
     <SiteHeader
       siteBaseUrl="https://yearn.fi"
@@ -29,9 +28,7 @@ export function WrappedHeader({ address, onHome }: { address?: string; onHome?: 
           <Link href="/" onClick={onHome} className="px-2 py-2 text-sm font-medium">
             Wrapped
           </Link>
-          <Link href={experiments} className="px-2 py-2 text-sm text-text-secondary">
-            Explore ideas
-          </Link>
+
           <button
             type="button"
             aria-label={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
