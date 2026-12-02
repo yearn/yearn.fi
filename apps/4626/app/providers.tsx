@@ -209,6 +209,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <WalletProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
         <WalletDrawerProvider
+          walletConnectProjectId={process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID}
           desktopTop="calc(var(--header-height) + 0.5rem)"
           desktopRight="max(1rem, calc((100vw - 1232px) / 2 + 1rem))"
         >
