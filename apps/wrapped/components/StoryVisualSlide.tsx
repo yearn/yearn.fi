@@ -40,7 +40,6 @@ export function StoryVisualSlide({
       </>
     )
   const hourly = isHourlyActivityCard(card.id)
-  const partialReturn = payload.return.partial
   const view = isReturnCard(card.id)
     ? 'brief'
     : isActivityCard(card.id) || hourly
@@ -54,10 +53,8 @@ export function StoryVisualSlide({
         <h1 className={view === 'brief' ? 'portfolio-return-heading' : undefined}>
           {view === 'brief' ? (
             <>
-              <span className="portfolio-return-label">
-                {partialReturn ? 'Partial Portfolio Return:' : 'Your Portfolio Return:'}
-              </span>{' '}
-              <AnimatedReturn value={partialReturn?.pct ?? payload.return.pct} />
+              <span className="portfolio-return-label">{card.title}</span>{' '}
+              <AnimatedReturn value={card.earningsUsd ?? null} />
             </>
           ) : view === 'balance' ? (
             <>
@@ -75,10 +72,9 @@ export function StoryVisualSlide({
       <div className="screen-content" data-view={view}>
         {view === 'brief' ? (
           <PerformanceTimeline
-            points={partialReturn?.points ?? payload.return.points}
-            baselineDate={payload.return.baselineDate}
-            coverageNote={partialReturn ? card.note : undefined}
-            unit="index"
+            points={breakdown?.totalPoints ?? []}
+            coverageNote={card.note}
+            vaultMetric="earnings"
             interactive
             breakdown={breakdown}
             showBreakdown={card.id === 'return-breakdown'}

@@ -25,13 +25,13 @@ Injected wallets work without WalletConnect configuration. For WalletConnect, pr
 
 The main Yearn server adds a small recap adapter around its existing settled holdings context and protocol-return history. It reuses normalized V2/V3 events, staking-family mappings, hidden-vault filtering, Kong PPS, yearn-prices historical prices and the existing event/result caches and request limits. Wrapped does not implement a second indexer, pricing collector or yield engine. Both apps validate the version-2 response with `@yearn/wrapped-contract`.
 
-The headline is a calendar-year **Growth Index percentage return**, as selected for the first version. Rebase the existing index against December 31, 2025; for a wallet with no opening position and no pre-year index, use its first available in-year index and disclose that baseline. Require complete index coverage through the latest settled UTC day; missing data remains unavailable. This is estimated protocol performance, not personal profit or USD earned during 2026. The recap is year-to-date until all of 2026 is settled.
+The portfolio growth chart shows cumulative 2026 vault earnings in USD. It starts at zero at the year boundary, values realized yield at exit, and values yield on remaining shares at the observation date. The by-vault view uses the same earnings series. Partial observations include the vaults with available values. A day with no valuation stays blank.
 
 The holdings timeline supplies positive holding spans, longest streak, still-held vaults and chain counts. Home base means most time held, not highest monetary value. Flow counts are indexed events, not unique transactions, and omit direct staking deposit/withdrawal events. Self transfers net at the same timestamp. Raw share amounts remain `bigint` inside the existing engine and are never serialized as unsafe JavaScript numbers.
 
 Incomplete metadata/share histories suppress rankings that require complete comparisons. The response carries explicit coverage reasons. Unsupported years, no indexed history, unavailable upstreams and invalid addresses remain separate HTTP outcomes. Wallet responses use private/no-store headers. No new process-local cache, queue or disk cache is introduced; upstream coordination stays with the main site.
 
-The first version intentionally has no annual USD earnings, withdrawal counterfactual, population/cohort comparison or independent market-price collector. Those require separately defined and validated data. The original prototype's Three.js dependency is not required for this version: the official symbol uses CSS perspective/motion with a static reduced-motion state. Existing Yearn fonts and lockup are retained.
+Withdrawal counterfactuals, cohort comparisons and independent market-price collection are outside this recap. Those require separately defined and validated data. The original prototype's Three.js dependency is not required for this version: the official symbol uses CSS perspective/motion with a static reduced-motion state. Existing Yearn fonts and lockup are retained.
 
 ## Checks and review
 
@@ -52,4 +52,4 @@ Use an independent app root at `apps/wrapped`. Automatic Git deployment is disab
 
 Source reference: `jorphex/yHelper/yearn-wrapped` at `11f65daa98658bfa1bf7e0672e045577dd6f0560`. The source checkout is untouched. Private preview URLs belong in review conversations, never GitHub or pull request descriptions.
 
-The header theme toggle uses yearn.fi’s shared theme colors and saved `yearn-theme` preference. It follows the device theme until a preference is saved; PNG exports use the selected palette.
+Use the sun or moon in the Yearn header, or the theme option in the mobile menu, to switch the recap and PNG exports between light and dark. Wrapped follows the device theme until you save a preference.

@@ -80,7 +80,7 @@ export function PerformanceTimeline({
   const coordinate = dateIndex === null ? null : geometry.coordinates[dateIndex]
   const gains = dateIndex === null || unit === 'usd' ? null : portfolioGainsAt(points, dateIndex, baselineDate)
   const closingBreakdown = breakdown?.data.at(-1)
-  const legendSeries = breakdown && (isBalance ? vaultsByClosingBalance(breakdown) : breakdown.series)
+  const legendSeries = breakdown && (isBalance && !isEarnings ? vaultsByClosingBalance(breakdown) : breakdown.series)
   const endpoints = [
     { label: 'Start', point: points[0] },
     { label: 'End', point: points.at(-1) }
@@ -141,7 +141,9 @@ export function PerformanceTimeline({
           vaultMetric === 'pps'
             ? 'Vault price per share indexed to 100, during held periods'
             : isEarnings
-              ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
+              ? showBreakdown
+                ? 'Cumulative earnings by vault in USD. Select a band to inspect its contribution.'
+                : 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
               : interactive
                 ? showBreakdown
                   ? isBalance
@@ -193,24 +195,17 @@ export function PerformanceTimeline({
             </g>
           )}
           <path className="timeline-area" d={geometry.area} fill={`url(#${id}-area)`} pointerEvents="none" />
-          {[
-            { path: geometry.line, partial: false },
-            { path: geometry.partialLine, partial: true }
-          ].map(({ path, partial }) => (
-            <path
-              key={partial ? 'partial' : 'complete'}
-              className={partial ? 'timeline-line-partial' : 'timeline-line'}
-              d={path}
-              fill="none"
-              stroke="var(--timeline-blue)"
-              strokeWidth="2"
-              strokeDasharray={partial ? '4 4' : undefined}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-              pointerEvents="none"
-            />
-          ))}
+          <path
+            className="timeline-line"
+            d={geometry.line}
+            fill="none"
+            stroke="var(--timeline-blue)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            pointerEvents="none"
+          />
         </g>
         {coordinate?.y != null && (
           <g pointerEvents="none">
@@ -273,7 +268,13 @@ export function PerformanceTimeline({
           ) : (
             <div>
               <span>
-                {isEarnings ? 'Earnings to date' : point.coverage === 'partial' ? 'Partial balance' : 'Balance'}
+                {isEarnings
+                  ? point.coverage === 'partial'
+                    ? 'Partial earnings to date'
+                    : 'Earnings to date'
+                  : point.coverage === 'partial'
+                    ? 'Partial balance'
+                    : 'Balance'}
               </span>
               <strong>{format(point.value)}</strong>
             </div>
@@ -314,7 +315,9 @@ export function PerformanceTimeline({
               items={legendSeries ?? []}
               heading={
                 <div className="monthly-detail-period">
-                  <strong>{isBalance ? 'Closing vault balances' : 'Vault contributions'}</strong>
+                  <strong>
+                    {isEarnings ? 'Earnings by vault' : isBalance ? 'Closing vault balances' : 'Vault contributions'}
+                  </strong>
                 </div>
               }
               renderItems={(entries) =>
@@ -342,21 +345,21 @@ export function PerformanceTimeline({
                   </ul>
                 ) : (
                   <p className="timeline-no-vault-data">
-                    {bands
-                      ? isBalance
-                        ? 'No vault balances.'
-                        : 'No vault changed the portfolio return.'
-                      : isBalance
-                        ? 'Vault balances are unavailable.'
-                        : 'Vault contributions are unavailable.'}
+                    {isEarnings
+                      ? 'No vault earnings to show.'
+                      : bands
+                        ? isBalance
+                          ? 'No vault balances.'
+                          : 'No vault changed the portfolio return.'
+                        : isBalance
+                          ? 'Vault balances are unavailable.'
+                          : 'Vault contributions are unavailable.'}
                   </p>
                 )
               }
             />
           </div>
-          {(coverageNote || geometry.partialLine) && (
-            <p className="timeline-coverage-note">{coverageNote ?? 'Dashed line shows partial balances.'}</p>
-          )}
+          {coverageNote && <p className="timeline-coverage-note">{coverageNote}</p>}
         </div>
       )}
     </div>

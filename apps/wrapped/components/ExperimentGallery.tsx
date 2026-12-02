@@ -182,9 +182,6 @@ function PortfolioExperiments({ payload, fictional }: { payload: TWrapped; ficti
             {fictional ? 'FICTIONAL SCENARIO' : 'LIVE WALLET'} · {payload.period.start} → {payload.period.end}
             {payload.period.partial ? ' · Year to date' : ''}
           </div>
-          {!payload.coverage.isComplete && (
-            <div className="lab-warning">Some data is incomplete. {payload.coverage.issues.join(' ')}</div>
-          )}
           {view === 'overview' && (
             <>
               <div className="lab-metrics">

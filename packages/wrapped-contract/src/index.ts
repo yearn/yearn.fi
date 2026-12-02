@@ -20,6 +20,15 @@ const vaultResults = z.object({
   earnings: z.object({
     covered: count,
     totalUsd: finite.nullable(),
+    history: z
+      .object({
+        dates: z.array(z.iso.date()).max(367),
+        vaults: z.array(
+          z.object({ chainId: count, address: performanceAddress, values: z.array(finite.nullable()).max(367) })
+        )
+      })
+      .refine(({ dates, vaults }) => vaults.every(({ values }) => values.length === dates.length))
+      .optional(),
     winner: resultVault.extend({ usd: finite, points: z.array(point).max(367).optional() }).nullable()
   })
 })

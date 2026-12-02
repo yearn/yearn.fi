@@ -1,4 +1,4 @@
-import { isBalanceCard, type TCard } from '@wrapped/lib/cards'
+import { isBalanceCard, isReturnCard, type TCard } from '@wrapped/lib/cards'
 import { chartGeometry } from '@wrapped/lib/chart'
 import { activityAxisMax, activityTypes, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import { type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
@@ -61,8 +61,7 @@ function drawVaultBreakdown(
   const cutoff = breakdown.data.at(-1)
   ctx.font = '22px Aeonik'
   ctx.textAlign = 'left'
-  const unit = isBalanceCard(card.id) ? 'usd' : 'index'
-  const legendSeries = unit === 'usd' ? vaultsByClosingBalance(breakdown) : breakdown.series
+  const legendSeries = isBalanceCard(card.id) ? vaultsByClosingBalance(breakdown) : breakdown.series
   legendSeries.forEach(({ key, color, label, partialAtClose }, index) => {
     const x = 120 + (index % 3) * 330
     const y = 836 + Math.floor(index / 3) * 36
@@ -70,7 +69,7 @@ function drawVaultBreakdown(
     ctx.fillRect(x, y - 11, 10, 10)
     ctx.fillStyle = text
     ctx.fillText(label, x + 16, y, 184)
-    ctx.fillText(formatStackValue(cutoff?.[key], unit, partialAtClose), x + 205, y, 100)
+    ctx.fillText(formatStackValue(cutoff?.[key], 'usd', partialAtClose), x + 205, y, 100)
   })
   ctx.textAlign = 'center'
 }
@@ -81,18 +80,14 @@ function strokeTimeline(
   domain: [number, number],
   height: number
 ) {
-  const { line, partialLine } = timelineGeometry(points, domain)
+  const { line } = timelineGeometry(points, domain)
   const scaleX = 960 / 570
   const scaleY = height / 130
   const transform = new DOMMatrix([scaleX, 0, 0, scaleY, -15 * scaleX, -20 * scaleY])
   ctx.lineCap = 'round'
-  const complete = new Path2D()
-  complete.addPath(new Path2D(line), transform)
-  ctx.stroke(complete)
-  const partial = new Path2D()
-  partial.addPath(new Path2D(partialLine), transform)
-  ctx.setLineDash([8, 8])
-  ctx.stroke(partial)
+  const path = new Path2D()
+  path.addPath(new Path2D(line), transform)
+  ctx.stroke(path)
 }
 
 function drawActivityBreakdown(
@@ -195,9 +190,9 @@ export async function renderCard(
       geometry.bars.forEach((bar) => {
         ctx.fillRect(bar.x, 140 - bar.height, bar.width, bar.height)
       })
-    else if (isBalanceCard(card.id)) {
+    else if (isBalanceCard(card.id) || isReturnCard(card.id) || card.id === 'top-earnings') {
       const points = card.chart.map(({ label, ...point }) => ({ date: label, ...point }))
-      strokeTimeline(ctx, points, [0, geometry.max], 140)
+      strokeTimeline(ctx, points, [Math.min(0, geometry.min), Math.max(0, geometry.max)], 140)
     } else ctx.stroke(new Path2D(geometry.line))
     ctx.restore()
     ctx.font = '18px AeonikMono'
@@ -214,7 +209,9 @@ export async function renderCard(
           : 'Indexed events · UTC'
         : isBalanceCard(card.id)
           ? 'Balance · USD'
-          : `Index · ${geometry.min.toFixed(1)}–${geometry.max.toFixed(1)}`,
+          : isReturnCard(card.id) || card.id === 'top-earnings'
+            ? 'Vault earnings · USD'
+            : `Index · ${geometry.min.toFixed(1)}–${geometry.max.toFixed(1)}`,
       600,
       765
     )

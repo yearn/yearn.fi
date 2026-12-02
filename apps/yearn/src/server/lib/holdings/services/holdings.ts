@@ -124,7 +124,7 @@ export function buildPositionTimelineIndex(timeline: readonly TimelineEvent[]): 
   )
 }
 
-function findLastTimestampIndex(
+export function findLastTimestampIndex(
   timestamps: readonly number[],
   timestamp: number,
   left = 0,

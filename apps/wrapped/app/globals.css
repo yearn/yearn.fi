@@ -2,6 +2,7 @@
 @import "@yearn/site-header/themes.css";
 @import "@yearn/wallet-ui/styles.css";
 @source "../../../packages/wallet-ui/src";
+@source "../../../packages/site-header/src";
 
 @font-face {
   font-family: Aeonik;
@@ -34,7 +35,7 @@
   --color-app: #0a0a0a;
 }
 :root {
-  color-scheme: light;
+  --header-height: 4.25rem;
   --wrapped-heading: #d2e4ff;
   --wrapped-accent: #b2d0ff;
   --wrapped-glow: #0e1728;
@@ -46,9 +47,6 @@
   --wrapped-glow: #eaf1ff;
   --wrapped-shadow: #17171708;
   --color-accent: var(--color-primary);
-}
-:root[data-theme="light"] .topbar img {
-  filter: invert(1);
 }
 * {
   box-sizing: border-box;
@@ -86,33 +84,8 @@ a {
   min-height: 100svh;
   background: radial-gradient(ellipse at 80% 25%, var(--wrapped-glow) 0%, transparent 48%);
 }
-.topbar {
-  position: relative;
-  z-index: 2;
-  height: 92px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 48px;
-  border-bottom: 1px solid var(--color-border);
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.header-actions a {
-  font-size: 14px;
-  color: var(--color-text-secondary);
-  padding: 12px 0;
-}
-.topbar img {
-  display: block;
-  width: auto;
-  height: 24px;
-}
 .landing {
-  min-height: calc(100svh - 92px);
+  min-height: calc(100svh - var(--header-height));
   max-width: 1500px;
   margin: auto;
   position: relative;
@@ -169,6 +142,9 @@ h1 {
   width: 100%;
   height: auto;
   animation: entry-planet-spin 72s linear infinite;
+}
+:root[data-theme]:not([data-theme="light"]) .entry-planet-type {
+  filter: invert(1);
 }
 .entry-planet-mark {
   position: absolute;
@@ -376,7 +352,7 @@ h1 {
 .bundle-picker :is(input, textarea) {
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 8px;
   background: var(--color-app);
   color: inherit;
@@ -395,8 +371,8 @@ h1 {
 }
 .entry-panel > form {
   display: flex;
-  background: var(--color-input-bg, var(--color-app));
-  border: 1px solid var(--color-border);
+  background: var(--color-surface-secondary);
+  border: 0;
   border-radius: 12px;
   padding: 3px;
 }
@@ -409,7 +385,14 @@ h1 {
   padding: 10px 12px;
   min-width: 0;
   font-size: 15px;
-  outline-offset: 0;
+}
+:is(input, textarea):focus-visible {
+  outline: none;
+}
+.entry-panel > form:focus-within,
+.bundle-picker :is(input, textarea):focus-visible {
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  box-shadow: inset 0 -2px var(--color-primary);
 }
 .entry-panel > form input::placeholder {
   color: var(--color-text-secondary);
@@ -455,28 +438,15 @@ h1 {
   background: var(--color-surface);
   box-shadow: 0 8px 28px var(--wrapped-shadow);
 }
-.demo-link:hover,
-.topbar a:hover {
+.demo-link:hover {
   color: var(--color-text-primary);
 }
 .story {
-  height: calc(100svh - 92px);
+  height: calc(100svh - var(--header-height));
   min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 0 4%;
-}
-.coverage {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--color-warning, #e9c582);
-  padding-bottom: 8px;
-}
-.coverage summary {
-  cursor: pointer;
-}
-.coverage p {
-  margin: 4px 0;
 }
 .story-stage {
   position: relative;
@@ -690,7 +660,7 @@ h1 {
   color: var(--color-text-secondary);
 }
 .state {
-  min-height: calc(100svh - 92px);
+  min-height: calc(100svh - var(--header-height));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -799,16 +769,6 @@ h1 {
   }
 }
 @media (max-width: 900px) {
-  .topbar {
-    height: 76px;
-    padding: 0 24px;
-  }
-  .landing {
-    min-height: calc(100svh - 76px);
-  }
-  .story {
-    height: calc(100svh - 76px);
-  }
   .story-controls {
     grid-template-columns: 1fr 1fr;
   }
@@ -819,16 +779,6 @@ h1 {
   }
 }
 @media (max-width: 600px) {
-  .topbar {
-    height: 70px;
-    padding: 0 20px;
-  }
-  .topbar img {
-    height: 21px;
-  }
-  .header-actions {
-    gap: 10px;
-  }
   .demo-link {
     position: absolute;
     bottom: 16px;
@@ -838,7 +788,6 @@ h1 {
   }
   .landing {
     padding: 10px 20px 68px;
-    min-height: calc(100svh - 70px);
   }
   .entry-orbit {
     --orbit-size: clamp(35px, 10vw, 46px);
@@ -860,7 +809,6 @@ h1 {
     gap: 8px;
   }
   .story {
-    height: calc(100svh - 70px);
     min-height: 0;
     padding: 0 3%;
   }
@@ -986,11 +934,5 @@ h1 {
   }
   .story-controls button {
     width: 34px;
-  }
-}
-
-@media (max-width: 600px) {
-  .header-actions .experiments-link {
-    display: none;
   }
 }
