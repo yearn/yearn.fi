@@ -1,3 +1,4 @@
+import type { TSignedShares } from '@wrapped/lib/share'
 import {
   parseWrapped,
   type TLivePerformance,
@@ -9,12 +10,17 @@ import {
 
 export type TStoryImages = Record<string, boolean>
 export type TStoryVaultData = {
+  signedShares?: TSignedShares
   performance?: TLivePerformance
   identities: TVaultIdentity[]
   images: TStoryImages
 }
 
-export class NoHistory extends Error {}
+export class NoHistory extends Error {
+  constructor(public signedShares?: TSignedShares) {
+    super('No Yearn moves in 2026.')
+  }
+}
 export async function loadStoryData(
   address: string,
   signal: AbortSignal,
@@ -22,14 +28,14 @@ export async function loadStoryData(
 ) {
   const params = new URLSearchParams({ address, year: '2026', highlights: '1', story: '1', timeZone })
   const response = await fetch('/api/recap?' + params, { signal, cache: 'no-store' })
-  if (response.status === 404) throw new NoHistory()
+  if (response.status === 404) throw new NoHistory((await response.json().catch(() => null))?.signedShares)
   if (!response.ok) throw new Error('Your recap could not be loaded. Please retry.')
   const body = await response.json()
   const payload = parseWrapped(body.payload)
   if (payload.address.toLowerCase() !== address.toLowerCase() || payload.addresses)
     throw new Error('The wallet data did not match the request. Please retry.')
   const { vaults: identities } = vaultIdentitiesSchema.parse({ vaults: body.identities })
-  return { payload, vaultData: { identities, images: {} } as TStoryVaultData }
+  return { payload, vaultData: { identities, images: {}, signedShares: body.signedShares } as TStoryVaultData }
 }
 
 export async function loadBundleStoryData(addresses: string[], signal: AbortSignal, timeZone: string) {

@@ -13,7 +13,7 @@ import {
   toSettledDayTimestamp
 } from '@/server/lib/holdings/services/holdings'
 import { projectBundleGrowthEvents } from '@/server/lib/holdings/services/pnlEvents'
-import type { HoldingsPnLSimpleHistoryResponse } from '@/server/lib/holdings/services/pnlSimple'
+import type { HoldingsPnLSimpleHistoryResponse, TReportHistoryCache } from '@/server/lib/holdings/services/pnlSimple'
 import {
   getHoldingsProtocolReturnHistory,
   getHoldingsProtocolReturnPortfolio
@@ -88,13 +88,14 @@ export function buildWrappedReturn(
 export async function getWrapped(
   address: string,
   clock?: Intl.DateTimeFormat,
-  includeHighlights = false
+  includeHighlights = false,
+  reportCache?: TReportHistoryCache
 ): Promise<TWrapped> {
   const contextRequest = getSettledAddressScopedContext({ userAddress: address })
   // The existing engine shares the context request and its event/PPS/price caches.
   const [context, history] = await Promise.all([
     contextRequest,
-    getHoldingsProtocolReturnHistory(address, 'all', undefined, contextRequest)
+    getHoldingsProtocolReturnHistory(address, 'all', undefined, contextRequest, reportCache)
   ])
   return buildWrapped(address, context, history, clock, includeHighlights)
 }

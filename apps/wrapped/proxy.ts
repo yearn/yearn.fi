@@ -17,11 +17,13 @@ function retry(status: number, message: string, seconds: number): Response {
 export async function proxy(request: Request): Promise<Response> {
   const url = process.env.WRAPPED_RATE_LIMIT_REDIS_URL
   const token = process.env.WRAPPED_RATE_LIMIT_REDIS_TOKEN
-  const unavailable = () => retry(503, 'Please try again shortly.', 5)
+  const path = new URL(request.url).pathname
+  const group = path.startsWith('/r/') ? 'link' : path === '/og' ? 'og' : 'recap'
+  // Link redirects stay available during a store outage. Generation endpoints fail closed at launch.
+  const unavailable = () => (group === 'link' ? NextResponse.next() : retry(503, 'Please try again shortly.', 5))
   if (!url || !token) {
     return process.env.WRAPPED_LAUNCHED === '1' || url || token ? unavailable() : NextResponse.next()
   }
-  const group = new URL(request.url).pathname.startsWith('/r/') ? 'link' : 'recap'
   // Vercel overwrites this header at ingress. A self-hosted instance uses one
   // shared bucket unless its trusted ingress provides an equivalent identity.
   const ip = process.env.VERCEL === '1' ? request.headers.get('x-vercel-forwarded-for') : null
@@ -39,7 +41,7 @@ export async function proxy(request: Request): Promise<Response> {
     if (!response.ok) return unavailable()
     const { result } = await response.json()
     if (!Number.isSafeInteger(result) || result < 1) return unavailable()
-    return result > (group === 'link' ? 120 : 30)
+    return result > (group === 'recap' ? 30 : 120)
       ? retry(429, 'Too many requests. Try again in a minute.', 60)
       : NextResponse.next()
   } catch {
@@ -47,4 +49,4 @@ export async function proxy(request: Request): Promise<Response> {
   }
 }
 
-export const config = { matcher: ['/api/recap', '/r/:path*'] }
+export const config = { matcher: ['/api/recap', '/og', '/r/:path*'] }

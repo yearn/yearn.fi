@@ -39,9 +39,9 @@ The deck contains up to nine cards. The greeting uses reverse-verified ENS or a 
 
 The Share sheet defaults to Percent only. Dollars and Hidden are also available. The app renders square and vertical PNGs locally and remembers the format. A single-wallet link uses `/r/{address-or-ens}/{card}`. A bundle exports only its summary image. The deck URL keeps the active card and any local bundle fragment during navigation.
 
-Link previews use URL parameters. When someone shares, Wrapped includes only the fields for that card and display mode. Anyone with the URL can read and edit those highlights. Metadata and the 1200×630 OG route read those parameters independently of the private recap service. A plain link without a snapshot gets the generic preview. Changing the display mode affects future shares. A previously shared URL keeps its original fields. A recipient who opens a wallet link can load the full onchain recap.
+The story API signs the public fields for each visible card and privacy mode with a server-only HMAC key. Anyone with a shared link can read those fields. Metadata and OG images verify the signature, wallet, card and mode before using the values or looking up ENS. Unsigned and edited URLs show the generic preview. Opening a wallet link can still load the full onchain recap.
 
-Set `NEXT_PUBLIC_APP_URL` to the public Wrapped origin for previews. Set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` to the registered domain to enable the six recap events. They use a fixed `/wrapped` analytics URL and omit the referrer. The first share action per recap carries `first=true`. Card views, summary completion, referrals, and empty-story CTA clicks have separate event properties.
+Set `WRAPPED_SHARE_SECRET` to a stable random key generated with `openssl rand -hex 32`. Configure `NEXT_PUBLIC_APP_URL` for the public Wrapped origin and `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` for its registered domain. Analytics uses that fixed origin and omits the referrer, address and share parameters. The first share action per recap carries `first=true`. Card views, summary completion, referrals, and empty-story CTA clicks have separate event properties.
 
 Set `WRAPPED_LAUNCHED=1` on the release build to enable indexing for landing and share pages. The launch runbook covers rate limits, the 500-wallet sample, and latency checks. [Launch runbook](./scripts/launch.md)
 

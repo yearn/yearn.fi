@@ -1,11 +1,12 @@
 import { cardIds, dateRange, pct, type TCard, type TCardId, type TDeck, type TFact } from '@wrapped/lib/cards'
 import { featuredVault } from '@wrapped/lib/featuredVault'
-import { dollars } from '@wrapped/lib/highlights'
+import { dollars, earnedComparison } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName } from '@wrapped/lib/monthlyActivity'
-import { personas, type TPersona } from '@wrapped/lib/persona'
+import { personas, personaWithArticle, type TPersona } from '@wrapped/lib/persona'
 
 export const modes = { pct: 'Percent only', usd: 'Dollars', hidden: 'Hidden' } as const
 export type TMode = keyof typeof modes
+export type TSignedShares = Partial<Record<TCardId, Record<TMode, string>>>
 export type TFormat = 'square' | 'story'
 export const safeEns = (s: string) => s.length <= 200 && s.includes('.') && !/[\s/?#%$]|0x[\da-f]{6}/i.test(s)
 export const displayMode = (value: string | null): TMode => (value === 'usd' || value === 'hidden' ? value : 'pct')
@@ -37,6 +38,13 @@ export function shareParams(card: TCard, deck: TDeck, mode: TMode) {
   }
   if (id === 'summary' || id === 'mvp') put('vault', deck.winner?.label)
   if (id === 'growth' && deck.usd === undefined) put('neutral', 1)
+  if (id === 'missed') {
+    put('vault', featuredVault.name)
+    if (mode !== 'hidden') {
+      put('pct', featuredVault.returnPct)
+      put('apy', featuredVault.apyPct)
+    }
+  }
   if (id === 'rhythm') {
     put('month', deck.month)
     put('hour', deck.hour)
@@ -107,17 +115,7 @@ export function shareCopy(params: URLSearchParams, verifiedName?: string) {
         return [
           usd !== undefined ? 'I earned ' + amount : amount ? 'My return: ' + amount : (persona ?? 'My Yearn story'),
           usd !== undefined && validDate
-            ? usd < 10
-              ? 'That’s ' +
-                Math.floor(usd / 4) +
-                ' ' +
-                (Math.floor(usd / 4) === 1 ? 'coffee' : 'coffees') +
-                ' my vaults bought me.'
-              : usd <= 1000
-                ? 'About ' +
-                  dollars(usd / (1 + (Date.parse(end) - Date.UTC(2026, 0, 1)) / 86400000)) +
-                  ' a day, earned while I slept.'
-                : amount + ' I didn’t have to work for.'
+            ? earnedComparison(usd, 1 + (Date.parse(end) - Date.UTC(2026, 0, 1)) / 86400000, 'first')
             : fallback
         ]
       case 'growth':
@@ -146,7 +144,7 @@ export function shareCopy(params: URLSearchParams, verifiedName?: string) {
         ]
       }
       case 'persona':
-        return [persona ? 'I’m a ' + persona : 'My Yearn persona', fallback]
+        return [persona ? 'I’m ' + personaWithArticle(persona) : 'My Yearn persona', fallback]
       case 'summary':
         fact('Persona', persona)
         if (usd !== undefined) fact('Earned', dollars(usd))
@@ -158,18 +156,15 @@ export function shareCopy(params: URLSearchParams, verifiedName?: string) {
         return ['My Yearn 2026', persona ? personas[persona] : period]
       case 'empty':
         return ['No Yearn moves in 2026', 'My next chapter starts here.']
-      case 'missed':
+      case 'missed': {
+        const apy = mode === 'hidden' ? undefined : num('apy', -100, 1e8)
         return [
           'Here’s what you missed',
-          mode === 'hidden'
-            ? featuredVault.name + ' · A year in the vault.'
-            : featuredVault.name +
-              ' · ' +
-              featuredVault.returnPct.toFixed(2) +
-              '% past return (' +
-              featuredVault.apyPct.toFixed(2) +
-              '% annualized).'
+          vault && rate !== undefined && apy !== undefined
+            ? vault + ' · ' + rate.toFixed(2) + '% past return (' + apy.toFixed(2) + '% annualized).'
+            : (vault ?? 'Yearn vaults') + ' · A year in the vault.'
         ]
+      }
       case 'start':
         return ['Start your 2027 story', 'Explore Yearn vaults.']
     }

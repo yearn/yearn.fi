@@ -2,7 +2,9 @@
 import { useQuery } from '@tanstack/react-query'
 import type { TCard, TDeck } from '@wrapped/lib/cards'
 import { renderCard } from '@wrapped/lib/export'
+import type { TSignedShares } from '@wrapped/lib/share'
 import { displayMode, modes, safeEns, shareCopy, shareParams, type TFormat, type TMode } from '@wrapped/lib/share'
+import { wrappedSite } from '@wrapped/lib/site'
 import { useThemePreference } from '@yearn/site-header/theme'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import { useEffect, useRef, useState } from 'react'
@@ -16,6 +18,7 @@ const savedFormat = (): TFormat => {
 }
 export function ShareSheet({
   card,
+  signedShares,
   deck,
   address,
   ens: verifiedName,
@@ -27,6 +30,7 @@ export function ShareSheet({
   onClose,
   onAction
 }: {
+  signedShares?: TSignedShares
   card: TCard
   deck: TDeck
   address?: string
@@ -47,8 +51,22 @@ export function ShareSheet({
   const dark = useThemePreference() !== 'light'
   const params = shareParams(card, deck, mode),
     copy = shareCopy(params, bundle ? undefined : ens)
-  const link = new URL(isDemo ? '/' : '/r/' + encodeURIComponent(ens || address || '') + '/' + card.id, location.origin)
-  link.search = params.toString()
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const sample = useQuery({
+    queryKey: ['wrapped-demo-share', timeZone],
+    enabled: isDemo,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const response = await fetch('/api/recap?story=1&demo=1&timeZone=' + encodeURIComponent(timeZone), { signal })
+      if (!response.ok) throw new Error('Demo preview unavailable')
+      return (await response.json()).signedShares as TSignedShares
+    }
+  })
+  const signed = (isDemo ? sample.data : signedShares)?.[card.id]?.[mode]
+  const linkReady = !isDemo || !sample.isPending
+  const link = new URL(isDemo ? './' : 'r/' + encodeURIComponent(ens || address || '') + '/' + card.id, wrappedSite())
+  link.search = signed ?? new URLSearchParams({ card: card.id, m: mode }).toString()
   if (isDemo) link.searchParams.set('demo', '1')
   else link.searchParams.delete('card')
   if (ens && !bundle) link.searchParams.set('ens', '1')
@@ -76,7 +94,8 @@ export function ShareSheet({
   })
   const blob = query.data
   const file = blob ? new File([blob], 'yearn-wrapped-2026-' + card.id + '.png', { type: 'image/png' }) : undefined
-  const native = file ? { files: [file], ...(bundle ? {} : { text, url: link.href }) } : undefined
+  const native =
+    file && (bundle || linkReady) ? { files: [file], ...(bundle ? {} : { text, url: link.href }) } : undefined
   const canCopy =
     typeof ClipboardItem !== 'undefined' &&
     typeof navigator.clipboard?.write === 'function' &&
@@ -149,7 +168,7 @@ export function ShareSheet({
         </div>
       </fieldset>
       <div className="share-actions">
-        {!bundle && (
+        {!bundle && linkReady && (
           <>
             <a href={x.href} target="_blank" rel="noreferrer" onClick={() => onAction('x', mode, format)}>
               Post on X ↗

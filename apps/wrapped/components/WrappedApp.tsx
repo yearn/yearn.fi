@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
-import { EmptyStory, emptyDeck } from '@wrapped/components/EmptyStory'
+import { EmptyStory } from '@wrapped/components/EmptyStory'
 import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
@@ -10,6 +10,7 @@ import { track } from '@wrapped/lib/analytics'
 import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
 import { buildDeck, shortAddress, type TCard } from '@wrapped/lib/cards'
 import { demo, demoLocalActivityHours } from '@wrapped/lib/demo'
+import { emptyDeck } from '@wrapped/lib/emptyDeck'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
 import { loadBundleStoryData, loadStoryData, NoHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { useWalletDrawer } from '@yearn/wallet-ui'
@@ -191,7 +192,8 @@ function Story({
   vaultData,
   address,
   initialCard,
-  bundle = false
+  bundle = false,
+  emptyShares
 }: {
   payload?: TWrapped
   name?: string
@@ -200,6 +202,7 @@ function Story({
   address?: string
   initialCard?: string
   bundle?: boolean
+  emptyShares?: TStoryVaultData['signedShares']
 }) {
   const timeZone = useSyncExternalStore(subscribeTimeZone, currentTimeZone, serverTimeZone)
   const deck = useMemo(
@@ -437,6 +440,7 @@ function Story({
       {exporting && (
         <ShareSheet
           card={shareCard}
+          signedShares={vaultData?.signedShares ?? emptyShares}
           deck={deck}
           address={address}
           ens={name}
@@ -517,7 +521,7 @@ function Recap({ target, initialCard }: { target: string | Address[]; initialCar
     query.error instanceof NoHistory ||
     (query.data && !query.data.payload.vaults.length && !query.data.payload.activity.monthly.some((m) => m.count > 0))
   )
-    return <Story {...common} />
+    return <Story {...common} emptyShares={query.error instanceof NoHistory ? query.error.signedShares : undefined} />
   if (query.isError)
     return (
       <main className="state">

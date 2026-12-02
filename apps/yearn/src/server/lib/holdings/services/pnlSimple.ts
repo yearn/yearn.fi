@@ -3326,12 +3326,15 @@ async function calculateHoldingsProtocolReturnHistory(
   }
 }
 
+export type TReportHistoryCache = (state: 'hit' | 'miss' | 'shared') => void
+
 export async function getHoldingsProtocolReturnPortfolio(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
   requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
   settledAddressContext?: TSettledAddressScopedContextSource,
-  bundleMembers?: ReadonlySet<string>
+  bundleMembers?: ReadonlySet<string>,
+  reportCache?: TReportHistoryCache
 ): Promise<HoldingsProtocolReturnPortfolioResponse> {
   const requestedVaults = normalizeProtocolReturnVaultFilters(requestedVaultFilters)
   const cacheIdentity = getProtocolReturnHistoryCacheIdentity({
@@ -3345,6 +3348,7 @@ export async function getHoldingsProtocolReturnPortfolio(
   const inFlightEntry = inFlightProtocolReturnHistoryRequests.get(inFlightKey)
 
   if (inFlightEntry) {
+    reportCache?.('shared')
     debugLog('protocol-return-history', 'reusing in-flight protocol return history request', { cacheKey })
     if (!inFlightEntry.subscribe(getHoldingsProgressReporter())) {
       reportHoldingsProgress(20, 'Reusing historical user data request', null)
@@ -3360,6 +3364,7 @@ export async function getHoldingsProtocolReturnPortfolio(
     )
 
     if (cached?.settledDate === settledDate) {
+      reportCache?.('hit')
       const normalizedCachedResponse = normalizeProtocolReturnPortfolioResponse(cached.response)
       reportHoldingsProgress(
         94,
@@ -3382,6 +3387,7 @@ export async function getHoldingsProtocolReturnPortfolio(
       }
     }
 
+    reportCache?.('miss')
     const calculationStartedAt = Date.now()
     const calculation = await calculateHoldingsProtocolReturnHistory(
       userAddress,
@@ -3480,13 +3486,16 @@ export async function getHoldingsProtocolReturnHistory(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
   requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
-  settledAddressContext?: TSettledAddressScopedContextSource
+  settledAddressContext?: TSettledAddressScopedContextSource,
+  reportCache?: TReportHistoryCache
 ): Promise<HoldingsPnLSimpleHistoryResponse> {
   const portfolio = await getHoldingsProtocolReturnPortfolio(
     userAddress,
     timeframe,
     requestedVaultFilters,
-    settledAddressContext
+    settledAddressContext,
+    undefined,
+    reportCache
   )
 
   return portfolio.protocolReturn
