@@ -94,6 +94,31 @@ describe('Wrapped deck', () => {
       expect(shareParams(card, deck, 'pct').has('usd')).toBe(false)
     }
   })
+  it('uses whole days on the loyalty and summary cards and their shares', () => {
+    const data = structuredClone(demo)
+    data.vaults.forEach((v) => {
+      v.longestStreakDays = 301.4
+      v.isComplete = true
+    })
+    const deck = buildDeck(data),
+      loyalty = deck.cards.find((c) => c.id === 'loyalty')!,
+      summary = deck.cards.at(-1)!
+    expect(loyalty.title).toMatch(/^301 days/)
+    expect(summary.facts).toContainEqual({ label: 'Longest hold', value: '301 days' })
+    expect(shareCopy(shareParams(loyalty, deck, 'pct')).title).toMatch(/^301 days/)
+    expect(shareCopy(shareParams(summary, deck, 'hidden')).facts).toContainEqual({
+      label: 'Longest hold',
+      value: '301 days'
+    })
+  })
+  it('gives $2.50 its own line on the story and its shared copy', () => {
+    const data = structuredClone(demo)
+    data.highlights!.vaultResults!.earnings.totalUsd = 2.5
+    const deck = buildDeck(data),
+      card = deck.cards.find((c) => c.id === 'earned')!
+    expect(card.line).toBe('Every dollar of yield counts.')
+    expect(shareCopy(shareParams(card, deck, 'usd')).line).toBe(card.line)
+  })
   it('shares a valid contract with the holdings producer', () => {
     expect(parseWrapped(demo)).toEqual(demo)
   })

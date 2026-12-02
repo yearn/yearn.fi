@@ -1,6 +1,6 @@
-import { dollars, longestHold } from '@wrapped/lib/highlights'
+import { dollars, earnedComparison, longestHold } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName } from '@wrapped/lib/monthlyActivity'
-import { busiestHour, getPersona, periodDays, personas } from '@wrapped/lib/persona'
+import { busiestHour, getPersona, periodDays, personas, personaWithArticle } from '@wrapped/lib/persona'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import type { TWrapped, TWrappedVaultResults } from '@yearn/wrapped-contract'
@@ -70,7 +70,7 @@ export function buildDeck(
   const winUsd = same(winner, earnings) && earnings && earnings.usd > 0 ? earnings.usd : undefined
   const winPct = same(winner, pps) && pps ? pps.pct : undefined
   const days = periodDays(payload.period)
-  const hold = longest?.longestStreakDays ?? 0
+  const hold = Math.floor(longest?.longestStreakDays ?? 0)
   const vaults = payload.vaults.length
   const chains = payload.coverage.chains.length
   const holding = payload.vaults.filter((v) => v.stillHolding).length
@@ -108,12 +108,7 @@ export function buildDeck(
       id: 'earned',
       title: 'You earned ' + dollars(usd),
       usd,
-      line:
-        usd < 10
-          ? 'That’s ' + count(Math.floor(usd / 4), 'coffee') + ' your vaults bought you.'
-          : usd <= 1000
-            ? 'About ' + dollars(usd / days) + ' a day, earned while you slept.'
-            : dollars(usd) + ' you didn’t have to work for.',
+      line: earnedComparison(usd, days, 'second'),
       note: note(results?.earnings.covered)
     })
   if (breakdown && breakdown.totalPoints.filter((p) => p.value !== null).length >= 2)
@@ -167,7 +162,7 @@ export function buildDeck(
     : []
   cards.push(
     ...governanceCards,
-    { id: 'persona', title: 'You are a ' + persona.name, line: personas[persona.name] },
+    { id: 'persona', title: 'You are ' + personaWithArticle(persona.name), line: personas[persona.name] },
     {
       id: 'summary',
       title: 'My Yearn 2026',

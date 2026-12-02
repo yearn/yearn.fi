@@ -1,8 +1,7 @@
 import { WrappedApp } from '@wrapped/components/WrappedApp'
-import { shareCopy } from '@wrapped/lib/share'
-import { checkedName, publicParams } from '@wrapped/server/share'
+import { wrappedSite } from '@wrapped/lib/site'
+import { readPreview } from '@wrapped/server/signedShares'
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
 import '@wrapped/app/screen.css'
 import '@wrapped/app/story-visuals.css'
 import '@wrapped/app/recap.css'
@@ -13,33 +12,16 @@ export async function generateMetadata({ searchParams }: TProps): Promise<Metada
     raw = new URLSearchParams()
   Object.entries(params).forEach(([k, v]) => {
     if (typeof v === 'string') raw.set(k, v)
-    else if (k === 't')
-      v?.slice(0, 2).forEach((t) => {
-        raw.append(k, t)
+    else
+      v?.forEach((value) => {
+        raw.append(k, value)
       })
   })
-  const parsed = publicParams(raw)
-  const verified = await checkedName(raw)
-  if (verified) {
-    parsed.set('ens', '1')
-    parsed.set('address', raw.get('address')!)
-  }
-  const copy = shareCopy(parsed, verified)
-  const custom = raw.has('card') && !!copy.range
-  const title = custom ? copy.title : 'Yearn Wrapped 2026',
-    description = custom ? copy.line : 'Your year in Yearn vaults.'
-  const requestHeaders = await headers()
-  const host = requestHeaders.get('host') ?? 'localhost:3006'
-  const base =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.VERCEL_URL
-      ? 'https://' + process.env.VERCEL_URL
-      : /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
-        ? 'http://' + host
-        : 'https://yearn.fi')
-  const image = new URL('/og', base)
-  if (custom) image.search = parsed.toString()
-  if (params.demo === '1') image.searchParams.set('demo', '1')
+  const preview = await readPreview(raw)
+  const title = preview?.copy.title ?? 'Yearn Wrapped 2026'
+  const description = preview?.copy.line ?? 'Your year in Yearn vaults.'
+  const image = new URL('og', wrappedSite())
+  if (preview) image.search = raw.toString()
   return {
     title,
     description,

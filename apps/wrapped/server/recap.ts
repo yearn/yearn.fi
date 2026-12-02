@@ -1,4 +1,4 @@
-import { parseWrapped, type TWrapped } from '@yearn/wrapped-contract'
+import { parseWrapped, readHistoryCache, type THistoryCache, type TWrapped } from '@yearn/wrapped-contract'
 
 export class RecapError extends Error {
   constructor(
@@ -13,7 +13,8 @@ export async function fetchRecap(
   address: string,
   signal?: AbortSignal,
   timeZone?: string,
-  includeHighlights = false
+  includeHighlights = false,
+  reportCache?: (state: THistoryCache) => void
 ): Promise<TWrapped> {
   const base = process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi'
   const url = new URL('/api/holdings/wrapped', base)
@@ -27,6 +28,7 @@ export async function fetchRecap(
   }).catch(() => {
     throw new RecapError('Yearn history is temporarily unavailable. Please try again.', 503)
   })
+  reportCache?.(readHistoryCache(response.headers))
   if (!response.ok) {
     const status = [400, 404, 429, 503].includes(response.status) ? response.status : 502
     throw new RecapError(

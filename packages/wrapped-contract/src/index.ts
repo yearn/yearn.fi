@@ -1,5 +1,12 @@
 import { z } from 'zod'
 
+export const historyCacheHeader = 'X-Wrapped-History-Cache'
+export type THistoryCache = 'hit' | 'miss' | 'shared' | 'unknown'
+export function readHistoryCache(headers: Headers): THistoryCache {
+  const state = headers.get(historyCacheHeader)
+  return state === 'hit' || state === 'miss' || state === 'shared' ? state : 'unknown'
+}
+
 const finite = z.number().finite()
 const performanceAddress = z.string().regex(/^0x[a-fA-F0-9]{40}$/)
 const storyAddress = z.union([performanceAddress, z.string().regex(/^bundle-growth:v1:[a-f0-9]{64}$/)])

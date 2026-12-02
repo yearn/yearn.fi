@@ -1,3 +1,4 @@
+import { wrappedSite } from '@wrapped/lib/site'
 import { deduplicateWalletAnnouncements } from '@yearn/wallet-ui/discovery'
 import { getYearnConnectors } from '@yearn/wallet-ui/wallets'
 import { createConfig, http } from 'wagmi'
@@ -9,7 +10,7 @@ export const wagmiConfig = createConfig({
   connectors: getYearnConnectors({
     projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim(),
     appName: 'Yearn Wrapped',
-    appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'https://yearn.fi',
+    appUrl: wrappedSite().href,
     appIcon: 'https://yearn.fi/favicons/android-icon-192x192.png'
   }),
   transports: { [mainnet.id]: http(process.env.NEXT_PUBLIC_RPC_URI_FOR_1 ?? 'https://ethereum-rpc.publicnode.com') },

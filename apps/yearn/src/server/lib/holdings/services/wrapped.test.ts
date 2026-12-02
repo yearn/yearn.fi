@@ -325,6 +325,6 @@ describe('Wrapped uses the main holdings context', () => {
     )
     expect(result.return.pct).toBeCloseTo(1)
     expect(result.coverage.chains).toEqual([{ id: 1, name: 'ethereum' }])
-    expect(mocks.history).toHaveBeenCalledWith(VAULT, 'all', undefined, expect.any(Promise))
+    expect(mocks.history).toHaveBeenCalledWith(VAULT, 'all', undefined, expect.any(Promise), undefined)
   })
 })

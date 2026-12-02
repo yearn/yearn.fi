@@ -13,8 +13,10 @@ export const personas = {
   'Yearn Explorer': 'Your Yearn story has begun.'
 } as const
 export type TPersona = keyof typeof personas
+export const personaWithArticle = (name: TPersona) =>
+  (name === 'Early Bird' || name === 'Active Allocator' ? 'an ' : 'a ') + name
 export const personaArt = (name: TPersona) =>
-  '/personas/' + name.toLowerCase().replace('&', 'and').replaceAll(' ', '-') + '.png'
+  '/personas/ink-' + name.toLowerCase().replace('&', 'and').replaceAll(' ', '-') + '.png'
 export const periodDays = ({ start, end }: TWrapped['period']) =>
   Math.max(1, 1 + (Date.parse(end) - Date.parse(start)) / 86_400_000)
 export const busiestHour = (hours?: TLocalActivityHours) =>

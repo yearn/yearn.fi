@@ -4,6 +4,7 @@ import { timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { personaArt } from '@wrapped/lib/persona'
 import { contributionArea } from '@wrapped/lib/portfolioBreakdown'
 import { safeVaultLabel, type TFormat, type TShareCopy } from '@wrapped/lib/share'
+import { wrappedFooter } from '@wrapped/lib/site'
 import type { TWrapped } from '@yearn/wrapped-contract'
 
 function lines(ctx: CanvasRenderingContext2D, text: string, width: number) {
@@ -194,7 +195,7 @@ export async function renderCard(
   ctx.fillStyle = muted
   ctx.font = '24px Aeonik'
   if (copy.coverage) ctx.fillText(copy.coverage, pad, h - 115, inner)
-  ctx.fillText('yearn.fi/wrapped · 2026', pad, h - 65)
+  ctx.fillText(wrappedFooter(), pad, h - 65)
   if (options.ens) {
     ctx.textAlign = 'right'
     ctx.fillText(options.ens, w - pad, h - 65, inner * 0.48)

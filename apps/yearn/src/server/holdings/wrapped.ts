@@ -1,4 +1,5 @@
 import {
+  historyCacheHeader,
   localHourClock,
   parseWrapped,
   type TWrapped,
@@ -24,6 +25,7 @@ function hasRecapHistory(payload: TWrapped): boolean {
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const responseHeaders = { ...headers, [historyCacheHeader]: 'unknown' }
   const address = queryString(request, 'address')
   const year = queryString(request, 'year') ?? '2026'
   const params = new URL(request.url).searchParams
@@ -40,11 +42,19 @@ export async function GET(request: Request): Promise<Response> {
     return json({ error: 'Holdings data is not configured.' }, { status: 503, headers })
   try {
     const { getWrapped } = await import('@/server/lib/holdings/services/wrapped')
-    const payload = parseWrapped(await getWrapped(address, clock, params.get('highlights') === '1'))
-    if (!hasRecapHistory(payload)) return json({ error: 'No Yearn moves in 2026.' }, { status: 404, headers })
-    return json(payload, { headers })
+    const payload = parseWrapped(
+      await getWrapped(address, clock, params.get('highlights') === '1', (state) => {
+        responseHeaders[historyCacheHeader] = state
+      })
+    )
+    if (!hasRecapHistory(payload))
+      return json({ error: 'No Yearn moves in 2026.' }, { status: 404, headers: responseHeaders })
+    return json(payload, { headers: responseHeaders })
   } catch {
-    return json({ error: 'Yearn history is temporarily unavailable. Please try again.' }, { status: 502, headers })
+    return json(
+      { error: 'Yearn history is temporarily unavailable. Please try again.' },
+      { status: 502, headers: responseHeaders }
+    )
   }
 }
 
