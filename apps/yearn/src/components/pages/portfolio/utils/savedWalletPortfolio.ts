@@ -6,22 +6,32 @@ export function normalizeSavedWallet(value: string): Address | null {
   return isAddress(value, { strict: false }) && value !== zeroAddress ? (value.toLowerCase() as Address) : null
 }
 
+export function prependNewWallets(wallets: Address[], additions: Address[]): Address[] {
+  const existing = new Set(wallets)
+  const newWallets = [...new Set(additions)].filter((wallet) => !existing.has(wallet))
+  return newWallets.length ? [...newWallets, ...wallets] : wallets
+}
+
+function normalizeWalletEntries(entries: unknown): Address[] {
+  if (!Array.isArray(entries)) return []
+  return [
+    ...new Set(
+      entries.flatMap((entry: unknown) => (typeof entry === 'string' ? (normalizeSavedWallet(entry) ?? []) : []))
+    )
+  ]
+}
+
 export function parseSavedWallets(value: string | null): Address[] {
   try {
-    const entries: unknown = JSON.parse(value ?? '[]')
-    return Array.isArray(entries)
-      ? [
-          ...new Set(
-            entries.flatMap((entry: unknown) => (typeof entry === 'string' ? (normalizeSavedWallet(entry) ?? []) : []))
-          )
-        ]
-      : []
+    return normalizeWalletEntries(JSON.parse(value ?? '[]'))
   } catch {
     return []
   }
 }
 
 export type TPortfolioBundle = { id: string; name: string; wallets: Address[] }
+export type TWalletNames = Partial<Record<Address, string>>
+export type TSavedPortfolio = { wallets: Address[]; walletNames: TWalletNames; bundles: TPortfolioBundle[] }
 type TBundleSnapshot = Pick<TPortfolioBundle, 'name' | 'wallets'>
 
 export function createBundleShareUrl(origin: string, { name, wallets }: TBundleSnapshot): string {
@@ -56,23 +66,54 @@ export function findBundleBySnapshot(bundles: TPortfolioBundle[], { name, wallet
   )
 }
 
-export function parsePortfolioBundles(value: string | null): TPortfolioBundle[] {
+function normalizeBundleEntries(entries: unknown): TPortfolioBundle[] {
+  if (!Array.isArray(entries)) return []
+  return entries.flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== 'object') return []
+    const { id, name, wallets } = entry as Partial<TPortfolioBundle>
+    if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() || !Array.isArray(wallets)) return []
+    const addresses = normalizeWalletEntries(wallets)
+    return addresses.length || !wallets.length ? [{ id, name: name.trim(), wallets: addresses }] : []
+  })
+}
+
+export function parseSavedPortfolio(value: string | null): TSavedPortfolio {
   try {
     const entries: unknown = JSON.parse(value ?? '[]')
-    if (!Array.isArray(entries)) return []
-    const originalWallets = parseSavedWallets(value)
-    if (originalWallets.length) return [{ id: 'saved-wallets', name: 'Saved wallets', wallets: originalWallets }]
+    if (Array.isArray(entries)) {
+      const wallets = normalizeWalletEntries(entries)
+      if (wallets.length) {
+        return { wallets, walletNames: {}, bundles: [{ id: 'saved-wallets', name: 'Saved wallets', wallets }] }
+      }
+      const bundles = normalizeBundleEntries(entries)
+      return { wallets: [...new Set(bundles.flatMap(({ wallets }) => wallets))], walletNames: {}, bundles }
+    }
+    if (entries && typeof entries === 'object') {
+      const { wallets, bundles, walletNames } = entries as Partial<TSavedPortfolio>
+      const addresses = normalizeWalletEntries(wallets)
+      const names = new Map(
+        Object.entries(walletNames ?? {}).flatMap(([address, name]) => {
+          const wallet = normalizeSavedWallet(address)
+          return wallet && typeof name === 'string' && name.trim() ? [[wallet, name.trim().slice(0, 64)] as const] : []
+        })
+      )
+      return {
+        wallets: addresses,
+        walletNames: Object.fromEntries(
+          addresses.flatMap((wallet) => {
+            const name = names.get(wallet)
+            return name ? [[wallet, name]] : []
+          })
+        ),
+        bundles: normalizeBundleEntries(bundles)
+      }
+    }
+  } catch {}
+  return { wallets: [], walletNames: {}, bundles: [] }
+}
 
-    return entries.flatMap((entry: unknown) => {
-      if (!entry || typeof entry !== 'object') return []
-      const { id, name, wallets } = entry as Partial<TPortfolioBundle>
-      if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim()) return []
-      const addresses = parseSavedWallets(JSON.stringify(wallets))
-      return addresses.length ? [{ id, name: name.trim(), wallets: addresses }] : []
-    })
-  } catch {
-    return []
-  }
+export function parsePortfolioBundles(value: string | null): TPortfolioBundle[] {
+  return parseSavedPortfolio(value).bundles
 }
 
 type TPositionValue = { address: string; value: number | null }

@@ -12,7 +12,7 @@ import { mergeChainMerkleData } from '@pages/portfolio/claimRewards.helpers'
 import { EmptySectionCard } from '@pages/portfolio/components/EmptySectionCard'
 import { GovernancePositionRow } from '@pages/portfolio/components/GovernancePositionRow'
 import { GovernanceRewardRow } from '@pages/portfolio/components/GovernanceRewardRow'
-import { PortfolioDropdown } from '@pages/portfolio/components/PortfolioDropdown'
+import { PortfolioSelectionDropdown } from '@pages/portfolio/components/PortfolioDropdown'
 import { PortfolioHeaderSection } from '@pages/portfolio/components/PortfolioHeaderSection'
 import { PortfolioHistoryChart, PortfolioHistoryChartControls } from '@pages/portfolio/components/PortfolioHistoryChart'
 import { PortfolioOverview } from '@pages/portfolio/components/PortfolioOverview'
@@ -39,8 +39,10 @@ import {
   findBundleBySnapshot,
   normalizeSavedWallet,
   parseBundleShare,
-  parsePortfolioBundles,
-  type TPortfolioBundle
+  parseSavedPortfolio,
+  prependNewWallets,
+  type TPortfolioBundle,
+  type TSavedPortfolio
 } from '@pages/portfolio/utils/savedWalletPortfolio'
 import { YCRV_CHAIN_ID } from '@pages/portfolio/ycrv/constants'
 import type { TYcrvReward } from '@pages/portfolio/ycrv/types'
@@ -69,12 +71,12 @@ import { useStakingRewards } from '@pages/vaults/hooks/rewards/useStakingRewards
 import { resolveNextSingleChainSelection } from '@pages/vaults/utils/chainSelection'
 import { useLocalStorageValue } from '@react-hookz/web'
 import { Breadcrumbs } from '@shared/components/Breadcrumbs'
-import { CompactActionButton } from '@shared/components/CompactActionButton'
 import { EmptyState } from '@shared/components/EmptyState'
 import { SearchBar } from '@shared/components/SearchBar'
 import { SwitchChainPrompt } from '@shared/components/SwitchChainPrompt'
 import { TokenLogo } from '@shared/components/TokenLogo'
 import { Tooltip } from '@shared/components/Tooltip'
+import { toolbarButtonClassName } from '@shared/components/toolbarButtonStyles'
 import { YearnLogoSpinner } from '@shared/components/YearnLogoSpinner'
 import { useNotifications } from '@shared/contexts/useNotifications'
 import { useWalletActions } from '@shared/contexts/useWallet'
@@ -87,8 +89,8 @@ import { getVaultKey } from '@shared/hooks/useVaultFilterUtils'
 import { IconCalendarDays } from '@shared/icons/IconCalendarDays'
 import { IconCheck } from '@shared/icons/IconCheck'
 import { IconChevron } from '@shared/icons/IconChevron'
+import { IconClose } from '@shared/icons/IconClose'
 import { IconCopy } from '@shared/icons/IconCopy'
-import { IconCross } from '@shared/icons/IconCross'
 import { IconDeposit } from '@shared/icons/IconDeposit'
 import { IconGitCompare } from '@shared/icons/IconGitCompare'
 import { IconHandCoins } from '@shared/icons/IconHandCoins'
@@ -146,7 +148,7 @@ import type {
 
 const headingTooltipClassName =
   'rounded-lg border border-border bg-surface-secondary px-2 py-1 text-xs text-text-primary'
-const WALLET_PORTFOLIO_HREF = '/portfolio?view=saved-wallets'
+const EMPTY_SAVED_PORTFOLIO: TSavedPortfolio = { wallets: [], walletNames: {}, bundles: [] }
 const PORTFOLIO_TABS = [
   { key: 'positions', label: 'Account Overview' },
   { key: 'activity', label: 'Activity' },
@@ -170,6 +172,7 @@ type TPortfolioHoldingsProps = Pick<
 > & {
   growthVaultsByKey: ReadonlyMap<string, TMappedPortfolioGrowthVault>
   isGrowthLoading: boolean
+  viewWalletsAction: ReactElement
 }
 
 type TPortfolioSuggestedProps = Pick<TPortfolioModel, 'hasHoldings' | 'isActive' | 'suggestedRows'>
@@ -927,7 +930,7 @@ function ActivityDateRangeModal({
                     className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-text-secondary hover:border-border hover:text-text-primary"
                     aria-label="Close date range"
                   >
-                    <IconCross className="size-4" />
+                    <IconClose />
                   </button>
                 </div>
 
@@ -1990,7 +1993,7 @@ function PortfolioActivitySection({ isActive, openLoginModal, savedWallets }: TP
                 onClick={handleActivityMobileSearchClose}
                 aria-label="Close activity search"
               >
-                <IconCross className="size-3" />
+                <IconClose />
               </button>
             </div>
           ) : (
@@ -2924,7 +2927,8 @@ function PortfolioHoldingsSection({
   sortDirection,
   setSortBy,
   setSortDirection,
-  vaultFlags
+  vaultFlags,
+  viewWalletsAction
 }: TPortfolioHoldingsProps): ReactElement {
   const unsortedVaultRows = holdingsRows.filter((row) => row.type === 'vault')
   const vaultRows =
@@ -3105,8 +3109,7 @@ function PortfolioHoldingsSection({
             title="Connect a wallet or view wallets"
             ctaLabel="Connect wallet"
             onClick={openLoginModal}
-            secondaryCtaLabel="View wallets"
-            secondaryCtaHref={WALLET_PORTFOLIO_HREF}
+            secondaryAction={viewWalletsAction}
           />
         </div>
       ) : (
@@ -3197,13 +3200,20 @@ function PortfolioPage(): ReactElement {
   const model = usePortfolioModel()
   const { address } = useWeb3()
   const connected = model.isActive && address ? normalizeSavedWallet(address) : null
-  const { value: savedBundles, set: setSavedBundles } = useLocalStorageValue<
-    TPortfolioBundle[],
-    TPortfolioBundle[],
+  const { value: savedPortfolio, set: setSavedPortfolio } = useLocalStorageValue<
+    TSavedPortfolio,
+    TSavedPortfolio,
     false
-  >('yearn.fi/saved-portfolio-wallets', { defaultValue: [], initializeWithValue: false, parse: parsePortfolioBundles })
-  const bundles = savedBundles ?? []
-  const [isWalletManagerOpen, setIsWalletManagerOpen] = useState(false)
+  >('yearn.fi/saved-portfolio-wallets', {
+    defaultValue: EMPTY_SAVED_PORTFOLIO,
+    initializeWithValue: false,
+    parse: parseSavedPortfolio
+  })
+  const { bundles, wallets: walletLibrary, walletNames } = savedPortfolio ?? EMPTY_SAVED_PORTFOLIO
+  const [walletManagerPresentation, setWalletManagerPresentation] = useState<'dropdown' | 'modal' | null>(null)
+  const isWalletManagerOpen = walletManagerPresentation !== null
+  const [walletManagerAnchor, setWalletManagerAnchor] = useState<HTMLButtonElement | null>(null)
+  const walletManagerId = useId()
   const [shareError, setShareError] = useState(false)
   const trackEvent = usePlausible()
   const [historyDenomination, setHistoryDenomination] = useState<TPortfolioHistoryDenomination>('usd')
@@ -3217,48 +3227,51 @@ function PortfolioPage(): ReactElement {
   const requestedWallet = searchParams.get('wallet')
   const view = searchParams.get('view')
   const savedWalletOptions = useMemo(
-    () =>
-      [...new Set(savedBundles?.flatMap(({ wallets }) => wallets))].map((wallet) => ({
-        id: keccak256(wallet),
-        wallet
-      })),
-    [savedBundles]
+    () => walletLibrary.map((wallet) => ({ id: keccak256(wallet), wallet })),
+    [walletLibrary]
   )
-  const activeWallet = savedWalletOptions.find(({ id }) => id === requestedWallet)
-  const activeWalletName = usePortfolioWalletName(activeWallet?.wallet)
   const isSavedViewRequested = Boolean(requestedWallet || requestedBundle) || view === 'saved-wallets'
+  const useSavedFallback = isSavedViewRequested || (!connected && view !== 'connected')
+  const activeWallet =
+    savedWalletOptions.find(({ id }) => id === requestedWallet) ??
+    (useSavedFallback && !bundles.length ? savedWalletOptions[0] : undefined)
+  const activeWalletLabel = activeWallet && walletNames[activeWallet.wallet]
+  const activeWalletName = usePortfolioWalletName(activeWalletLabel ? undefined : activeWallet?.wallet)
   const activeBundle = activeWallet
     ? undefined
-    : (bundles.find(({ id }) => id === requestedBundle) ??
-      (isSavedViewRequested || (!connected && view !== 'connected') ? bundles[0] : undefined))
-  const isViewingWallets = Boolean(activeBundle) || isSavedViewRequested
+    : (bundles.find(({ id }) => id === requestedBundle) ?? (useSavedFallback ? bundles[0] : undefined))
+  const isViewingWallets = Boolean(activeBundle || activeWallet) || isSavedViewRequested
   const savedWallets = useMemo(
     () => (activeWallet ? [activeWallet.wallet] : activeBundle?.wallets),
     [activeWallet, activeBundle]
   )
+  const showWalletManagerInHeader = isViewingWallets ? Boolean(savedWallets?.length) : Boolean(connected)
   const portfolioSelection = activeWallet
     ? `wallet:${activeWallet.id}`
     : activeBundle
       ? `bundle:${activeBundle.id}`
       : ''
+  const connectedWalletLabel = connected ? `Connected wallet (${truncateHex(connected, 4)})` : 'Connected wallet'
   const portfolioSelectionLabel = activeWallet
-    ? (activeWalletName ?? truncateHex(activeWallet.wallet, 6))
-    : (activeBundle?.name ?? 'Connected wallet')
+    ? (activeWalletLabel ?? activeWalletName ?? truncateHex(activeWallet.wallet, 6))
+    : (activeBundle?.name ?? connectedWalletLabel)
   const portfolioOptionGroups = [
     {
       label: undefined,
-      options: connected || !isViewingWallets ? [{ value: '', label: 'Connected wallet' }] : []
-    },
-    {
-      label: 'Saved wallets',
-      options: savedWalletOptions.map(({ id, wallet }) => ({
-        value: `wallet:${id}`,
-        label: <PortfolioWalletLabel wallet={wallet} />
-      }))
+      options: connected || !isViewingWallets ? [{ value: '', label: connectedWalletLabel }] : []
     },
     {
       label: 'Bundles',
+      defaultOpen: Boolean(activeBundle),
       options: bundles.map(({ id, name }) => ({ value: `bundle:${id}`, label: name }))
+    },
+    {
+      label: 'Saved wallets',
+      defaultOpen: Boolean(activeWallet),
+      options: savedWalletOptions.map(({ id, wallet }) => ({
+        value: `wallet:${id}`,
+        label: <PortfolioWalletLabel wallet={wallet} name={walletNames[wallet]} />
+      }))
     }
   ].filter(({ options }) => options.length > 0)
   const pathname = usePathname() || '/portfolio'
@@ -3272,9 +3285,9 @@ function PortfolioPage(): ReactElement {
   usePortfolioEntryRefresh({ isActive: model.isActive && !isViewingWallets, onRefresh })
 
   useEffect(() => {
-    if (!savedBundles) return
+    if (!savedPortfolio) return
 
-    function openSharedBundle(bundles: TPortfolioBundle[]) {
+    function openSharedBundle(portfolio: TSavedPortfolio) {
       const url = new URL(window.location.href)
       const shared = new URLSearchParams(url.hash.slice(1)).get('bundle')
       if (shared === null) return
@@ -3282,9 +3295,18 @@ function PortfolioPage(): ReactElement {
       const snapshot = parseBundleShare(shared)
       setShareError(snapshot === null)
       if (snapshot) {
-        const existing = findBundleBySnapshot(bundles, snapshot)
+        const existing = findBundleBySnapshot(portfolio.bundles, snapshot)
         const bundle = existing ?? { id: crypto.randomUUID(), ...snapshot }
-        if (!existing) setSavedBundles((current) => [...(current ?? []), bundle])
+        if (!existing) {
+          setSavedPortfolio((current) => {
+            const previous = current ?? EMPTY_SAVED_PORTFOLIO
+            return {
+              ...previous,
+              bundles: [...previous.bundles, bundle],
+              wallets: prependNewWallets(previous.wallets, bundle.wallets)
+            }
+          })
+        }
         url.searchParams.delete('wallet')
         url.searchParams.delete('view')
         url.searchParams.set('bundle', bundle.id)
@@ -3292,11 +3314,11 @@ function PortfolioPage(): ReactElement {
       window.history.replaceState(null, '', `${url.pathname}${url.search}`)
     }
 
-    const onHashChange = () => openSharedBundle(savedBundles)
+    const onHashChange = () => openSharedBundle(savedPortfolio)
     onHashChange()
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [savedBundles, setSavedBundles])
+  }, [savedPortfolio, setSavedPortfolio])
 
   function selectPortfolio(selection: string): void {
     const query = new URLSearchParams({ view: 'connected' })
@@ -3311,17 +3333,96 @@ function PortfolioPage(): ReactElement {
     router.push(`${pathname}?${query}`, { scroll: false })
   }
 
-  function saveBundle(bundleId: string | null, name: string, wallets: Address[]): void {
-    const bundle = { id: bundleId ?? crypto.randomUUID(), name, wallets }
-    setSavedBundles((current) => {
-      const previous = current ?? []
-      if (previous.some(({ id }) => id === bundle.id)) {
-        return previous.map((entry) => (entry.id === bundle.id ? bundle : entry))
+  function createBundle(bundle: TPortfolioBundle): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      return {
+        ...previous,
+        bundles: [...previous.bundles, bundle],
+        wallets: prependNewWallets(previous.wallets, bundle.wallets)
       }
-      return [...previous, bundle]
     })
-    setIsWalletManagerOpen(false)
     selectPortfolio(`bundle:${bundle.id}`)
+  }
+
+  const updateBundle = useCallback(
+    (bundleId: string, update: (bundle: TPortfolioBundle) => TPortfolioBundle): void => {
+      setSavedPortfolio((current) => {
+        const previous = current ?? EMPTY_SAVED_PORTFOLIO
+        const existing = previous.bundles.find(({ id }) => id === bundleId)
+        if (!existing) return previous
+
+        const bundle = update(existing)
+        const addedWallets = bundle.wallets.filter((wallet) => !existing.wallets.includes(wallet))
+        return {
+          ...previous,
+          bundles: previous.bundles.map((entry) => (entry.id === bundleId ? bundle : entry)),
+          wallets: prependNewWallets(previous.wallets, addedWallets)
+        }
+      })
+    },
+    [setSavedPortfolio]
+  )
+
+  function deleteBundle(bundleId: string): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      return { ...previous, bundles: previous.bundles.filter(({ id }) => id !== bundleId) }
+    })
+    if (activeBundle?.id === bundleId) {
+      replaceRemovedSelection(bundles.find(({ id }) => id !== bundleId)?.id, walletLibrary[0])
+    }
+  }
+
+  const addSavedWallets = useCallback(
+    (wallets: Address[]): void => {
+      if (!wallets.length) return
+      setSavedPortfolio((current) => {
+        const previous = current ?? EMPTY_SAVED_PORTFOLIO
+        const nextWallets = prependNewWallets(previous.wallets, wallets)
+        return nextWallets === previous.wallets ? previous : { ...previous, wallets: nextWallets }
+      })
+    },
+    [setSavedPortfolio]
+  )
+
+  function removeSavedWallet(address: Address): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      const walletNames = { ...previous.walletNames }
+      delete walletNames[address]
+      return { ...previous, walletNames, wallets: previous.wallets.filter((wallet) => wallet !== address) }
+    })
+    if (activeWallet?.wallet === address) {
+      const nextWallet = walletLibrary.find((wallet) => wallet !== address)
+      replaceRemovedSelection(nextWallet ? undefined : bundles[0]?.id, nextWallet)
+    }
+  }
+
+  function renameSavedWallet(address: Address, name: string): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      if (!previous.wallets.includes(address)) return previous
+      const walletNames = { ...previous.walletNames }
+      if (name) walletNames[address] = name
+      else delete walletNames[address]
+      return { ...previous, walletNames }
+    })
+  }
+
+  function replaceRemovedSelection(bundleId?: string, wallet?: Address): void {
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.delete('bundle')
+    nextParams.delete('wallet')
+    nextParams.delete('view')
+    if (bundleId) {
+      nextParams.set('bundle', bundleId)
+    } else if (wallet) {
+      nextParams.set('wallet', keccak256(wallet))
+    } else {
+      nextParams.set('view', connected ? 'connected' : 'saved-wallets')
+    }
+    replaceSearchParams(nextParams)
   }
 
   const replaceSearchParams = useCallback(
@@ -3481,10 +3582,41 @@ function PortfolioPage(): ReactElement {
     </Tooltip>
   )
 
+  const walletManagerTriggerProps = {
+    'data-portfolio-wallet-trigger': true,
+    'aria-haspopup': 'dialog',
+    'aria-expanded': isWalletManagerOpen,
+    'aria-controls': isWalletManagerOpen ? walletManagerId : undefined
+  } as const
+
+  function openViewWalletsModal(): void {
+    if (view === 'connected') {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('view')
+      replaceSearchParams(nextParams)
+    }
+    setWalletManagerPresentation('modal')
+  }
+
+  const manageWalletsButton = (
+    <button
+      type="button"
+      className={cl(toolbarButtonClassName, 'group gap-2 px-4')}
+      ref={setWalletManagerAnchor}
+      onClick={() => setWalletManagerPresentation((current) => (current ? null : 'dropdown'))}
+      {...walletManagerTriggerProps}
+    >
+      Manage wallets
+      <IconChevron aria-hidden className="size-4 shrink-0 group-aria-expanded:rotate-180" />
+    </button>
+  )
+
   function renderTabContent(): ReactElement | null {
     if (isViewingWallets) {
-      if (savedBundles === undefined) return <PortfolioPositionsLoadingState />
-      if (!savedWallets?.length) return <EmptyState title="Add wallets to view a portfolio" />
+      if (savedPortfolio === undefined) return <PortfolioPositionsLoadingState />
+      if (!savedWallets?.length) {
+        return <EmptyState title="Add wallets to view a portfolio" action={manageWalletsButton} />
+      }
       switch (activeTab) {
         case 'activity':
           return (
@@ -3564,6 +3696,17 @@ function PortfolioPage(): ReactElement {
               setSortBy={model.setSortBy}
               setSortDirection={model.setSortDirection}
               vaultFlags={model.vaultFlags}
+              viewWalletsAction={
+                <button
+                  type="button"
+                  data-variant="outlined"
+                  className="yearn--button min-h-[44px] px-6"
+                  onClick={openViewWalletsModal}
+                  {...walletManagerTriggerProps}
+                >
+                  View wallets
+                </button>
+              }
             />
             <PortfolioSuggestedSection
               hasHoldings={model.hasHoldings}
@@ -3601,19 +3744,16 @@ function PortfolioPage(): ReactElement {
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
           <div className="px-1">{overviewHeading}</div>
           <div className="flex flex-wrap items-center gap-2">
-            {bundles.length ? (
-              <PortfolioDropdown
+            {bundles.length || walletLibrary.length ? (
+              <PortfolioSelectionDropdown
                 label={portfolioSelectionLabel}
                 ariaLabel={`Portfolio selection, ${portfolioSelectionLabel}`}
                 value={portfolioSelection}
                 onChange={selectPortfolio}
                 groups={portfolioOptionGroups}
-                align="start"
               />
             ) : null}
-            {connected || isViewingWallets ? (
-              <CompactActionButton onClick={() => setIsWalletManagerOpen(true)}>Manage wallets</CompactActionButton>
-            ) : null}
+            {showWalletManagerInHeader ? manageWalletsButton : null}
           </div>
         </div>
         {shareError ? (
@@ -3640,14 +3780,21 @@ function PortfolioPage(): ReactElement {
         </div>
         {isWalletManagerOpen ? (
           <PortfolioWalletDialog
+            anchor={walletManagerPresentation === 'dropdown' ? walletManagerAnchor : null}
+            centered={walletManagerPresentation === 'modal'}
+            dialogId={walletManagerId}
             connected={connected}
             bundles={bundles}
-            initialBundleId={
-              activeBundle?.id ??
-              (activeWallet && bundles.find(({ wallets }) => wallets.includes(activeWallet.wallet))?.id)
-            }
-            onSave={saveBundle}
-            onClose={() => setIsWalletManagerOpen(false)}
+            savedWallets={walletLibrary}
+            walletNames={walletNames}
+            initialBundleId={activeBundle?.id}
+            onAddWallets={addSavedWallets}
+            onRemoveWallet={removeSavedWallet}
+            onRenameWallet={renameSavedWallet}
+            onCreateBundle={createBundle}
+            onUpdateBundle={updateBundle}
+            onDelete={deleteBundle}
+            onClose={() => setWalletManagerPresentation(null)}
           />
         ) : null}
       </div>

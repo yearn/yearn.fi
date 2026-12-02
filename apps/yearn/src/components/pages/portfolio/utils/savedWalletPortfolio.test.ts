@@ -6,8 +6,11 @@ import {
   findBundleBySnapshot,
   parseBundleShare,
   parsePortfolioBundles,
-  parseSavedWallets
+  parseSavedPortfolio,
+  parseSavedWallets,
+  prependNewWallets
 } from '@pages/portfolio/utils/savedWalletPortfolio'
+import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
 
@@ -48,6 +51,18 @@ const vault: TPortfolioBreakdownVault = {
 }
 
 describe('saved wallet portfolio', () => {
+  it('puts new wallets first in input order and keeps existing wallets in place', () => {
+    const wallets: Address[] = [first, second]
+    const another = '0x3333333333333333333333333333333333333333'
+    expect(prependNewWallets(wallets, [second, vaultAddress, another, vaultAddress])).toEqual([
+      vaultAddress,
+      another,
+      first,
+      second
+    ])
+    expect(prependNewWallets(wallets, [second, first])).toBe(wallets)
+  })
+
   it('round-trips the saved bundle name and addresses in a share link fragment', () => {
     const bundle = { id: 'browser-local-id', name: 'Épargne 🌱 & +', wallets: [first, second] } as const
     const url = new URL(createBundleShareUrl('https://yearn.fi', { ...bundle, wallets: [...bundle.wallets] }))
@@ -95,6 +110,49 @@ describe('saved wallet portfolio', () => {
       parseSavedWallets(JSON.stringify([vaultAddress, '0x' + vaultAddress.slice(2).toUpperCase(), 'bad', first]))
     ).toEqual([vaultAddress, first])
     expect(parseSavedWallets('corrupted data')).toEqual([])
+  })
+
+  it('populates the wallet library from legacy bundles without changing their memberships', () => {
+    const bundles = [
+      { id: 'one', name: 'One', wallets: [first, second] },
+      { id: 'two', name: 'Two', wallets: [second] }
+    ]
+    expect(parseSavedPortfolio(JSON.stringify(bundles))).toEqual({ wallets: [first, second], walletNames: {}, bundles })
+    expect(parseSavedPortfolio(JSON.stringify([first]))).toEqual({
+      wallets: [first],
+      walletNames: {},
+      bundles: [{ id: 'saved-wallets', name: 'Saved wallets', wallets: [first] }]
+    })
+  })
+
+  it('keeps standalone wallets separate from bundle members, even when the library is empty', () => {
+    const bundles = [{ id: 'one', name: 'One', wallets: [first] }]
+    expect(parseSavedPortfolio(JSON.stringify({ wallets: [second, second, 'invalid'], bundles }))).toEqual({
+      wallets: [second],
+      walletNames: {},
+      bundles
+    })
+    expect(parseSavedPortfolio(JSON.stringify({ wallets: [], bundles }))).toEqual({
+      wallets: [],
+      walletNames: {},
+      bundles
+    })
+  })
+
+  it('keeps names for saved wallets and preserves an empty bundle created by the editor', () => {
+    const bundles = [{ id: 'new', name: 'New bundle', wallets: [] }]
+    expect(
+      parseSavedPortfolio(
+        JSON.stringify({
+          wallets: [vaultAddress],
+          walletNames: {
+            ['0x' + vaultAddress.slice(2).toUpperCase()]: ' Cold storage ',
+            [first]: 'Removed wallet'
+          },
+          bundles
+        })
+      )
+    ).toEqual({ wallets: [vaultAddress], walletNames: { [vaultAddress]: 'Cold storage' }, bundles })
   })
 
   it('combines exact shares within a chain and preserves unavailable wallet valuations', () => {

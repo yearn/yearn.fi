@@ -17,11 +17,20 @@ export function usePortfolioWalletName(wallet?: Address) {
   return data
 }
 
-export function PortfolioWalletLabel({ wallet, className }: { wallet: Address; className?: string }) {
-  const name = usePortfolioWalletName(wallet)
+export function PortfolioWalletLabel({
+  wallet,
+  name,
+  className
+}: {
+  wallet: Address
+  name?: string
+  className?: string
+}) {
+  const ensName = usePortfolioWalletName(name ? undefined : wallet)
+  const label = name ?? ensName
   return (
-    <span className={className} title={name ? `${name} (${wallet})` : wallet}>
-      {name ?? truncateHex(wallet, 6)}
+    <span className={className} title={label ? `${label} (${wallet})` : wallet}>
+      {label ?? truncateHex(wallet, 6)}
     </span>
   )
 }
