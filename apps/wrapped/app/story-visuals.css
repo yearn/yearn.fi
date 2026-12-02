@@ -376,24 +376,6 @@
 .performance-timeline[data-breakdown="true"] .timeline-vault-bands {
   opacity: 1;
 }
-@media (width > 600px) and (prefers-reduced-motion: reduce) {
-  .slide-visual .timeline-area,
-  .timeline-vault-bands,
-  .timeline-vault-bands path {
-    transition: none;
-  }
-}
-@media (max-width: 600px) and (prefers-reduced-motion: reduce) {
-  .slide-visual .timeline-reveal {
-    animation-name: timeline-reveal;
-  }
-  .slide-visual .monthly-bar-fill {
-    animation-name: monthly-bar-build;
-  }
-  .slide-visual .monthly-bar-types {
-    transition-property: opacity;
-  }
-}
 .slide-visual .screen-content:is([data-view="brief"], [data-view="balance"]) > .performance-timeline,
 .slide-visual .screen-content[data-view="activity"] > .monthly-activity-chart {
   background: transparent;
@@ -697,4 +679,63 @@
   to {
     transform: translateY(-50%);
   }
+}
+
+.governance-panel {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border, #dedede);
+  border-radius: 16px;
+  padding: clamp(1rem, 2vw, 2rem);
+}
+.governance-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.governance-panel caption {
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+.governance-panel :is(th, td) {
+  padding: 0.65em;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid #dedede;
+}
+.governance-panel tr > :first-child {
+  text-align: left;
+}
+.governance-reward {
+  text-align: center;
+  padding-block: clamp(2rem, 10vh, 7rem);
+}
+.governance-reward strong {
+  color: #0657ff;
+  font-size: clamp(2rem, 5vw, 5rem);
+  overflow-wrap: anywhere;
+}
+.governance-panel td:has(a) {
+  white-space: normal;
+  text-align: left;
+}
+.governance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+.governance-options button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid #ddd;
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+}
+.governance-options button[aria-pressed="true"] {
+  background: #0657ff;
+  color: white;
+  border-color: #0657ff;
 }

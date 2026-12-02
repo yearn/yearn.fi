@@ -160,10 +160,6 @@ function TypedGreeting({ text }: { text: string }) {
   const [length, setLength] = useState(0)
   // The browser timer drives the typing animation and is cleaned up when the slide unmounts.
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setLength(text.length)
-      return
-    }
     const timer = window.setInterval(() => {
       setLength((current) => {
         if (current + 1 >= text.length) window.clearInterval(timer)

@@ -32,7 +32,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const { getWrapped } = await import('@/server/lib/holdings/services/wrapped')
     const payload = parseWrapped(await getWrapped(address, clock, params.get('highlights') === '1'))
-    if (!payload.firstActivity && payload.vaults.length === 0)
+    if (!payload.firstActivity && payload.vaults.length === 0 && !payload.highlights?.governance)
       return json({ error: 'No indexed Yearn history found.' }, { status: 404, headers })
     return json(payload, { headers })
   } catch {
@@ -51,7 +51,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const { getWrappedBundle } = await import('@/server/lib/holdings/services/wrapped')
     const result = await getWrappedBundle(addresses, clock)
-    if (!result.payload.firstActivity && result.payload.vaults.length === 0)
+    if (!result.payload.firstActivity && result.payload.vaults.length === 0 && !result.payload.highlights?.governance)
       return json({ error: 'No indexed Yearn history found.' }, { status: 404, headers })
     return json(wrappedBundleSourceSchema.parse(result), { headers })
   } catch {

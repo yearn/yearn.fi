@@ -1,6 +1,7 @@
 'use client'
 
 import { AnimatedReturn } from '@wrapped/components/AnimatedReturn'
+import { GovernanceSlide } from '@wrapped/components/GovernanceSlide'
 import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
 import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
@@ -28,6 +29,14 @@ export function StoryVisualSlide({
   breakdown: TPortfolioBreakdown | null
   balanceBreakdown?: TStackedTimeline | null
 }) {
+  if (card.id.startsWith('governance-') && payload.highlights?.governance)
+    return (
+      <GovernanceSlide
+        card={card}
+        data={payload.highlights.governance}
+        bundle={Boolean(payload.addresses?.length && payload.addresses.length > 1)}
+      />
+    )
   if (card.id === 'best-pps' || card.id === 'top-earnings' || card.id === 'total-earnings')
     return <VaultResultSlide card={card} vaultData={vaultData} />
   if (card.id === 'highlights')

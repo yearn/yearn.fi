@@ -82,7 +82,36 @@ export function buildCards(
     note: balance.some(({ coverage }) => coverage === 'partial') ? 'Dashed line shows partial balances.' : '',
     chartKind: 'line' as const
   }
-  return [
+  const governance = highlights?.governance
+  const governanceSlides: TCard[] = governance
+    ? [
+        {
+          ...common,
+          id: 'governance-balances',
+          title: 'Your governance positions',
+          value: 'Monthly balances',
+          line: 'Token balances at each month-end and the recap cutoff.'
+        },
+        {
+          ...common,
+          id: 'governance-rewards',
+          title: 'Your governance rewards',
+          value:
+            governance.rewards === null
+              ? 'Unavailable'
+              : new Intl.NumberFormat('en', { maximumFractionDigits: 6 }).format(governance.rewards) + ' USDC-1',
+          line: 'Rewards earned during the recap, including unclaimed rewards.'
+        },
+        {
+          ...common,
+          id: 'governance-votes',
+          title: 'Your Yearn proposal votes',
+          value: governance.ballots === null ? 'Unavailable' : String(governance.ballots.length),
+          line: 'Proposal ballots cast during the recap.'
+        }
+      ]
+    : []
+  const cards: TCard[] = [
     {
       ...common,
       id: 'identity',
@@ -245,6 +274,8 @@ export function buildCards(
             return `${chain} ${usd === null ? 'unavailable' : dollars(usd)}${coverage === 'partial' ? ' (partial)' : ''}`
           })
           .join(' · ') ?? ''
-    }
+    },
+    ...governanceSlides
   ]
+  return governance && !totalEvents && !payload.vaults.length ? [cards[0]!, ...governanceSlides] : cards
 }

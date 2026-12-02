@@ -14,10 +14,6 @@ export function AnimatedReturn({ value }: { value: number | null }) {
   // A browser animation frame drives the counter and is cancelled when the slide unmounts.
   useEffect(() => {
     if (value === null) return
-    if (window.matchMedia('(width > 600px) and (prefers-reduced-motion: reduce)').matches) {
-      setDisplayed(value)
-      return
-    }
     const start = performance.now()
     const animation = { frame: 0 }
     const tick = (now: number) => {

@@ -6,6 +6,26 @@ import { parseWrapped } from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
 
 describe('Wrapped stories', () => {
+  it('shows the governance section for holders, including governance-only wallets', () => {
+    const governance = {
+      symbols: ['stYFI'],
+      snapshots: [{ date: demo.period.end, values: [2] }],
+      rewards: null,
+      ballots: []
+    }
+    const payload = { ...demo, highlights: { ...demo.highlights!, governance } }
+    const section = ['governance-balances', 'governance-rewards', 'governance-votes']
+    expect(
+      buildCards(payload)
+        .slice(-3)
+        .map((card) => card.id)
+    ).toEqual(section)
+    expect(
+      buildCards({ ...payload, vaults: [], activity: { ...demo.activity, monthly: [] } }).map((card) => card.id)
+    ).toEqual(['identity', ...section])
+    expect(buildCards(payload).at(-2)?.value).toBe('Unavailable')
+    expect(buildCards(payload).at(-1)?.value).toBe('0')
+  })
   it('shows total earnings immediately after the vault carousel', () => {
     const cards = buildCards(demo)
     expect(cards.map((card) => card.id)).toEqual([

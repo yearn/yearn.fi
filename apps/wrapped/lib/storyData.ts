@@ -81,27 +81,46 @@ export async function loadStoryData(
     return parse(await response.json())
   }
   try {
-    const history = Promise.all([
-      read(
-        `/api/recap?year=2026&highlights=1&timeZone=${encodeURIComponent(timeZone)}`,
-        parseWrapped,
-        'Your recap could not be loaded. Please retry.'
-      ),
-      read('/api/performance', parseLivePerformance, 'Vault returns could not be loaded. Please retry.')
-    ]).then(([payload, performance]) => {
-      if ([payload.address, performance.address].some((value) => value.toLowerCase() !== address.toLowerCase()))
-        throw new Error('The wallet data did not match the request. Please retry.')
-      if (performance.end !== payload.period.end)
-        throw new Error('The wallet data covers different dates. Please retry.')
-      return { payload, performance }
-    })
+    const recap = read(
+      `/api/recap?year=2026&highlights=1&timeZone=${encodeURIComponent(timeZone)}`,
+      parseWrapped,
+      'Your recap could not be loaded. Please retry.'
+    )
+    const returns = read('/api/performance', parseLivePerformance, 'Vault returns could not be loaded. Please retry.')
     const assets = read(
       '/api/vault-identities',
       (input) => vaultIdentitiesSchema.parse(input).vaults,
       'Vault details could not be loaded. Please retry.'
     ).then(async (identities) => ({ identities, images: await preloadVaultImages(identities, requestSignal) }))
-    const [{ payload, performance }, { identities, images }] = await Promise.all([history, assets])
-    return { payload, vaultData: { performance, identities, images } }
+    const auxiliary = Promise.all([returns, assets] as const)
+    void auxiliary.catch(() => undefined)
+    const payload = await recap
+    if (payload.address.toLowerCase() !== address.toLowerCase())
+      throw new Error('The wallet data did not match the request. Please retry.')
+    if (!payload.vaults.length && !payload.firstActivity && payload.highlights?.governance) {
+      controller.abort()
+      return {
+        payload,
+        vaultData: {
+          identities: [],
+          images: {},
+          performance: {
+            address: payload.address,
+            generatedAt: payload.generatedAt,
+            end: payload.period.end,
+            issues: [],
+            snapshots: [],
+            balance: [],
+            families: []
+          }
+        }
+      }
+    }
+    const performance = await returns
+    if (performance.address.toLowerCase() !== address.toLowerCase())
+      throw new Error('The wallet data did not match the request. Please retry.')
+    if (performance.end !== payload.period.end) throw new Error('The wallet data covers different dates. Please retry.')
+    return { payload, vaultData: { performance, ...(await auxiliary)[1] } }
   } catch (error) {
     controller.abort()
     throw error
