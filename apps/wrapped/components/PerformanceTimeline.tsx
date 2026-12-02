@@ -1,34 +1,26 @@
 'use client'
 
 import { ChartLegend } from '@wrapped/components/ChartLegend'
-import { Note } from '@wrapped/components/ScreenPrimitives'
-import { percent } from '@wrapped/lib/experiments'
+import { pct } from '@wrapped/lib/cards'
 import { dollars } from '@wrapped/lib/highlights'
-import { portfolioGainsAt, type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
+import { type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
-import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 import { type KeyboardEvent, type PointerEvent, useId, useMemo, useState } from 'react'
 
 export function PerformanceTimeline({
   points,
   unit = 'usd',
   tokenSymbol,
-  baselineDate = null,
-  coverageNote,
   interactive = false,
   vaultMetric,
-  dateLabels,
   breakdown = null,
   showBreakdown = false
 }: {
   points: TTimelinePoint[]
   unit?: 'usd' | 'index'
   tokenSymbol?: string
-  baselineDate?: string | null
-  coverageNote?: string
   interactive?: boolean
   vaultMetric?: 'pps' | 'earnings'
-  dateLabels?: [string, string]
   breakdown?: TStackedTimeline | null
   showBreakdown?: boolean
 }) {
@@ -39,8 +31,6 @@ export function PerformanceTimeline({
   const highlightedBand = showBreakdown ? (hoveredBand ?? selectedBand) : null
   const inspectDates = interactive && !showBreakdown && vaultMetric !== 'pps'
   const dateIndex = inspectDates ? active : null
-  const isBalance = unit === 'usd'
-  const isEarnings = vaultMetric === 'earnings'
   const bandInteractions = (key: string) => ({
     onPointerEnter: (event: PointerEvent) => {
       if (event.pointerType === 'mouse') setHoveredBand(key)
@@ -67,10 +57,10 @@ export function PerformanceTimeline({
     value == null
       ? 'Unavailable'
       : tokenSymbol
-        ? `${new Intl.NumberFormat('en', { maximumSignificantDigits: 6 }).format(value)} ${tokenSymbol}`
+        ? new Intl.NumberFormat('en', { maximumSignificantDigits: 6 }).format(value) + ' ' + tokenSymbol
         : unit === 'usd'
           ? dollars(value)
-          : `Index ${value.toFixed(2)}`
+          : pct(value - 100)
   const endpoint = (point: TTimelinePoint | undefined) =>
     `${format(point?.value)}${point?.coverage === 'partial' && point?.value != null ? ' (partial)' : ''}`
   const inspectPointerDate = (event: PointerEvent<SVGSVGElement>) => {
@@ -86,9 +76,7 @@ export function PerformanceTimeline({
   }
   const point = dateIndex === null ? null : points[dateIndex]
   const coordinate = dateIndex === null ? null : geometry.coordinates[dateIndex]
-  const gains = dateIndex === null || unit === 'usd' ? null : portfolioGainsAt(points, dateIndex, baselineDate)
   const closingBreakdown = breakdown?.data.at(-1)
-  const legendSeries = breakdown && (isBalance && !isEarnings ? vaultsByClosingBalance(breakdown) : breakdown.series)
   const endpoints = [
     { label: 'Start', point: points[0] },
     { label: 'End', point: points.at(-1) }
@@ -111,20 +99,7 @@ export function PerformanceTimeline({
           : Math.max(0, Math.min(finiteIndexes.length - 1, position + (event.key === 'ArrowLeft' ? -1 : 1)))
     setActive(finiteIndexes[next]!)
   }
-  if (finiteIndexes.length < (isBalance ? 1 : 2))
-    return (
-      <Note>
-        {isEarnings
-          ? 'Vault earnings history is unavailable.'
-          : showBreakdown
-            ? isBalance
-              ? 'Vault balances are unavailable.'
-              : 'Vault contributions are unavailable.'
-            : unit === 'usd'
-              ? 'Balance history is unavailable.'
-              : 'Not enough complete observations to plot this history.'}
-      </Note>
-    )
+  if (finiteIndexes.length < (tokenSymbol ? 1 : 2)) return null
   return (
     <div
       className={`screen-lines performance-timeline${interactive ? ' timeline-polished' : ''}`}
@@ -146,23 +121,13 @@ export function PerformanceTimeline({
         preserveAspectRatio={interactive ? 'none' : 'xMidYMid meet'}
         role="img"
         aria-label={
-          tokenSymbol ? tokenSymbol + ' balance over time. Hover, tap or use arrow keys to inspect balances.' : vaultMetric === 'pps'
-            ? 'Vault price per share indexed to 100, during held periods'
-            : isEarnings
-              ? showBreakdown
+          tokenSymbol
+            ? tokenSymbol + ' balance over time. Hover or tap to inspect balances. Use arrow keys when focused.'
+            : vaultMetric === 'pps'
+              ? 'Vault growth while you held it'
+              : showBreakdown
                 ? 'Cumulative earnings by vault in USD. Select a band to inspect its contribution.'
                 : 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
-              : interactive
-                ? showBreakdown
-                  ? isBalance
-                    ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
-                    : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
-                  : unit === 'usd'
-                    ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
-                    : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
-                : unit === 'usd'
-                  ? 'Actual settled portfolio value over time'
-                  : 'Actual vault performance index during held intervals'
         }
         tabIndex={inspectDates ? 0 : undefined}
         aria-describedby={showBreakdown ? `${id}-breakdown` : point ? `${id}-tooltip` : undefined}
@@ -245,65 +210,36 @@ export function PerformanceTimeline({
               End · {endpoint(points.at(-1))}
             </text>
             <text x="15" y="180">
-              {dateLabels?.[0] ?? points[0]?.date}
+              {points[0]?.date}
             </text>
             <text x="585" y="180" textAnchor="end">
-              {dateLabels?.[1] ?? points.at(-1)?.date}
+              {points.at(-1)?.date}
             </text>
           </g>
         )}
       </svg>
       {interactive && (
         <div className="timeline-dates">
-          <time dateTime={points[0]?.date}>{dateLabels?.[0] ?? points[0]?.date}</time>
-          <time dateTime={points.at(-1)?.date}>{dateLabels?.[1] ?? points.at(-1)?.date}</time>
+          <time dateTime={points[0]?.date}>{points[0]?.date}</time>
+          <time dateTime={points.at(-1)?.date}>{points.at(-1)?.date}</time>
         </div>
       )}
       {point && (
         <div className="timeline-tooltip" id={`${id}-tooltip`} role="tooltip">
           <time dateTime={point.date}>{point.date} · UTC</time>
-          {gains ? (
-            <>
-              <div>
-                <span>Month to date</span>
-                <strong>{percent(gains.monthly)}</strong>
-              </div>
-              <div>
-                <span>Cumulative return</span>
-                <strong>{percent(gains.cumulative)}</strong>
-              </div>
-            </>
-          ) : (
-            <div>
-              <span>
-                {isEarnings
-                  ? point.coverage === 'partial'
-                    ? 'Partial earnings to date'
-                    : 'Earnings to date'
-                  : point.coverage === 'partial'
-                    ? 'Partial balance'
-                    : 'Balance'}
-              </span>
-              <strong>{format(point.value)}</strong>
-            </div>
-          )}
+          <div>
+            <span>
+              {tokenSymbol ? 'Balance' : point.coverage === 'partial' ? 'Partial earnings to date' : 'Earnings to date'}
+            </span>
+            <strong>{format(point.value)}</strong>
+          </div>
         </div>
       )}
       {interactive && (
         <div className="monthly-activity-details timeline-data">
           <div className="timeline-data-panel" inert={showBreakdown} aria-hidden={showBreakdown}>
             <div className="monthly-detail-period">
-              <strong>
-                {isEarnings
-                  ? 'Cumulative earnings (USD)'
-                  : vaultMetric === 'pps'
-                    ? 'Price per share index'
-                    : isBalance
-                      ? tokenSymbol
-                        ? `${tokenSymbol} balance`
-                        : 'Portfolio balance'
-                      : 'Growth Index'}
-              </strong>
+              <strong>{tokenSymbol ? tokenSymbol + ' balance' : 'Cumulative earnings (USD)'}</strong>
             </div>
             <dl className="monthly-detail-stats">
               {endpoints.map(({ label, point }) => (
@@ -322,12 +258,10 @@ export function PerformanceTimeline({
           >
             <ChartLegend
               key={String(showBreakdown)}
-              items={legendSeries ?? []}
+              items={breakdown?.series ?? []}
               heading={
                 <div className="monthly-detail-period">
-                  <strong>
-                    {isEarnings ? 'Earnings by vault' : isBalance ? 'Closing vault balances' : 'Vault contributions'}
-                  </strong>
+                  <strong>Earnings by vault</strong>
                 </div>
               }
               renderItems={(entries) =>
@@ -354,22 +288,11 @@ export function PerformanceTimeline({
                     ))}
                   </ul>
                 ) : (
-                  <p className="timeline-no-vault-data">
-                    {isEarnings
-                      ? 'No vault earnings to show.'
-                      : bands
-                        ? isBalance
-                          ? 'No vault balances.'
-                          : 'No vault changed the portfolio return.'
-                        : isBalance
-                          ? 'Vault balances are unavailable.'
-                          : 'Vault contributions are unavailable.'}
-                  </p>
+                  <p className="timeline-no-vault-data">No vault earnings to show.</p>
                 )
               }
             />
           </div>
-          {coverageNote && <p className="timeline-coverage-note">{coverageNote}</p>}
         </div>
       )}
     </div>

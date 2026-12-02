@@ -2,23 +2,16 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
+import { EmptyStory, emptyDeck } from '@wrapped/components/EmptyStory'
+import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
+import { track } from '@wrapped/lib/analytics'
 import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
-import {
-  buildCards,
-  isActivityCard,
-  isBalanceCard,
-  isHourlyActivityCard,
-  isReturnCard,
-  shortAddress
-} from '@wrapped/lib/cards'
-import { demo, demoLocalActivityHours, demoVaultBalances } from '@wrapped/lib/demo'
-import { renderCard } from '@wrapped/lib/export'
-import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
+import { buildDeck, shortAddress, type TCard } from '@wrapped/lib/cards'
+import { demo, demoLocalActivityHours } from '@wrapped/lib/demo'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
-import { loadBundleStoryData, loadStoryData, type TStoryVaultData } from '@wrapped/lib/storyData'
-import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
+import { loadBundleStoryData, loadStoryData, NoHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { useWalletDrawer } from '@yearn/wallet-ui'
 import { resolveEnsAddress } from '@yearn/wallet-ui/ens'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
@@ -39,12 +32,9 @@ const orbitLogos = [
   '/yvusd-128.png'
 ]
 
-function Entry() {
+function AddressForm() {
   const router = useRouter()
   const [input, setInput] = useState('')
-  const { address } = useAccount()
-  const { disconnect } = useDisconnect()
-  const { openWalletDrawer } = useWalletDrawer()
   const client = usePublicClient()
   const resolve = useMutation({
     mutationFn: async (value: string) => {
@@ -56,11 +46,51 @@ function Entry() {
       if (!resolved.address) throw new Error('No wallet address was found for this ENS name.')
       return { address: resolved.address, name: resolved.name }
     },
-    onSuccess: (result) =>
-      router.push(
-        `/?address=${encodeURIComponent(result.address)}${result.name ? `&name=${encodeURIComponent(result.name)}` : ''}`
-      )
+    onSuccess: (result) => {
+      clearBundleHash()
+      router.push('/?address=' + encodeURIComponent(result.address))
+    }
   })
+  return (
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          resolve.mutate(input.trim())
+        }}
+      >
+        <label className="sr-only" htmlFor="address-input">
+          Wallet address or ENS name
+        </label>
+        <input
+          id="address-input"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          placeholder="0x… or yourname.eth"
+          value={input}
+          onChange={(event) => {
+            setInput(event.target.value)
+            resolve.reset()
+          }}
+          disabled={resolve.isPending}
+          maxLength={255}
+        />
+        <button type="submit" aria-label="Replay this wallet's year" disabled={!input.trim() || resolve.isPending}>
+          ↗
+        </button>
+      </form>
+      {(resolve.isPending || resolve.error) && (
+        <p role="status">{resolve.isPending ? 'Finding your wallet…' : resolve.error?.message}</p>
+      )}
+    </>
+  )
+}
+function Entry() {
+  const router = useRouter()
+  const { address } = useAccount()
+  const { disconnect } = useDisconnect()
+  const { openWalletDrawer } = useWalletDrawer()
   return (
     <main className="landing">
       <section className="entry-copy">
@@ -96,41 +126,14 @@ function Entry() {
         </div>
         <p className="intro">A visual overview of your year using Yearn vaults.</p>
         <div className="entry-panel">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              resolve.mutate(input.trim())
-            }}
-          >
-            <label className="sr-only" htmlFor="address-input">
-              Wallet address or ENS name
-            </label>
-            <input
-              id="address-input"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="0x… or yourname.eth"
-              value={input}
-              onChange={(event) => {
-                setInput(event.target.value)
-                resolve.reset()
-              }}
-              disabled={resolve.isPending}
-              maxLength={255}
-            />
-            <button type="submit" aria-label="Replay this wallet's year" disabled={!input.trim() || resolve.isPending}>
-              ↗
-            </button>
-          </form>
+          <AddressForm />
           <div className="entry-divider">
             <BundlePicker />
           </div>
           <button
             type="button"
             className="primary"
-            onClick={() => (address ? resolve.mutate(address) : openWalletDrawer())}
-            disabled={resolve.isPending}
+            onClick={() => (address ? router.push('/?address=' + address) : openWalletDrawer())}
           >
             {address ? `Wrap ${shortAddress(address)}` : 'Connect wallet'}
           </button>
@@ -140,9 +143,7 @@ function Entry() {
             </button>
           )}
           <p className="entry-status" role="status">
-            {resolve.isPending
-              ? 'Finding your wallet…'
-              : (resolve.error?.message ?? 'This is a read only operation. No signature or transaction required.')}
+            Read only. No signature or transaction required.
           </p>
         </div>
       </section>
@@ -175,55 +176,88 @@ function TypedGreeting({ text }: { text: string }) {
   )
 }
 
+const subscribeTimeZone = () => () => {}
+const currentTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+const serverTimeZone = () => 'UTC'
+
 function Story({
   payload,
   name,
-  isDemo,
-  vaultData
+  isDemo = false,
+  vaultData,
+  address,
+  initialCard,
+  bundle = false
 }: {
-  payload: TWrapped
+  payload?: TWrapped
   name?: string
-  isDemo: boolean
+  isDemo?: boolean
   vaultData?: TStoryVaultData
+  address?: string
+  initialCard?: string
+  bundle?: boolean
 }) {
-  const localHours = useMemo(() => (isDemo ? demoLocalActivityHours() : payload.activity.localHours), [isDemo, payload])
-  const vaultBalance = useMemo(
+  const timeZone = useSyncExternalStore(subscribeTimeZone, currentTimeZone, serverTimeZone)
+  const deck = useMemo(
     () =>
-      buildVaultBalanceBreakdown(
-        isDemo ? demoVaultBalances : payload.highlights?.vaultBalances,
-        payload.vaults,
-        vaultData?.identities
-      ),
-    [isDemo, payload, vaultData]
+      payload
+        ? buildDeck(payload, {
+            name,
+            isDemo,
+            vaultData,
+            localHours: isDemo ? demoLocalActivityHours(timeZone) : payload.activity.localHours
+          })
+        : emptyDeck,
+    [payload, name, isDemo, vaultData, timeZone]
   )
-  const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
-  const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
-  const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData), [payload, vaultData])
-  const cards = buildCards(
-    payload,
-    name,
-    isDemo,
-    localHours,
-    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
-    breakdown?.totalPoints
+  const { cards } = deck
+  const [index, setActive] = useState(() =>
+    Math.max(
+      0,
+      cards.findIndex((c) => c.id === initialCard)
+    )
   )
-
-  const [active, setActive] = useState(0)
-  const [announcement, setAnnouncement] = useState('')
+  const active = Math.min(cards.length - 1, index)
   const [exporting, setExporting] = useState(false)
+  const [byVault, setByVault] = useState(false)
+  const seen = useRef({ loaded: false, summary: false, shared: false, card: '' })
+  const kind = !payload ? 'empty' : isDemo ? 'demo' : bundle ? 'bundle' : 'wallet'
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
   const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
   const card = cards[active]!
-  const slideKey = isReturnCard(card.id)
-    ? 'return'
-    : isBalanceCard(card.id)
-      ? 'balance'
-      : isActivityCard(card.id)
-        ? 'rhythm'
-        : isHourlyActivityCard(card.id)
-          ? 'hours'
-          : card.id
+  // Synchronize the browser's URL and record impressions after the visible card changes.
+  useEffect(() => {
+    const state = seen.current
+    const url = new URL(location.href)
+    if (!state.loaded) {
+      track('recap_loaded', { kind, referral: url.searchParams.has('card') })
+      state.loaded = true
+    }
+    if (state.card !== card.id) {
+      track('card_viewed', { card: card.id, kind })
+      state.card = card.id
+    }
+    if (!state.summary && (card.id === 'summary' || card.id === 'start')) {
+      track('summary_reached', { card: card.id, kind })
+      state.summary = true
+    }
+    if (url.searchParams.get('card') !== card.id) {
+      const clean = new URLSearchParams()
+      ;['address', 'demo', 'm'].forEach((key) => {
+        const v = url.searchParams.get(key)
+        if (v) clean.set(key, v)
+      })
+      clean.set('card', card.id)
+      url.search = clean.toString()
+      window.history.replaceState(window.history.state, '', url)
+    }
+  }, [card.id, kind])
+  const shareCard: TCard = bundle
+    ? payload
+      ? cards.at(-1)!
+      : { id: 'summary', title: 'My Yearn 2026', line: 'No Yearn moves in 2026.' }
+    : card
   const visual = card.id !== 'identity'
   const previous = () => setActive((index) => Math.max(0, index - 1))
   const next = () => setActive((index) => Math.min(cards.length - 1, index + 1))
@@ -252,6 +286,7 @@ function Story({
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null
+      if (exporting) return
       if (
         target?.closest('#head,input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
@@ -271,52 +306,12 @@ function Story({
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [cards.length])
-  const exportImage = async (action: 'save' | 'copy' | 'share') => {
-    if (card.id === 'identity' || exporting) return
-    setExporting(true)
-    setAnnouncement('Preparing your image…')
-    try {
-      const exportBreakdown =
-        card.id === 'return-breakdown' ? breakdown : card.id === 'balance-breakdown' ? balanceBreakdown : null
-      const blob = await renderCard(card, isDemo, exportBreakdown)
-      const file = new File([blob], `yearn-wrapped-2026-${card.id}.png`, { type: 'image/png' })
-      if (action === 'copy') {
-        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined')
-          throw new Error('Image copying is unavailable. Use Save image instead.')
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-        setAnnouncement('Image copied.')
-      } else if (action === 'share') {
-        if (!navigator.canShare?.({ files: [file] }))
-          throw new Error('Image sharing is unavailable. Use Save image instead.')
-        await navigator.share({ files: [file], title: 'Yearn Wrapped 2026' })
-        setAnnouncement('Image shared.')
-      } else {
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = file.name
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 30_000)
-        setAnnouncement('Image saved.')
-      }
-    } catch (error) {
-      setAnnouncement(
-        error instanceof Error && error.name === 'AbortError'
-          ? 'Sharing cancelled.'
-          : error instanceof Error
-            ? error.message
-            : 'The image could not be exported.'
-      )
-    } finally {
-      setExporting(false)
-    }
-  }
+  }, [cards.length, exporting])
   return (
     <main className="story" ref={story}>
       <div className="story-stage">
         <section
-          key={slideKey}
+          key={card.id}
           className="slide-area"
           onTouchStart={(event) => {
             if (event.touches.length !== 1) {
@@ -361,23 +356,21 @@ function Story({
             data-card={card.id}
             aria-label={`Card ${active + 1} of ${cards.length}`}
           >
-            {visual ? (
+            {!payload ? (
+              <EmptyStory card={card} clear={clearBundleHash} onAddress={<AddressForm />} />
+            ) : visual ? (
               <StoryVisualSlide
                 card={card}
                 payload={payload}
+                deck={deck}
                 isDemo={isDemo}
                 vaultData={vaultData}
-                breakdown={breakdown}
-                balanceBreakdown={balanceBreakdown}
+                byVault={byVault}
+                onToggle={() => setByVault((v) => !v)}
               />
             ) : (
               <>
-                <TypedGreeting text={card.value} />
-                <p className="wallet-address">
-                  {payload.addresses
-                    ? `${payload.addresses.length} ${payload.addresses.length === 1 ? 'wallet' : 'wallets'}`
-                    : payload.address}
-                </p>
+                <TypedGreeting key={card.title} text={card.title} />
                 <p className="slide-line">{card.line}</p>
               </>
             )}
@@ -426,45 +419,41 @@ function Story({
             </span>
           </button>
         </div>
-        <div className="export-actions">
-          <button
-            type="button"
-            title="Save image"
-            aria-label="Save image"
-            disabled={active === 0 || exporting}
-            onClick={() => void exportImage('save')}
-          >
-            ↓
-          </button>
-          <button
-            type="button"
-            title="Copy image"
-            aria-label="Copy image"
-            disabled={active === 0 || exporting}
-            onClick={() => void exportImage('copy')}
-          >
-            ▣
-          </button>
-          <button
-            type="button"
-            title="Share image"
-            aria-label="Share image"
-            disabled={active === 0 || exporting}
-            onClick={() => void exportImage('share')}
-          >
-            ↗
-          </button>
-        </div>
-        <p className="export-status" role="status">
-          {announcement}
-        </p>
+        <button
+          type="button"
+          className="share-trigger"
+          onClick={() => {
+            track('share_opened', { card: shareCard.id, kind })
+            setExporting(true)
+          }}
+        >
+          {bundle ? 'Share summary' : 'Share'}
+        </button>
       </footer>
+      {exporting && (
+        <ShareSheet
+          card={shareCard}
+          deck={deck}
+          address={address}
+          ens={name}
+          isDemo={isDemo}
+          bundle={bundle}
+          byVault={byVault}
+          vaults={payload?.vaults}
+          months={payload?.activity.monthly}
+          onClose={() => setExporting(false)}
+          onAction={(action, mode, format) => {
+            track('share_action', { card: shareCard.id, action, mode, format, kind, first: !seen.current.shared })
+            seen.current.shared = true
+          }}
+        />
+      )}
     </main>
   )
 }
 
 function clearBundleHash() {
-  window.location.hash = ''
+  if (window.location.hash) window.location.hash = ''
 }
 
 function subscribeToBundleHash(onChange: () => void) {
@@ -472,45 +461,62 @@ function subscribeToBundleHash(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-function Recap({ target, name }: { target: string | Address[]; name?: string }) {
+function Loading() {
+  const [step, setStep] = useState(0)
+  // The holdings API sends one settled response, so rotate status copy on timers.
+  useEffect(() => {
+    const a = setTimeout(() => setStep(1), 4000),
+      b = setTimeout(() => setStep(2), 14000)
+    return () => {
+      clearTimeout(a)
+      clearTimeout(b)
+    }
+  }, [])
+  return (
+    <main className="state">
+      <div className="loader-symbol" aria-hidden="true" />
+      <h1 role="status">{['Finding your vaults', 'Pricing your yield', 'Writing your story'][step]}</h1>
+      <Link href="/" onClick={clearBundleHash}>
+        Back to wallet entry
+      </Link>
+    </main>
+  )
+}
+function Recap({ target, initialCard }: { target: string | Address[]; initialCard?: string }) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const client = usePublicClient()
   const wallets = typeof target === 'string' ? target.toLowerCase() : target.toSorted()
   const isBundle = Array.isArray(wallets)
+  const names = useQuery({
+    queryKey: ['wrapped-reverse-name', wallets],
+    enabled: !!client,
+    queryFn: async () => (await resolveBundleEnsName(client!, isBundle ? wallets : [wallets as Address])) ?? null,
+    staleTime: 900000,
+    retry: false
+  })
   const query = useQuery({
     queryKey: ['wrapped-prepared-story', wallets, 2026, timeZone],
-    queryFn: async ({ signal }) => {
-      if (!isBundle) return { ...(await loadStoryData(wallets, signal, timeZone)), bundleName: undefined }
-      const [story, bundleName] = await Promise.all([
-        loadBundleStoryData(wallets, signal, timeZone),
-        client ? resolveBundleEnsName(client, wallets) : undefined
-      ])
-      return { ...story, bundleName }
-    },
+    queryFn: ({ signal }) =>
+      isBundle ? loadBundleStoryData(wallets, signal, timeZone) : loadStoryData(wallets, signal, timeZone),
     retry: false,
-    staleTime: 15 * 60_000,
+    staleTime: 900000,
     refetchOnWindowFocus: false
   })
-  if (query.isPending)
-    return (
-      <main className="state">
-        <div className="loader-symbol" aria-hidden="true" />
-        <h1>
-          Finding your{' '}
-          <span className="loader-title-tail">
-            story
-            <span className="loader-dots" aria-hidden="true">
-              ...
-            </span>
-          </span>
-        </h1>
-        <p role="status">Preparing your history.</p>
-        <p className="muted">A first recap can take a few moments.</p>
-        <Link href="/" onClick={isBundle ? clearBundleHash : undefined}>
-          {isBundle ? 'Back to wallet entry' : 'Back to address entry'}
-        </Link>
-      </main>
-    )
+  if (query.isPending) return <Loading />
+  const common = {
+    address: isBundle ? undefined : (wallets as string),
+    bundle: isBundle,
+    initialCard,
+    name: names.data ?? undefined
+  }
+  if (
+    query.error instanceof NoHistory ||
+    (query.data &&
+      !query.data.payload.highlights?.governance &&
+      !query.data.payload.vaults.length &&
+      !query.data.payload.activity.monthly.some((m) => m.count > 0))
+  )
+    return <Story {...common} />
   if (query.isError)
     return (
       <main className="state">
@@ -530,13 +536,20 @@ function Recap({ target, name }: { target: string | Address[]; name?: string }) 
       key={`${query.data.payload.address}:${query.data.payload.generatedAt}`}
       payload={query.data.payload}
       vaultData={query.data.vaultData}
-      name={isBundle ? query.data.bundleName : name}
-      isDemo={false}
+      {...common}
     />
   )
 }
 
-export function WrappedApp({ address, name, isDemo }: { address?: string; name?: string; isDemo: boolean }) {
+export function WrappedApp({
+  address,
+  initialCard,
+  isDemo
+}: {
+  address?: string
+  initialCard?: string
+  isDemo: boolean
+}) {
   const hash = useSyncExternalStore(
     subscribeToBundleHash,
     () => window.location.hash,
@@ -546,13 +559,13 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
   const bundle = shared && !isDemo ? parseBundleShare(shared) : null
   return (
     <div className="wrapped-shell">
-      <WrappedHeader address={bundle ? undefined : address} onHome={bundle ? clearBundleHash : undefined} />
+      <WrappedHeader onHome={bundle ? clearBundleHash : undefined} />
       {isDemo ? (
-        <Story payload={demo} isDemo />
+        <Story payload={demo} isDemo initialCard={initialCard} />
       ) : bundle ? (
-        <Recap target={bundle.wallets} />
+        <Recap key={bundle.wallets.join()} target={bundle.wallets} initialCard={initialCard} />
       ) : address ? (
-        <Recap key={address} target={address} name={name} />
+        <Recap key={address} target={address} initialCard={initialCard} />
       ) : (
         <Entry />
       )}

@@ -35,7 +35,7 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
 export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWrappedGovernance; bundle: boolean }) {
   return (
     <>
-      <header className="story-visual-title">
+      <header className="recap-heading">
         <h1>{card.title}</h1>
       </header>
       <section
@@ -47,7 +47,11 @@ export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWr
           <GovernanceBalances data={data} />
         ) : card.id === 'governance-rewards' ? (
           <div className="governance-reward">
-            <strong>{card.value}</strong>
+            <strong>
+              {data.rewards === null
+                ? 'Unavailable'
+                : new Intl.NumberFormat('en', { maximumFractionDigits: 6 }).format(data.rewards) + ' USDC-1'}
+            </strong>
             <p>{card.line}</p>
           </div>
         ) : data.ballots?.length ? (

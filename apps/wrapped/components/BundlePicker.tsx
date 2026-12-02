@@ -18,7 +18,8 @@ export function BundlePicker() {
 
   function showPicker() {
     try {
-      setBundles(parsePortfolioBundles(window.localStorage.getItem(PORTFOLIO_BUNDLE_STORAGE_KEY)))
+      const savedBundles = parsePortfolioBundles(window.localStorage.getItem(PORTFOLIO_BUNDLE_STORAGE_KEY))
+      setBundles(savedBundles.filter(({ wallets }) => wallets.length > 0))
     } catch {
       setBundles([])
     }

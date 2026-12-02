@@ -1,6 +1,7 @@
 import {
   localHourClock,
   parseWrapped,
+  type TWrapped,
   wrappedBundleRequestSchema,
   wrappedBundleSourceSchema
 } from '@yearn/wrapped-contract'
@@ -13,6 +14,14 @@ const corsHeaders = {
 }
 const headers = { ...corsHeaders, 'Cache-Control': WALLET_SCOPED_CACHE_CONTROL }
 export const OPTIONS = (): Response => noContent(corsHeaders)
+
+function hasRecapHistory(payload: TWrapped): boolean {
+  return (
+    Boolean(payload.highlights?.governance) ||
+    payload.vaults.length > 0 ||
+    payload.activity.monthly.some(({ count }) => count > 0)
+  )
+}
 
 export async function GET(request: Request): Promise<Response> {
   const address = queryString(request, 'address')
@@ -32,8 +41,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const { getWrapped } = await import('@/server/lib/holdings/services/wrapped')
     const payload = parseWrapped(await getWrapped(address, clock, params.get('highlights') === '1'))
-    if (!payload.firstActivity && payload.vaults.length === 0 && !payload.highlights?.governance)
-      return json({ error: 'No indexed Yearn history found.' }, { status: 404, headers })
+    if (!hasRecapHistory(payload)) return json({ error: 'No Yearn moves in 2026.' }, { status: 404, headers })
     return json(payload, { headers })
   } catch {
     return json({ error: 'Yearn history is temporarily unavailable. Please try again.' }, { status: 502, headers })
@@ -51,8 +59,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const { getWrappedBundle } = await import('@/server/lib/holdings/services/wrapped')
     const result = await getWrappedBundle(addresses, clock)
-    if (!result.payload.firstActivity && result.payload.vaults.length === 0 && !result.payload.highlights?.governance)
-      return json({ error: 'No indexed Yearn history found.' }, { status: 404, headers })
+    if (!hasRecapHistory(result.payload)) return json({ error: 'No Yearn moves in 2026.' }, { status: 404, headers })
     return json(wrappedBundleSourceSchema.parse(result), { headers })
   } catch {
     return json({ error: 'Yearn history is temporarily unavailable. Please try again.' }, { status: 502, headers })

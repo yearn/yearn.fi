@@ -25,12 +25,10 @@ export async function GET(request: Request): Promise<Response> {
   if (params.getAll('timeZone').length > 1 || (timeZone !== null && !localHourClock(timeZone)))
     return Response.json({ error: 'Provide one valid time zone.' }, { status: 400, headers })
   try {
-    return Response.json(
-      await fetchRecap(address, request.signal, timeZone ?? undefined, params.get('highlights') === '1'),
-      {
-        headers
-      }
-    )
+    const payload = await fetchRecap(address, request.signal, timeZone ?? undefined, params.get('highlights') === '1')
+    if (params.get('story') !== '1') return Response.json(payload, { headers })
+    const { vaults: identities } = await loadVaultIdentities(payload.vaults, request.signal)
+    return Response.json({ payload, identities }, { headers })
   } catch (error) {
     const status = error instanceof RecapError ? error.status : 502
     return Response.json(

@@ -1,9 +1,8 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { Hero } from '@wrapped/components/ScreenPrimitives'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
-import { percent } from '@wrapped/lib/experiments'
+import { pct as percent } from '@wrapped/lib/cards'
 import type { TStoryImages } from '@wrapped/lib/storyData'
 import { isRelationshipVaultVisible, vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import {
@@ -67,7 +66,7 @@ export function VaultMarquee({
   const mobileRows = mobileColumns ? Math.floor(vaults.length / 2) : vaults.length
   return (
     <>
-      {showHeading && <Hero value="All your Vaults this year." label="" heading />}
+      {showHeading && <h2>Your vaults</h2>}
       <section
         className={`vault-marquee${mobileColumns ? ' vault-marquee-columns' : ''}`}
         aria-label="All vaults held this year"
@@ -105,27 +104,29 @@ export function VaultMarquee({
                           <strong>{v.name}</strong>
                           <small>{payload.coverage.chains.find((c) => c.id === v.chainId)?.name ?? v.chainId}</small>
                         </span>
-                        <span
-                          className="marquee-return"
-                          title={
-                            snapshotMissing
-                              ? 'The holding ended before it appeared in a daily snapshot.'
-                              : result?.baselineDate
-                                ? `${result.baselineDate} → ${result.endDate}`
-                                : undefined
-                          }
-                        >
-                          <small>Your held-period return</small>
-                          <b className={available && result!.returnPct! < 0 ? 'screen-negative' : ''}>
-                            {loading
-                              ? 'Loading…'
-                              : available
-                                ? percent(result!.returnPct!)
-                                : snapshotMissing
-                                  ? 'No daily data'
-                                  : 'Return unavailable'}
-                          </b>
-                        </span>
+                        {result && (
+                          <span
+                            className="marquee-return"
+                            title={
+                              snapshotMissing
+                                ? 'The holding ended before it appeared in a daily snapshot.'
+                                : result?.baselineDate
+                                  ? `${result.baselineDate} → ${result.endDate}`
+                                  : undefined
+                            }
+                          >
+                            <small>Your held-period return</small>
+                            <b className={available && result!.returnPct! < 0 ? 'screen-negative' : ''}>
+                              {loading
+                                ? 'Loading…'
+                                : available
+                                  ? percent(result!.returnPct!)
+                                  : snapshotMissing
+                                    ? 'No daily data'
+                                    : 'Return unavailable'}
+                            </b>
+                          </span>
+                        )}
                       </li>
                     )
                   })}
