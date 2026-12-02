@@ -12,6 +12,7 @@ import { type KeyboardEvent, type PointerEvent, useId, useMemo, useState } from 
 export function PerformanceTimeline({
   points,
   unit = 'usd',
+  tokenSymbol,
   baselineDate = null,
   coverageNote,
   interactive = false,
@@ -22,6 +23,7 @@ export function PerformanceTimeline({
 }: {
   points: TTimelinePoint[]
   unit?: 'usd' | 'index'
+  tokenSymbol?: string
   baselineDate?: string | null
   coverageNote?: string
   interactive?: boolean
@@ -62,7 +64,13 @@ export function PerformanceTimeline({
     [breakdown]
   )
   const format = (value: number | null | undefined) =>
-    value == null ? 'Unavailable' : unit === 'usd' ? dollars(value) : `Index ${value.toFixed(2)}`
+    value == null
+      ? 'Unavailable'
+      : tokenSymbol
+        ? `${new Intl.NumberFormat('en', { maximumSignificantDigits: 6 }).format(value)} ${tokenSymbol}`
+        : unit === 'usd'
+          ? dollars(value)
+          : `Index ${value.toFixed(2)}`
   const endpoint = (point: TTimelinePoint | undefined) =>
     `${format(point?.value)}${point?.coverage === 'partial' && point?.value != null ? ' (partial)' : ''}`
   const inspectPointerDate = (event: PointerEvent<SVGSVGElement>) => {
@@ -138,21 +146,23 @@ export function PerformanceTimeline({
         preserveAspectRatio={interactive ? 'none' : 'xMidYMid meet'}
         role="img"
         aria-label={
-          vaultMetric === 'pps'
-            ? 'Vault price per share indexed to 100, during held periods'
-            : isEarnings
-              ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
-              : interactive
-                ? showBreakdown
-                  ? isBalance
-                    ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
-                    : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
+          tokenSymbol
+            ? `${tokenSymbol} balance over time. Hover, tap or use arrow keys to inspect balances.`
+            : vaultMetric === 'pps'
+              ? 'Vault price per share indexed to 100, during held periods'
+              : isEarnings
+                ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
+                : interactive
+                  ? showBreakdown
+                    ? isBalance
+                      ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
+                      : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
+                    : unit === 'usd'
+                      ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
+                      : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
                   : unit === 'usd'
-                    ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
-                    : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
-                : unit === 'usd'
-                  ? 'Actual settled portfolio value over time'
-                  : 'Actual vault performance index during held intervals'
+                    ? 'Actual settled portfolio value over time'
+                    : 'Actual vault performance index during held intervals'
         }
         tabIndex={inspectDates ? 0 : undefined}
         aria-describedby={showBreakdown ? `${id}-breakdown` : point ? `${id}-tooltip` : undefined}
@@ -290,7 +300,9 @@ export function PerformanceTimeline({
                   : vaultMetric === 'pps'
                     ? 'Price per share index'
                     : isBalance
-                      ? 'Portfolio balance'
+                      ? tokenSymbol
+                        ? `${tokenSymbol} balance`
+                        : 'Portfolio balance'
                       : 'Growth Index'}
               </strong>
             </div>

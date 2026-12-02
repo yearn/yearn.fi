@@ -24,6 +24,7 @@ import {
   selectEvents,
   type TSettledAddressScopedContext
 } from '@/server/lib/holdings/services/settledHoldingsContext'
+import { getWrappedGovernance } from '@/server/lib/holdings/services/wrappedGovernance'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import { getWrappedVaultResults } from '@/server/lib/holdings/services/wrappedVaultResults'
 import { SUPPORTED_CHAINS } from '@/server/lib/holdings/types'
@@ -166,6 +167,9 @@ async function buildWrapped(
   })
   const returns = buildWrappedReturn(history, end, hasOpeningPosition)
   const usedChains = new Set(vaults.map((vault) => vault.chainId))
+  const governanceRequest = includeHighlights
+    ? getWrappedGovernance(addresses ?? [address], START, end).catch(() => null)
+    : undefined
   const highlights = async (): Promise<TWrappedHighlights> => {
     const deposits = new Map<string, NonNullable<TWrappedHighlights['goTo']>>()
     eventsInYear.forEach((event) => {
@@ -221,7 +225,13 @@ async function buildWrapped(
       : []
     return { depositChains, chainBalances, vaultBalances, vaultResults, goTo: ranking[0] ?? null }
   }
+  const [vaultHighlights, governance] = await Promise.all([
+    includeHighlights ? highlights() : undefined,
+    governanceRequest
+  ])
+  const recapHighlights = vaultHighlights ? { ...vaultHighlights, governance: governance ?? undefined } : undefined
   const issues = [
+    ...(governance === null ? ['Governance position history is unavailable.'] : []),
     ...(returns.partial
       ? ['Calendar-year return is partial because some vaults lack historical valuation data.']
       : !returns.isComplete
@@ -248,7 +258,7 @@ async function buildWrapped(
     ),
     return: returns,
     vaults,
-    ...(includeHighlights ? { highlights: await highlights() } : {}),
+    ...(recapHighlights ? { highlights: recapHighlights } : {}),
     activity: {
       deposits: monthly.reduce((sum, month) => sum + month.byType.deposits, 0),
       withdrawals: monthly.reduce((sum, month) => sum + month.byType.withdrawals, 0),

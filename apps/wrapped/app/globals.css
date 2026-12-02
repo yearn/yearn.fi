@@ -975,8 +975,7 @@ h1 {
   .entry-planet-type,
   .entry-orbit-token,
   .loader-symbol,
-  .loader-dots,
-  .slide {
+  .loader-dots {
     animation: none;
   }
 }

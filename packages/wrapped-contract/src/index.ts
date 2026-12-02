@@ -62,7 +62,27 @@ const localActivityHours = z
     }
   )
 export type TLocalActivityHours = z.infer<typeof localActivityHours>
+const governance = z.object({
+  symbols: z.array(z.string()),
+  snapshots: z.array(z.object({ date: z.iso.date(), values: z.array(finite.nullable()) })),
+  rewards: finite.nullable(),
+  ballots: z
+    .array(
+      z.object({
+        proposal: z.string(),
+        title: z.string().max(240).optional(),
+        deployment: performanceAddress,
+        wallet: performanceAddress,
+        timestamp: count,
+        yesPct: finite.min(0).max(100),
+        tx: z.string().regex(/^0x[a-fA-F0-9]{64}$/)
+      })
+    )
+    .nullable()
+})
+export type TWrappedGovernance = z.infer<typeof governance>
 const highlights = z.object({
+  governance: governance.optional(),
   vaultResults: vaultResults.optional(),
   depositChains: z.array(z.object({ id: count, name: z.string().max(80) })).max(30),
   vaultBalances: z

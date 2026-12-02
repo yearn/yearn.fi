@@ -16,10 +16,6 @@ function EarningsReveal({ card }: { card: TCard }) {
   useEffect(() => {
     if (amount === undefined || amount === 0) return
     const target = Math.abs(amount)
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setCount(target)
-      return
-    }
     const start = performance.now()
     const animate = (now: number) => {
       const progress = Math.min(1, (now - start) / 1350)
