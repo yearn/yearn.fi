@@ -4,12 +4,12 @@ import { injected, safe, walletConnect } from 'wagmi/connectors'
 export type TWalletOption = {
   id: string
   name: string
-  icon: string
+  icon?: string
   rdns?: string
   mobileLink: string
   qrLink?: string
   mobileQrLink?: string
-  downloadUrl: string
+  downloadUrl?: string
   androidDownloadUrl?: string
   desktopLink?: string
 }
@@ -96,6 +96,14 @@ export const CURATED_WALLETS: readonly TWalletOption[] = [
     desktopLink: 'ledgerlive://wc',
     qrLink: 'ledgerlive://wc',
     downloadUrl: 'https://www.ledger.com/ledger-live'
+  },
+  {
+    id: 'tangem',
+    name: 'Tangem Wallet',
+    icon: WALLET_ICONS.tangem,
+    mobileLink: 'tangem://wc',
+    downloadUrl: 'https://apps.apple.com/us/app/tangem-crypto-wallet/id1354868448',
+    androidDownloadUrl: 'https://play.google.com/store/apps/details?id=com.tangem.wallet'
   },
   {
     id: 'safeWalletConnect',

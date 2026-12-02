@@ -1,6 +1,15 @@
 'use client'
 
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { createPortal } from 'react-dom'
 
 export type TWalletSurfaceProps = {
@@ -9,6 +18,7 @@ export type TWalletSurfaceProps = {
   desktopTop?: string
   desktopWidth?: string
   dialogId: string
+  fillVisibleViewport?: boolean
   hideHeader?: boolean
   isOpen: boolean
   onBack?: () => void
@@ -18,6 +28,7 @@ export type TWalletSurfaceProps = {
   suspended?: boolean
   themeClassName?: string
   title: string
+  toolbar?: ReactNode
   triggerSelector?: string
 }
 
@@ -35,6 +46,7 @@ function OpenWalletSurface({
   desktopTop = '6rem',
   desktopWidth = '23rem',
   dialogId,
+  fillVisibleViewport = false,
   hideHeader = false,
   onBack,
   onClose,
@@ -43,6 +55,7 @@ function OpenWalletSurface({
   suspended = false,
   themeClassName = '',
   title,
+  toolbar,
   triggerSelector = '[data-wallet-drawer-trigger], [data-wallet-account-trigger], [data-mobile-nav-trigger]'
 }: Omit<TWalletSurfaceProps, 'isOpen'>) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -56,8 +69,8 @@ function OpenWalletSurface({
   )
   const titleId = useId()
   const [mobileViewport, setMobileViewport] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
-  const isCentered = placement === 'centered'
-  const isModal = isCentered || mobileViewport
+  const isCentered = placement === 'centered' && !fillVisibleViewport
+  const isModal = isCentered || mobileViewport || fillVisibleViewport
   closeRef.current = onClose
   restoreFocusRef.current = restoreFocus
 
@@ -68,6 +81,28 @@ function OpenWalletSurface({
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
   }, [])
+
+  // The keyboard can shrink or pan the visual viewport independently of the CSS layout viewport.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!fillVisibleViewport || !dialog) return
+    const viewport = window.visualViewport
+    const update = () => {
+      dialog.style.setProperty('--wallet-ui-viewport-top', `${Math.max(0, viewport?.offsetTop ?? 0)}px`)
+      dialog.style.setProperty('--wallet-ui-viewport-height', `${viewport?.height ?? window.innerHeight}px`)
+    }
+    update()
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+      dialog.style.removeProperty('--wallet-ui-viewport-top')
+      dialog.style.removeProperty('--wallet-ui-viewport-height')
+    }
+  }, [fillVisibleViewport])
 
   // Install dismissal and focus behavior only while this surface owns the browser focus.
   useEffect(() => {
@@ -180,13 +215,15 @@ function OpenWalletSurface({
             '--wallet-ui-desktop-width': desktopWidth
           } as CSSProperties
         }
-        className={`wallet-ui-panel fixed z-[10000] flex flex-col overflow-hidden border border-border bg-surface text-text-primary shadow-lg focus:outline-none ${
-          isCentered
-            ? 'inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[var(--wallet-ui-desktop-width)] max-w-[calc(100%-2rem)] rounded-2xl'
-            : 'inset-x-0 bottom-0 max-h-[calc(100svh-0.75rem)] rounded-t-2xl border-b-0 sm:inset-x-auto sm:top-[var(--wallet-ui-desktop-top)] sm:right-[var(--wallet-ui-desktop-right)] sm:bottom-auto sm:max-h-[calc(100svh-var(--wallet-ui-desktop-top)-1rem)] sm:w-[var(--wallet-ui-desktop-width)] sm:rounded-2xl sm:border-b'
+        className={`wallet-ui-panel fixed z-[10000] flex flex-col overflow-hidden bg-surface text-text-primary shadow-lg focus:outline-none ${
+          fillVisibleViewport
+            ? 'inset-x-0 top-[var(--wallet-ui-viewport-top,0px)] h-[var(--wallet-ui-viewport-height,100dvh)] pt-[env(safe-area-inset-top)]'
+            : isCentered
+              ? 'inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[var(--wallet-ui-desktop-width)] max-w-[calc(100%-2rem)] rounded-2xl border border-border'
+              : 'inset-x-0 bottom-0 max-h-[calc(100svh-0.75rem)] rounded-t-2xl border border-b-0 border-border sm:inset-x-auto sm:top-[var(--wallet-ui-desktop-top)] sm:right-[var(--wallet-ui-desktop-right)] sm:bottom-auto sm:max-h-[calc(100svh-var(--wallet-ui-desktop-top)-1rem)] sm:w-[var(--wallet-ui-desktop-width)] sm:rounded-2xl sm:border-b'
         }`}
       >
-        {!isCentered && (
+        {!isCentered && !fillVisibleViewport && (
           <div aria-hidden className="flex justify-center pt-2 sm:hidden">
             <span className="h-1 w-9 rounded-full bg-text-primary/15" />
           </div>
@@ -196,7 +233,7 @@ function OpenWalletSurface({
             {title}
           </h2>
         ) : (
-          <header className="flex items-center justify-between px-4 pt-3 pb-3">
+          <header className="flex shrink-0 items-center justify-between px-4 pt-3 pb-3">
             {onBack && (
               <button
                 type="button"
@@ -222,9 +259,10 @@ function OpenWalletSurface({
             </button>
           </header>
         )}
+        {toolbar && <div className="shrink-0 px-4 pb-3">{toolbar}</div>}
         <div
           data-wallet-content
-          className={`overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] ${hideHeader ? 'pt-4' : ''}`}
+          className={`min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] ${hideHeader ? 'pt-4' : ''}`}
         >
           {children}
         </div>

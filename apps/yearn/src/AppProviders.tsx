@@ -6,9 +6,9 @@ import { AppSettingsContextApp } from '@pages/vaults/contexts/useAppSettings'
 import { EnsoStatusProvider } from '@pages/vaults/contexts/useEnsoStatus'
 import { ChartStyleContextApp } from '@shared/contexts/useChartStyle'
 import { IndexedDB } from '@shared/contexts/useIndexedDB'
+import { TenderlyPanelProvider } from '@shared/contexts/useLocalForkPanel'
 import { WithNotifications } from '@shared/contexts/useNotifications'
 import { WithNotificationsActions } from '@shared/contexts/useNotificationsActions'
-import { TenderlyPanelProvider } from '@shared/contexts/useTenderlyPanel'
 import { WalletContextApp } from '@shared/contexts/useWallet'
 import { WalletVaultTotalsProvider } from '@shared/contexts/useWalletVaultTotals'
 import { Web3ContextApp } from '@shared/contexts/useWeb3'
@@ -27,10 +27,11 @@ import { useCallback, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { AppClientEffects } from '@/AppClientEffects'
 import { shouldLoadAppTokenLists } from '@/appRouteDataLoading'
-import { TenderlyControlPanel } from '@/components/shared/components/TenderlyControlPanel'
+import { TenderlyControlPanel } from '@/components/shared/components/LocalForkControlPanel'
 import { AGENT_WALLET_ID } from '@/config/agentWallet'
 import { wagmiConfig } from '@/config/wagmi'
 import { ChainsProvider } from '@/context/ChainsProvider'
+import { env } from '@/env'
 
 const bigintPrototype = BigInt.prototype as unknown as { toJSON?: () => string }
 if (!bigintPrototype.toJSON) {
@@ -74,6 +75,7 @@ export function AppProviders({ children }: { children: ReactNode }): ReactElemen
           <WalletDrawerProvider
             onAnalytics={onWalletAnalytics}
             additionalConnectorIds={additionalConnectorIds}
+            walletConnectProjectId={env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID}
             desktopTop="calc(var(--header-height) + 0.5rem)"
             desktopRight="max(1rem,calc((100vw - 1232px)/2 + 1rem))"
           >
