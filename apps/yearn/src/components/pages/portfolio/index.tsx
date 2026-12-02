@@ -38,6 +38,7 @@ import { useVaultWithStakingRewards } from '@pages/portfolio/hooks/useVaultWithS
 import {
   findBundleBySnapshot,
   normalizeSavedWallet,
+  PORTFOLIO_BUNDLE_STORAGE_KEY,
   parseBundleShare,
   parseSavedPortfolio,
   prependNewWallets,
@@ -3204,7 +3205,7 @@ function PortfolioPage(): ReactElement {
     TSavedPortfolio,
     TSavedPortfolio,
     false
-  >('yearn.fi/saved-portfolio-wallets', {
+  >(PORTFOLIO_BUNDLE_STORAGE_KEY, {
     defaultValue: EMPTY_SAVED_PORTFOLIO,
     initializeWithValue: false,
     parse: parseSavedPortfolio

@@ -53,11 +53,12 @@ describe('protocol return in-flight progress', () => {
     cacheMocks.getCachedProtocolReturnHistorySnapshot.mockResolvedValue(null)
     const context = createDeferred<TSettledAddressScopedContext>()
     const loadContext = vi.fn(() => context.promise)
+    const cacheState = vi.fn()
     const firstReporter = vi.fn()
     const secondReporter = vi.fn()
 
     const firstRequest = withHoldingsProgressReporter(firstReporter, () =>
-      getHoldingsProtocolReturnPortfolio(USER, '1y', undefined, loadContext)
+      getHoldingsProtocolReturnPortfolio(USER, '1y', undefined, loadContext, undefined, cacheState)
     )
     await vi.waitFor(() =>
       expect(firstReporter).toHaveBeenCalledWith(
@@ -68,7 +69,7 @@ describe('protocol return in-flight progress', () => {
     )
 
     const secondRequest = withHoldingsProgressReporter(secondReporter, () =>
-      getHoldingsProtocolReturnPortfolio(USER, '1y', undefined, loadContext)
+      getHoldingsProtocolReturnPortfolio(USER, '1y', undefined, loadContext, undefined, cacheState)
     )
 
     expect(secondReporter).toHaveBeenCalledWith(12, 'Fetching historical user data', 'Starting protocol return history')
@@ -76,6 +77,7 @@ describe('protocol return in-flight progress', () => {
     context.resolve(EMPTY_CONTEXT)
     await Promise.all([firstRequest, secondRequest])
 
+    expect(cacheState.mock.calls).toEqual([['miss'], ['shared']])
     expect(loadContext).toHaveBeenCalledTimes(1)
     expect(cacheMocks.getCachedProtocolReturnHistorySnapshot).toHaveBeenCalledTimes(1)
     expect(secondReporter).toHaveBeenCalledWith(

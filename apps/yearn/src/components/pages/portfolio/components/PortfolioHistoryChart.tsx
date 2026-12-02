@@ -1,5 +1,4 @@
 import { usePlausible } from '@hooks/usePlausible'
-import { toPortfolioGrowthContributionPoint } from '@pages/portfolio/utils/portfolioGrowthContributions'
 import type { ChartConfig } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import { ChartContainer, ChartTooltip } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import {
@@ -24,6 +23,7 @@ import { IconChevron } from '@shared/icons/IconChevron'
 import { cl, formatPercent, formatUSD, SELECTOR_BAR_STYLES } from '@shared/utils'
 import { getVaultName as getDisplayVaultName } from '@shared/utils/helpers'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
+import { toPortfolioGrowthContributionPoint } from '@yearn/wrapped-contract/growth-contributions'
 import Link from 'next/link'
 import type { ReactElement } from 'react'
 import { useEffect, useId, useMemo, useState } from 'react'
