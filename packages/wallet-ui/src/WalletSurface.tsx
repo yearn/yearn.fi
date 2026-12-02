@@ -7,11 +7,15 @@ export type TWalletSurfaceProps = {
   children: ReactNode
   desktopRight?: string
   desktopTop?: string
+  desktopWidth?: string
   dialogId: string
+  hideHeader?: boolean
   isOpen: boolean
   onBack?: () => void
   onClose: () => void
+  placement?: 'responsive' | 'centered'
   restoreFocus?: boolean | RefObject<boolean>
+  suspended?: boolean
   themeClassName?: string
   title: string
   triggerSelector?: string
@@ -19,7 +23,7 @@ export type TWalletSurfaceProps = {
 
 const MOBILE_QUERY = '(max-width: 639px)'
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 function isVisible(element: HTMLElement): boolean {
   return !element.closest('[inert], [hidden]') && element.checkVisibility?.({ checkVisibilityCSS: true }) !== false
@@ -29,10 +33,14 @@ function OpenWalletSurface({
   children,
   desktopRight = '1rem',
   desktopTop = '6rem',
+  desktopWidth = '23rem',
   dialogId,
+  hideHeader = false,
   onBack,
   onClose,
+  placement = 'responsive',
   restoreFocus = true,
+  suspended = false,
   themeClassName = '',
   title,
   triggerSelector = '[data-wallet-drawer-trigger], [data-wallet-account-trigger], [data-mobile-nav-trigger]'
@@ -48,6 +56,8 @@ function OpenWalletSurface({
   )
   const titleId = useId()
   const [mobileViewport, setMobileViewport] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
+  const isCentered = placement === 'centered'
+  const isModal = isCentered || mobileViewport
   closeRef.current = onClose
   restoreFocusRef.current = restoreFocus
 
@@ -61,9 +71,10 @@ function OpenWalletSurface({
 
   // Install dismissal and focus behavior only while this surface owns the browser focus.
   useEffect(() => {
+    if (suspended) return
     const previousOverflow = document.body.style.overflow
     const previousOverscroll = document.body.style.overscrollBehavior
-    const siblings = mobileViewport
+    const siblings = isModal
       ? Array.from(document.body.children)
           .filter((element): element is HTMLElement => element instanceof HTMLElement && element !== rootRef.current)
           .map((element) => ({ element, inert: element.inert }))
@@ -71,7 +82,7 @@ function OpenWalletSurface({
     siblings.forEach(({ element }) => {
       element.inert = true
     })
-    if (mobileViewport) {
+    if (isModal) {
       document.body.style.overflow = 'hidden'
       document.body.style.overscrollBehavior = 'none'
     }
@@ -81,11 +92,13 @@ function OpenWalletSurface({
       if (!(target instanceof Element) || dialogRef.current?.contains(target) || target.closest(triggerSelector)) {
         return
       }
-      // Let a clicked desktop control receive focus; a mobile backdrop returns to the trigger.
-      restoreFocusRef.current = mobileViewport
+      if (isModal) event.preventDefault()
+      // Let a clicked page control receive focus when dismissing a popover.
+      restoreFocusRef.current = isModal
       closeRef.current()
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -96,7 +109,7 @@ function OpenWalletSurface({
         return
       }
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (element) => isVisible(element) && element.getAttribute('aria-hidden') !== 'true'
+        (element) => element.tabIndex >= 0 && isVisible(element) && element.getAttribute('aria-hidden') !== 'true'
       )
       const first = focusable[0]
       const last = focusable.at(-1)
@@ -105,7 +118,7 @@ function OpenWalletSurface({
         (event.shiftKey && (document.activeElement === first || onDialog)) ||
         (!event.shiftKey && document.activeElement === last)
 
-      if (!mobileViewport) {
+      if (!isModal) {
         if (movesOutside) {
           event.preventDefault()
           const outsideControls = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
@@ -146,53 +159,72 @@ function OpenWalletSurface({
         trigger?.focus()
       }
     }
-  }, [mobileViewport, triggerSelector])
+  }, [isModal, suspended, triggerSelector])
 
   return createPortal(
-    <div ref={rootRef} className={themeClassName}>
-      {mobileViewport && <div aria-hidden className="wallet-ui-backdrop fixed inset-0 z-[9999] bg-modal-overlay" />}
+    <div ref={rootRef} className={themeClassName} hidden={suspended}>
+      {isModal && <div aria-hidden className="wallet-ui-backdrop fixed inset-0 z-[9999] bg-modal-overlay" />}
       <section
         id={dialogId}
         ref={dialogRef}
         data-wallet-drawer
+        data-centered={isCentered || undefined}
         role="dialog"
         tabIndex={-1}
-        aria-modal={mobileViewport || undefined}
+        aria-modal={isModal || undefined}
         aria-labelledby={titleId}
-        style={{ '--wallet-ui-desktop-right': desktopRight, '--wallet-ui-desktop-top': desktopTop } as CSSProperties}
-        className="wallet-ui-panel fixed inset-x-0 bottom-0 z-[10000] flex max-h-[calc(100svh-0.75rem)] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-surface text-text-primary shadow-lg focus:outline-none sm:inset-x-auto sm:top-[var(--wallet-ui-desktop-top)] sm:right-[var(--wallet-ui-desktop-right)] sm:bottom-auto sm:max-h-[calc(100svh-var(--wallet-ui-desktop-top)-1rem)] sm:w-[23rem] sm:rounded-2xl sm:border"
+        style={
+          {
+            '--wallet-ui-desktop-right': desktopRight,
+            '--wallet-ui-desktop-top': desktopTop,
+            '--wallet-ui-desktop-width': desktopWidth
+          } as CSSProperties
+        }
+        className={`wallet-ui-panel fixed z-[10000] flex flex-col overflow-hidden border border-border bg-surface text-text-primary shadow-lg focus:outline-none ${
+          isCentered
+            ? 'inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[var(--wallet-ui-desktop-width)] max-w-[calc(100%-2rem)] rounded-2xl'
+            : 'inset-x-0 bottom-0 max-h-[calc(100svh-0.75rem)] rounded-t-2xl border-b-0 sm:inset-x-auto sm:top-[var(--wallet-ui-desktop-top)] sm:right-[var(--wallet-ui-desktop-right)] sm:bottom-auto sm:max-h-[calc(100svh-var(--wallet-ui-desktop-top)-1rem)] sm:w-[var(--wallet-ui-desktop-width)] sm:rounded-2xl sm:border-b'
+        }`}
       >
-        <div aria-hidden className="flex justify-center pt-2 sm:hidden">
-          <span className="h-1 w-9 rounded-full bg-text-primary/15" />
-        </div>
-        <header className="flex items-center justify-between px-4 pt-3 pb-3">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="-ml-2 flex h-8 items-center gap-2 rounded-full px-2 text-sm font-medium text-text-secondary transition hover:bg-app hover:text-text-primary focus-visible:bg-app focus-visible:text-text-primary focus-visible:outline-none"
-            >
-              <span aria-hidden>{'<'}</span>
-              Back
-            </button>
-          )}
-          <h2 id={titleId} className={onBack ? 'sr-only' : 'text-base font-medium tracking-tight'}>
+        {!isCentered && (
+          <div aria-hidden className="flex justify-center pt-2 sm:hidden">
+            <span className="h-1 w-9 rounded-full bg-text-primary/15" />
+          </div>
+        )}
+        {hideHeader ? (
+          <h2 id={titleId} className="sr-only">
             {title}
           </h2>
-          <button
-            type="button"
-            aria-label={`Close ${title === 'Connect a wallet' ? 'wallet picker' : 'account panel'}`}
-            onClick={onClose}
-            className="flex size-8 items-center justify-center rounded-full text-text-secondary transition hover:bg-app hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current" strokeWidth="2">
-              <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-            </svg>
-          </button>
-        </header>
+        ) : (
+          <header className="flex items-center justify-between px-4 pt-3 pb-3">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="-ml-2 flex h-8 items-center gap-2 rounded-full px-2 text-sm font-medium text-text-secondary transition hover:bg-app hover:text-text-primary focus-visible:bg-app focus-visible:text-text-primary focus-visible:outline-none"
+              >
+                <span aria-hidden>{'<'}</span>
+                Back
+              </button>
+            )}
+            <h2 id={titleId} className={onBack ? 'sr-only' : 'text-base font-medium tracking-tight'}>
+              {title}
+            </h2>
+            <button
+              type="button"
+              aria-label={`Close ${title === 'Connect a wallet' ? 'wallet picker' : 'account panel'}`}
+              onClick={onClose}
+              className="flex size-8 items-center justify-center rounded-full text-text-secondary transition hover:bg-app hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current" strokeWidth="2">
+                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+              </svg>
+            </button>
+          </header>
+        )}
         <div
           data-wallet-content
-          className="overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          className={`overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] ${hideHeader ? 'pt-4' : ''}`}
         >
           {children}
         </div>
