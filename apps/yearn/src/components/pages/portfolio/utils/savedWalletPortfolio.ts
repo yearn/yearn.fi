@@ -1,4 +1,5 @@
 import type { TPortfolioBreakdownResponse } from '@pages/portfolio/types/api'
+import type { Address } from 'viem'
 import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
 
 export {
@@ -8,9 +9,18 @@ export {
   PORTFOLIO_BUNDLE_STORAGE_KEY,
   parseBundleShare,
   parsePortfolioBundles,
+  parseSavedPortfolio,
   parseSavedWallets,
-  type TPortfolioBundle
+  type TPortfolioBundle,
+  type TSavedPortfolio,
+  type TWalletNames
 } from '@yearn/wallet-ui/portfolioBundles'
+
+export function prependNewWallets(wallets: Address[], additions: Address[]): Address[] {
+  const existing = new Set(wallets)
+  const newWallets = [...new Set(additions)].filter((wallet) => !existing.has(wallet))
+  return newWallets.length ? [...newWallets, ...wallets] : wallets
+}
 
 type TPositionValue = { address: string; value: number | null }
 type TVaultPosition = {

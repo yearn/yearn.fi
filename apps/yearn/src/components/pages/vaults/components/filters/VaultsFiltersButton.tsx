@@ -1,3 +1,4 @@
+import { toolbarButtonClassName } from '@shared/components/toolbarButtonStyles'
 import { IconFilter } from '@shared/icons/IconFilter'
 import { cl } from '@shared/utils'
 import type { ReactElement } from 'react'
@@ -14,8 +15,8 @@ export function VaultsFiltersButton({ filtersCount, onClick }: TVaultsFiltersBut
     <button
       type={'button'}
       className={cl(
-        'relative flex shrink-0 items-center justify-center gap-1 overflow-visible border rounded-lg h-10 w-[34px] py-2 text-sm font-medium bg-surface transition-colors min-[1075px]:w-auto min-[1075px]:px-4',
-        isActive ? 'border-primary/50 text-primary' : 'border-border text-text-secondary hover:text-text-primary'
+        toolbarButtonClassName,
+        'relative w-[34px] gap-1 overflow-visible py-2 data-[active=true]:border-primary/50 data-[active=true]:text-primary min-[1075px]:w-auto min-[1075px]:px-4'
       )}
       onClick={onClick}
       data-active={isActive}
