@@ -35,6 +35,7 @@ import {
   YBOLD_VAULT_ADDRESS
 } from '@pages/vaults/domain/normalizeVault'
 import { buildSnapshotBackedVault } from '@pages/vaults/domain/snapshotBackedVault'
+import { isUnendorsedVault, UNENDORSED_VAULT_WARNING_MESSAGE } from '@pages/vaults/domain/vaultEndorsement'
 import { getVaultWidgetActions, isListedMigrationTarget } from '@pages/vaults/domain/vaultMigration'
 import {
   getNonYearnAcknowledgementStorageKey,
@@ -763,9 +764,14 @@ function Index(): ReactElement | null {
     isYBold && vaultShareBalance > 0n
       ? 'You have unstaked yBOLD. Click the button to the right to stake your yBOLD to earn yield.'
       : null
-  const shouldShowNonYearnVaultAlert = useMemo(() => {
+  const isNonYearnVault = useMemo(() => {
     return isNonYearnErc4626Vault({ vault: metadataVault ?? snapshotBackedVault })
   }, [metadataVault, snapshotBackedVault])
+  const shouldShowNonYearnVaultAlert =
+    isNonYearnVault || isUnendorsedVault({ chainId, address: params.address, snapshot: snapshotVault })
+  const nonYearnVaultAlertMessage = isNonYearnVault
+    ? NON_YEARN_ERC4626_WARNING_MESSAGE
+    : UNENDORSED_VAULT_WARNING_MESSAGE
   const [hasAcknowledgedNonYearnVault, setHasAcknowledgedNonYearnVault] = useSessionStorage(
     getNonYearnAcknowledgementStorageKey(chainId, params.address ?? ''),
     false
@@ -1161,7 +1167,7 @@ function Index(): ReactElement | null {
             currentVault={currentVault}
             vaultAddresses={vaultAddresses}
             additionalFeaturesContent={additionalFeaturesContent}
-            isNonYearnVault={shouldShowNonYearnVaultAlert}
+            isNonYearnVault={isNonYearnVault}
           />
         )
       },
@@ -1193,7 +1199,7 @@ function Index(): ReactElement | null {
     pendingTimelockItems,
     sectionRefs,
     shouldRenderDesktopCharts,
-    shouldShowNonYearnVaultAlert,
+    isNonYearnVault,
     snapshotVault?.inceptTime,
     detailUserHistoryVaults,
     vaultAddresses
@@ -1537,7 +1543,7 @@ function Index(): ReactElement | null {
   const ungatedWidgetActions = widgetActions.filter((action) => !isWidgetActionGated(action))
   const shouldCollapseWidgetDetails = isCompactWidget
   const mobileListKind = deriveListKind(resolvedCurrentVault)
-  const mobileProductTypeLabel = getProductTypeLabel(mobileListKind, shouldShowNonYearnVaultAlert)
+  const mobileProductTypeLabel = getProductTypeLabel(mobileListKind, isNonYearnVault)
   const widgetModeLabel = getWidgetModeLabel(resolvedWidgetMode)
   const collapsedWidgetTitle = isWidgetWalletOpen ? 'My Info' : widgetModeLabel
   const liveYBoldStakePrefillAmount = isYBold
@@ -1762,7 +1768,8 @@ function Index(): ReactElement | null {
               <div ref={compressedHeaderMeasureRef}>
                 <VaultDetailsHeaderPresentation
                   currentVault={currentVault}
-                  isNonYearnVault={shouldShowNonYearnVaultAlert}
+                  isNonYearnVault={isNonYearnVault}
+                  showAddressInName={shouldShowNonYearnVaultAlert}
                   depositedValue={vaultUserData.depositedValue}
                   yvUsdApyVariant={yvUsdApyVariant}
                   isCompressed={true}
@@ -1807,7 +1814,8 @@ function Index(): ReactElement | null {
           >
             <VaultDetailsHeader
               currentVault={currentVault}
-              isNonYearnVault={shouldShowNonYearnVaultAlert}
+              isNonYearnVault={isNonYearnVault}
+              showAddressInName={shouldShowNonYearnVaultAlert}
               depositedValue={vaultUserData.depositedValue}
               yvUsdApyVariant={yvUsdApyVariant}
               isCollapsibleMode={isCollapsibleMode}
@@ -1882,7 +1890,7 @@ function Index(): ReactElement | null {
                 ) : null}
                 <VaultsListChip
                   label={mobileProductTypeLabel}
-                  tooltipDescription={getProductTypeDescription(mobileListKind, shouldShowNonYearnVaultAlert)}
+                  tooltipDescription={getProductTypeDescription(mobileListKind, isNonYearnVault)}
                 />
               </div>
             </div>
@@ -1916,7 +1924,7 @@ function Index(): ReactElement | null {
           ) : null}
 
           {shouldShowNonYearnVaultAlert ? (
-            <VaultWarningAlert message={NON_YEARN_ERC4626_WARNING_MESSAGE} className="px-4 py-3" />
+            <VaultWarningAlert message={nonYearnVaultAlertMessage} className="px-4 py-3" />
           ) : null}
 
           {yBoldUnstakedAlertMessage ? (
@@ -2051,7 +2059,7 @@ function Index(): ReactElement | null {
             ) : null}
 
             {shouldShowNonYearnVaultAlert ? (
-              <VaultWarningAlert message={NON_YEARN_ERC4626_WARNING_MESSAGE} className="px-6 py-4" />
+              <VaultWarningAlert message={nonYearnVaultAlertMessage} className="px-6 py-4" />
             ) : null}
 
             {yBoldUnstakedAlertMessage ? (

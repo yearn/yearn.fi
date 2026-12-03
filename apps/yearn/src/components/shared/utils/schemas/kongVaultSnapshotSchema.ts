@@ -221,8 +221,18 @@ const snapshotMigrationSchema = z
   .optional()
   .default({ target: zeroAddress, contract: zeroAddress, available: false })
 
+// type, kind and category default to '' below, so record whether Kong sent them before the defaults apply.
+const withClassificationFlag = (meta: unknown): unknown => {
+  if (typeof meta !== 'object' || meta === null) {
+    return meta
+  }
+  const { type, kind, category } = meta as Record<string, unknown>
+  return { ...meta, hasClassification: [type, kind, category].every((value) => typeof value === 'string') }
+}
+
 const snapshotMetaSchema = z
   .object({
+    hasClassification: z.boolean().optional(),
     kind: z.string().optional().default('').catch(''),
     name: z.string().optional().default('').catch(''),
     type: z.string().optional().default('').catch(''),
@@ -230,6 +240,7 @@ const snapshotMetaSchema = z
     address: addressSchema.optional(),
     chainId: z.number().optional(),
     category: z.string().optional().default('').catch(''),
+    inclusion: z.record(z.string(), z.boolean()).optional().catch(undefined),
     isHidden: z.boolean().optional().default(false).catch(false),
     uiNotice: z.string().optional().default('').catch(''),
     isBoosted: z.boolean().optional().default(false).catch(false),
@@ -284,6 +295,8 @@ export const kongVaultSnapshotSchema = z
     chainId: z.number(),
     apiVersion: z.string().optional().nullable(),
     inceptTime: nullableNumberSchema.optional().catch(null),
+    governance: z.string().nullable().optional().catch(null),
+    registry: z.string().nullable().optional().catch(null),
     name: z.string().optional().default('').catch(''),
     symbol: z.string().optional().default('').catch(''),
     decimals: decimalsSchema.optional().catch(18),
@@ -294,7 +307,7 @@ export const kongVaultSnapshotSchema = z
     tvl: snapshotTvlSchema,
     fees: snapshotFeesSchema,
     risk: snapshotRiskSchema,
-    meta: snapshotMetaSchema.optional(),
+    meta: z.preprocess(withClassificationFlag, snapshotMetaSchema.optional()),
     performance: snapshotPerformanceSchema.optional().default({}),
     composition: z.array(snapshotCompositionSchema).optional().default([]),
     debts: z.array(snapshotDebtSchema).optional().default([]),

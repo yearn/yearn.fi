@@ -159,12 +159,14 @@ function VaultHeaderIdentity({
   currentVault: currentVaultInput,
   isCompressed,
   isNonYearnVault = false,
+  showAddressInName = isNonYearnVault,
   className,
   includeTourAttributes = true
 }: {
   currentVault: TKongVaultInput
   isCompressed: boolean
   isNonYearnVault?: boolean
+  showAddressInName?: boolean
   className?: string
   includeTourAttributes?: boolean
 }): ReactElement {
@@ -196,7 +198,7 @@ function VaultHeaderIdentity({
   const vaultName = getVaultHeadingName({
     name: getVaultName(currentVault),
     address: toAddress(currentVault.address),
-    isNonYearnVault
+    isNonYearnVault: showAddressInName
   })
   const tokenLogoSize = getVaultLogoSize({ isCompressed })
   const tokenLogoContainerSizeClassName = getVaultLogoContainerSizeClassName({ isCompressed })
@@ -1112,6 +1114,7 @@ type TVaultDetailsHeaderBaseProps = {
   hideBreadcrumbs?: boolean
   hasActionFooter?: boolean
   isNonYearnVault?: boolean
+  showAddressInName?: boolean
 }
 
 type TVaultDetailsHeaderPresentationProps = TVaultDetailsHeaderBaseProps & {
@@ -1137,6 +1140,7 @@ export function VaultDetailsHeaderPresentation({
   hideBreadcrumbs = false,
   hasActionFooter = false,
   isNonYearnVault = false,
+  showAddressInName = isNonYearnVault,
   isCompressed,
   includeTourAttributes = true
 }: TVaultDetailsHeaderPresentationProps): ReactElement {
@@ -1185,6 +1189,7 @@ export function VaultDetailsHeaderPresentation({
                   currentVault={currentVault}
                   isCompressed={isCompressed}
                   isNonYearnVault={isNonYearnVault}
+                  showAddressInName={showAddressInName}
                   className={'min-w-0 flex-[5] pl-6'}
                   includeTourAttributes={includeTourAttributes}
                 />
@@ -1222,6 +1227,7 @@ export function VaultDetailsHeaderPresentation({
                 currentVault={currentVault}
                 isCompressed={isCompressed}
                 isNonYearnVault={isNonYearnVault}
+                showAddressInName={showAddressInName}
                 className={'md:w-[20%] md:min-w-[300px] md:max-w-[420px] md:flex-none'}
                 includeTourAttributes={includeTourAttributes}
               />
@@ -1234,6 +1240,7 @@ export function VaultDetailsHeaderPresentation({
               currentVault={currentVault}
               isCompressed={isCompressed}
               isNonYearnVault={isNonYearnVault}
+              showAddressInName={showAddressInName}
               className={'md:row-start-2 min-[1101px]:col-span-2'}
               includeTourAttributes={includeTourAttributes}
             />
