@@ -236,6 +236,9 @@ export function usePortfolioHistoryBundle(
   return {
     balance: {
       data: balanceData,
+      cashFlows: currentData?.balance.cashFlows,
+      openingNetDeposits: currentData?.balance.openingNetDeposits,
+      netDepositsExcludedVaultCount: currentData?.balance.netDepositsExcludedVaultCount,
       denomination: currentData?.balance.denomination ?? denomination,
       timeframe: currentData?.balance.timeframe ?? timeframe,
       isLoading: historyIsLoading,

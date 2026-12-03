@@ -234,6 +234,13 @@ export interface HoldingsPnLSimpleHistoryFamilySeries {
   dataPoints: HoldingsPnLSimpleHistoryFamilyPoint[]
 }
 
+export type THoldingsDailyCashFlow = {
+  date: string
+  inflow: number
+  outflow: number
+  isComplete: boolean
+}
+
 export interface HoldingsPnLSimpleHistoryResponse {
   address: string
   version: 'all'
@@ -295,12 +302,17 @@ export interface HoldingsPortfolioGrowthResponse {
   vaults: HoldingsPortfolioGrowthVault[]
 }
 
-export interface HoldingsProtocolReturnPortfolioResponse {
+type TPortfolioCashFlows = {
+  lifetimeCashFlowsUsd?: THoldingsDailyCashFlow[]
+  cashFlowCoverage?: { excludedVaultCount: number; hasIncludedVaults: boolean }
+}
+
+export interface HoldingsProtocolReturnPortfolioResponse extends TPortfolioCashFlows {
   protocolReturn: HoldingsPnLSimpleHistoryResponse
   growth: HoldingsPortfolioGrowthResponse
 }
 
-type TProtocolReturnHistoryCalculation = {
+type TProtocolReturnHistoryCalculation = TPortfolioCashFlows & {
   response: HoldingsPnLSimpleHistoryResponse
   growth: HoldingsPortfolioGrowthResponse
   vaults: TProtocolReturnVaultFilter[]
@@ -1917,6 +1929,125 @@ function normalizeStakingWrapperEvents(txFamilyEvents: TRawPnlEvent[], userAddre
   return remainingEvents
 }
 
+function getNormalizedSimpleEvents(events: TRawPnlEvent[], userAddress: string): TRawPnlEvent[] {
+  return groupEventsByTransaction(buildEffectiveSimpleEvents(events, userAddress)).flatMap((txEvents) =>
+    sortEvents(
+      groupTransactionEventsByFamily(txEvents).flatMap((familyEvents) =>
+        normalizeStakingWrapperEvents(familyEvents, userAddress)
+      )
+    )
+  )
+}
+
+function getCashFlowValueUsd(
+  event: TRawPnlEvent,
+  metadata: Map<string, VaultMetadata>,
+  ppsData: Map<string, Map<number, number>>,
+  priceData: Map<string, Map<number, number>>
+): number | null {
+  const vaultKey = toVaultKey(event.chainId, event.familyVaultAddress)
+  const vault = metadata.get(vaultKey)
+  if (!vault) {
+    return null
+  }
+
+  const valuation = resolveNestedVaultValuation({
+    chainId: event.chainId,
+    vaultAddress: event.familyVaultAddress,
+    vaultMetadata: metadata,
+    ppsData,
+    timestamp: event.blockTimestamp
+  })
+  const priceTimestamp = Math.floor(event.blockTimestamp / RECEIPT_PRICE_BUCKET_SECONDS) * RECEIPT_PRICE_BUCKET_SECONDS
+  const quote = getExitPriceUsd(event.chainId, valuation.terminalAsset?.address ?? null, priceData, priceTimestamp)
+  if (quote === null || valuation.missingMetadata) {
+    return null
+  }
+
+  if (event.kind === 'transfer') {
+    return isValidPps(valuation.pricePerShare)
+      ? formatAmount(event.shares, vault.decimals) * valuation.pricePerShare * quote
+      : null
+  }
+
+  const direct = valueDepositOrWithdrawalEvent(event, {
+    assetDecimals: vault.token.decimals,
+    shareDecimals: vault.decimals,
+    ppsMap: ppsData.get(vaultKey),
+    useDailyPps: false
+  })
+  return !direct.missingPps && isValidPps(valuation.underlyingToTerminalRate)
+    ? direct.underlying * valuation.underlyingToTerminalRate * quote
+    : null
+}
+
+function buildPortfolioCashFlowsUsd(args: {
+  events: TRawPnlEvent[]
+  userAddress: string
+  metadata: Map<string, VaultMetadata>
+  ppsData: Map<string, Map<number, number>>
+  priceData: Map<string, Map<number, number>>
+}): TPortfolioCashFlows {
+  const excludedVaults = new Set<string>()
+  const valuedEvents = new Map<TRawPnlEvent, { vaultKey: string; value: number }>()
+  args.events.forEach((event) => {
+    if (event.shares <= ZERO || (event.kind === 'transfer' && event.sender === event.receiver)) {
+      return
+    }
+
+    const vaultKey = toVaultKey(event.chainId, event.familyVaultAddress)
+    const value = getCashFlowValueUsd(event, args.metadata, args.ppsData, args.priceData)
+    if (value === null || !Number.isFinite(value) || value <= 0) {
+      excludedVaults.add(vaultKey)
+      return
+    }
+    valuedEvents.set(event, { vaultKey, value })
+  })
+
+  // Keep coverage fixed across the timeline and match vault moves within that coverage.
+  const includedEvents = Array.from(valuedEvents).flatMap(([event, { vaultKey }]) =>
+    excludedVaults.has(vaultKey) ? [] : [event]
+  )
+  const daily = new Map<string, THoldingsDailyCashFlow>()
+  groupEventsByTransaction(includedEvents).forEach((events) => {
+    const firstEvent = events[0]
+    if (!firstEvent) {
+      return
+    }
+    const date = timestampToDateString(firstEvent.blockTimestamp)
+
+    const transaction = { inflow: 0, outflow: 0 }
+    const grossByVault = new Map<string, number>()
+    events.forEach((event) => {
+      const { vaultKey, value } = valuedEvents.get(event)!
+      const direction = isReceiptEvent(event, args.userAddress) ? 'inflow' : 'outflow'
+      transaction[direction] += value
+      grossByVault.set(vaultKey, (grossByVault.get(vaultKey) ?? 0) + value)
+    })
+
+    // Only offset opposite flows between distinct vaults in the same transaction.
+    const gross = transaction.inflow + transaction.outflow
+    const largestVaultGross = Math.max(0, ...grossByVault.values())
+    const internal = Math.min(transaction.inflow, transaction.outflow, Math.max(0, gross - largestVaultGross))
+    const inflow = transaction.inflow - internal
+    const outflow = transaction.outflow - internal
+    if (inflow === 0 && outflow === 0) {
+      return
+    }
+
+    const day = daily.get(date) ?? { date, inflow: 0, outflow: 0, isComplete: true }
+    day.inflow += inflow
+    day.outflow += outflow
+    daily.set(date, day)
+  })
+  return {
+    lifetimeCashFlowsUsd: [...daily.values()],
+    ...(excludedVaults.size > 0
+      ? { cashFlowCoverage: { excludedVaultCount: excludedVaults.size, hasIncludedVaults: includedEvents.length > 0 } }
+      : {})
+  }
+}
+
 function getProtocolReturnTimestamps(events: TRawPnlEvent[], timeframe: '1y' | 'all'): number[] {
   if (timeframe === '1y') {
     return generateDailyTimestamps(holdingsConfig.historyDays, 1).map((timestamp) => toSettledDayTimestamp(timestamp))
@@ -2426,7 +2557,7 @@ function buildPortfolioGrowth(
 function normalizeProtocolReturnPortfolioResponse(
   response: HoldingsProtocolReturnPortfolioResponse
 ): HoldingsProtocolReturnPortfolioResponse {
-  return {
+  const normalized = {
     ...response,
     growth: {
       ...response.growth,
@@ -2440,6 +2571,12 @@ function normalizeProtocolReturnPortfolioResponse(
       }))
     }
   }
+
+  if ('chartTransactions' in response.protocolReturn) {
+    const { chartTransactions: _chartTransactions, ...protocolReturn } = response.protocolReturn
+    return { ...normalized, protocolReturn }
+  }
+  return normalized
 }
 
 function buildSummary(vaults: HoldingsPnLSimpleVault[]): HoldingsPnLSimpleResponse['summary'] {
@@ -2565,8 +2702,6 @@ function calculateProtocolReturnHistorySeries(
   excludedVaultKeys: TGrowthExclusions
 } {
   const userAddress = lowerCaseAddress(args.userAddress)
-  const effectiveEvents = buildEffectiveSimpleEvents(args.events, userAddress)
-  const groupedTransactions = groupEventsByTransaction(effectiveEvents)
   const ledgers = new Map<string, TProtocolReturnLedger>()
   const state = {
     initialized: false,
@@ -2587,15 +2722,8 @@ function calculateProtocolReturnHistorySeries(
     ethPriceData: args.ethPriceData ?? new Map<number, number>(),
     useDailyPpsForFlows: true
   }
-  const normalizedEvents = groupedTransactions.flatMap((txEvents) =>
-    sortEvents(
-      groupTransactionEventsByFamily(txEvents).flatMap((familyEvents) =>
-        normalizeStakingWrapperEvents(familyEvents, userAddress)
-      )
-    )
-  )
   const timeline: Array<{ timestamp: number; event: TRawPnlEvent | null }> = [
-    ...normalizedEvents
+    ...getNormalizedSimpleEvents(args.events, userAddress)
       .filter((event) => event.blockTimestamp <= (args.timestamps.at(-1) ?? 0))
       .map((event) => ({ timestamp: event.blockTimestamp, event })),
     ...args.timestamps.map((timestamp) => ({ timestamp, event: null }))
@@ -3103,6 +3231,16 @@ async function calculateHoldingsProtocolReturnHistory(
   const { recommendedGrowthDisplay, recommendedGrowthDisplayReason } =
     resolveRecommendedGrowthDisplay(openBaselineCompositionUsd)
   const generatedAt = new Date().toISOString()
+  const normalizedAddress = lowerCaseAddress(userAddress)
+  const cashFlows = requestedVaults
+    ? {}
+    : buildPortfolioCashFlowsUsd({
+        events: getNormalizedSimpleEvents(settledEvents, normalizedAddress),
+        userAddress: normalizedAddress,
+        metadata: vaultMetadata,
+        ppsData: settledContext.ppsData,
+        priceData: fetchedPriceData
+      })
 
   debugLog('protocol-return-history', 'completed holdings protocol return history calculation', {
     timeframe,
@@ -3156,6 +3294,7 @@ async function calculateHoldingsProtocolReturnHistory(
       familySeries
     },
     growth: buildPortfolioGrowth(finalVaults, generatedAt, assetPricesUsd),
+    ...cashFlows,
     vaults: ppsIdentifiers,
     failedPriceBatches: receiptPriceResult.failedBatches + ethPriceResult.failedBatches,
     failedPpsVaults: getPpsFetchFailedVaults(settledContext.ppsData),
@@ -3195,7 +3334,13 @@ export async function getHoldingsProtocolReturnPortfolio(
       settledDate
     )
 
-    if (cached?.settledDate === settledDate) {
+    // Older snapshots can still seed the calculation when portfolio cash flows need backfilling.
+    if (
+      cached?.settledDate === settledDate &&
+      (requestedVaults ||
+        cached.response.protocolReturn.summary.totalVaults === 0 ||
+        cached.response.lifetimeCashFlowsUsd?.every((flow) => flow.isComplete))
+    ) {
       const normalizedCachedResponse = normalizeProtocolReturnPortfolioResponse(cached.response)
       reportHoldingsProgress(
         94,
@@ -3236,7 +3381,9 @@ export async function getHoldingsProtocolReturnPortfolio(
     }
     const compactResponse = normalizeProtocolReturnPortfolioResponse({
       protocolReturn: compactProtocolReturn,
-      growth: calculation.growth
+      growth: calculation.growth,
+      ...(calculation.lifetimeCashFlowsUsd ? { lifetimeCashFlowsUsd: calculation.lifetimeCashFlowsUsd } : {}),
+      ...(calculation.cashFlowCoverage ? { cashFlowCoverage: calculation.cashFlowCoverage } : {})
     })
     const failedUpstreamFetches =
       calculation.failedPriceBatches + calculation.failedPpsVaults + calculation.failedMetadataVaults

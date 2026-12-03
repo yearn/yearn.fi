@@ -642,6 +642,9 @@ describe('getHoldingsProtocolReturnHistory', () => {
     const exitTimestamp = depositTimestamp + 2 * day
     const firstHistoryTimestamp = depositTimestamp + day + 1
     const finalHistoryTimestamp = exitTimestamp + day + 1
+    timestampToDateStringMock.mockImplementation((timestamp: number) =>
+      new Date(timestamp * 1_000).toISOString().slice(0, 10)
+    )
     const events = [
       { ...event, blockTimestamp: depositTimestamp },
       {
@@ -695,10 +698,93 @@ describe('getHoldingsProtocolReturnHistory', () => {
     expect(response.protocolReturn.dataPoints.at(-1)?.growthWeightUsd).toBeCloseTo(20)
     expect(response.protocolReturn.dataPoints.at(-1)?.growthWeightEth).toBeCloseTo(20)
     expect(response.protocolReturn.dataPoints.at(-1)?.growthIndex).toBeCloseTo(120)
+    expect(response.protocolReturn).not.toHaveProperty('chartTransactions')
+    expect(response.lifetimeCashFlowsUsd).toEqual([
+      {
+        date: new Date(depositTimestamp * 1_000).toISOString().slice(0, 10),
+        inflow: 100,
+        outflow: 0,
+        isComplete: true
+      },
+      { date: new Date(exitTimestamp * 1_000).toISOString().slice(0, 10), inflow: 0, outflow: 180, isComplete: true }
+    ])
     const receiptPrices = deriveNestedVaultAssetPriceDataMock.mock.calls[0]?.[0].priceData.get(ASSET_PRICE_KEY)
     expect(receiptPrices.has(finalHistoryTimestamp)).toBe(false)
     const exitPrices = deriveNestedVaultAssetPriceDataMock.mock.calls[1]?.[0].priceData.get(ASSET_PRICE_KEY)
     expect(exitPrices.has(finalHistoryTimestamp)).toBe(false)
+  })
+
+  it.each([false, true])('offsets vault moves within the included vaults (missing price: %s)', async (missingPrice) => {
+    const firstDay = EVENT_RECEIPT_DAY_TIMESTAMP
+    const secondDay = firstDay + 86_400
+    const thirdDay = secondDay + 86_400
+    const formatDate = (timestamp: number): string => new Date(timestamp * 1_000).toISOString().slice(0, 10)
+    timestampToDateStringMock.mockImplementation(formatDate)
+    generateDailyTimestampsMock.mockReturnValue([firstDay, secondDay, thirdDay])
+
+    const secondVault = { vaultAddress: NESTED_VAULT, familyVaultAddress: NESTED_VAULT }
+    const withdrawal = { ...event, kind: 'withdrawal' as const, blockTimestamp: secondDay, blockNumber: 2 }
+    const events: TRawPnlEvent[] = [
+      { ...event, blockTimestamp: firstDay } as TRawPnlEvent,
+      { ...withdrawal, id: 'move-out', transactionHash: '0xmove', shares: 30n * ONE, assets: 30n * ONE },
+      {
+        ...withdrawal,
+        ...secondVault,
+        id: 'move-in',
+        kind: 'deposit',
+        transactionHash: '0xmove',
+        shares: 30n * ONE,
+        assets: 30n * ONE
+      },
+      {
+        ...withdrawal,
+        ...secondVault,
+        id: 'external-deposit',
+        kind: 'deposit',
+        transactionHash: '0xdeposit2',
+        shares: 20n * ONE,
+        assets: 20n * ONE
+      },
+      { ...withdrawal, id: 'external-withdraw', transactionHash: '0xout', shares: 5n * ONE, assets: 5n * ONE },
+      ...(missingPrice
+        ? [{ ...withdrawal, id: 'unpriced-withdraw', transactionHash: '0xunpriced', blockTimestamp: thirdDay }]
+        : [])
+    ]
+    const vaultIdentifiers = [...settledContext.selectedVaultIdentifiers, { chainId: 1, vaultAddress: NESTED_VAULT }]
+    const context = {
+      ...settledContext,
+      vaultMetadata: new Map([...metadata, [NESTED_VAULT_KEY, { ...metadata.get(VAULT_KEY)!, address: NESTED_VAULT }]]),
+      ppsData: new Map([...settledContext.ppsData, [NESTED_VAULT_KEY, new Map([[firstDay, 1]])]])
+    }
+    getVaultIdentifiersMock.mockReturnValue(vaultIdentifiers)
+    getSettledAddressScopedContextMock.mockResolvedValue(context)
+    getSettledPpsContextMock.mockResolvedValue(context)
+    selectEventsMock.mockReturnValue({ events, vaultIdentifiers })
+    const prices = new Map([
+      [firstDay, 1],
+      [secondDay, 1]
+    ])
+    fetchHistoricalPricesForTokenTimestampsMock.mockResolvedValue(
+      new Map([
+        [ASSET_PRICE_KEY, prices],
+        [WETH_PRICE_KEY, prices]
+      ])
+    )
+
+    const { getHoldingsProtocolReturnPortfolio } = await import('@/server/lib/holdings/services/pnlSimple')
+    const response = await getHoldingsProtocolReturnPortfolio(USER, '1y')
+
+    expect(response.lifetimeCashFlowsUsd).toEqual(
+      missingPrice
+        ? [{ date: formatDate(secondDay), inflow: 50, outflow: 0, isComplete: true }]
+        : [
+            { date: formatDate(firstDay), inflow: 100, outflow: 0, isComplete: true },
+            { date: formatDate(secondDay), inflow: 20, outflow: 5, isComplete: true }
+          ]
+    )
+    expect(response.cashFlowCoverage).toEqual(
+      missingPrice ? { excludedVaultCount: 1, hasIncludedVaults: true } : undefined
+    )
   })
 
   it.each([undefined, 0, Number.NaN])(
@@ -886,6 +972,7 @@ describe('getHoldingsProtocolReturnHistory', () => {
         dataPoints: [],
         familySeries: []
       },
+      lifetimeCashFlowsUsd: [],
       growth: {
         generatedAt,
         summary: {
@@ -926,7 +1013,7 @@ describe('getHoldingsProtocolReturnHistory', () => {
     })
   })
 
-  it('serves the settled protocol return history snapshot before loading wallet events', async () => {
+  it('serves settled history from cache with legacy chart transactions removed', async () => {
     const loadSettledContext = vi.fn(async () => settledContext)
     const cachedResponse = {
       address: USER,
@@ -946,14 +1033,18 @@ describe('getHoldingsProtocolReturnHistory', () => {
       familySeries: []
     }
     getCachedProtocolReturnHistoryMock.mockResolvedValue({
-      protocolReturn: cachedResponse,
+      protocolReturn: {
+        ...cachedResponse,
+        chartTransactions: [{ date: '2026-07-14', txHash: '0xdeposit', action: 'deposit', amount: 1, symbol: 'TST' }]
+      },
+      lifetimeCashFlowsUsd: [],
       growth: emptyGrowthResponse(cachedResponse.generatedAt)
     })
 
     const { getHoldingsProtocolReturnHistory } = await import('./pnlSimple')
     const response = await getHoldingsProtocolReturnHistory(USER, '1y', undefined, loadSettledContext)
 
-    expect(response).toBe(cachedResponse)
+    expect(response).toEqual(cachedResponse)
     expect(loadSettledContext).not.toHaveBeenCalled()
     expect(getSettledPpsContextMock).not.toHaveBeenCalled()
     expect(saveCachedProtocolReturnHistoryMock).not.toHaveBeenCalled()
