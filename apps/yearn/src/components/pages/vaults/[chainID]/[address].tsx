@@ -35,6 +35,7 @@ import {
   YBOLD_VAULT_ADDRESS
 } from '@pages/vaults/domain/normalizeVault'
 import { buildSnapshotBackedVault } from '@pages/vaults/domain/snapshotBackedVault'
+import { isUnendorsedVault, UNENDORSED_VAULT_WARNING_MESSAGE } from '@pages/vaults/domain/vaultEndorsement'
 import { getVaultWidgetActions, isListedMigrationTarget } from '@pages/vaults/domain/vaultMigration'
 import {
   getNonYearnAcknowledgementStorageKey,
@@ -763,9 +764,14 @@ function Index(): ReactElement | null {
     isYBold && vaultShareBalance > 0n
       ? 'You have unstaked yBOLD. Click the button to the right to stake your yBOLD to earn yield.'
       : null
-  const shouldShowNonYearnVaultAlert = useMemo(() => {
+  const isNonYearnVault = useMemo(() => {
     return isNonYearnErc4626Vault({ vault: metadataVault ?? snapshotBackedVault })
   }, [metadataVault, snapshotBackedVault])
+  const shouldShowNonYearnVaultAlert =
+    isNonYearnVault || isUnendorsedVault({ chainId, address: params.address, snapshot: snapshotVault })
+  const nonYearnVaultAlertMessage = isNonYearnVault
+    ? NON_YEARN_ERC4626_WARNING_MESSAGE
+    : UNENDORSED_VAULT_WARNING_MESSAGE
   const [hasAcknowledgedNonYearnVault, setHasAcknowledgedNonYearnVault] = useSessionStorage(
     getNonYearnAcknowledgementStorageKey(chainId, params.address ?? ''),
     false
@@ -1916,7 +1922,7 @@ function Index(): ReactElement | null {
           ) : null}
 
           {shouldShowNonYearnVaultAlert ? (
-            <VaultWarningAlert message={NON_YEARN_ERC4626_WARNING_MESSAGE} className="px-4 py-3" />
+            <VaultWarningAlert message={nonYearnVaultAlertMessage} className="px-4 py-3" />
           ) : null}
 
           {yBoldUnstakedAlertMessage ? (
@@ -2051,7 +2057,7 @@ function Index(): ReactElement | null {
             ) : null}
 
             {shouldShowNonYearnVaultAlert ? (
-              <VaultWarningAlert message={NON_YEARN_ERC4626_WARNING_MESSAGE} className="px-6 py-4" />
+              <VaultWarningAlert message={nonYearnVaultAlertMessage} className="px-6 py-4" />
             ) : null}
 
             {yBoldUnstakedAlertMessage ? (
