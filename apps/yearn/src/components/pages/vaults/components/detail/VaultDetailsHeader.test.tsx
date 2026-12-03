@@ -435,5 +435,17 @@ describe('VaultDetailsHeaderPresentation', () => {
 
     expect(chipLabels(yearnHtml)).toEqual(['>LP Token<', '>Legacy<'])
     expect(chipLabels(externalHtml)).toEqual(['>ERC-4626<'])
+
+    const unendorsedHtml = renderToStaticMarkup(
+      <VaultDetailsHeaderPresentation
+        currentVault={externalVault as never}
+        depositedValue={0n}
+        isCompressed={false}
+        showAddressInName
+      />
+    )
+    expect(chipLabels(unendorsedHtml)).toEqual(chipLabels(yearnHtml))
+    expect(unendorsedHtml).toContain('0xa393...7fbD')
+    expect(yearnHtml).not.toContain('0xa393...7fbD')
   })
 })

@@ -1167,7 +1167,7 @@ function Index(): ReactElement | null {
             currentVault={currentVault}
             vaultAddresses={vaultAddresses}
             additionalFeaturesContent={additionalFeaturesContent}
-            isNonYearnVault={shouldShowNonYearnVaultAlert}
+            isNonYearnVault={isNonYearnVault}
           />
         )
       },
@@ -1199,7 +1199,7 @@ function Index(): ReactElement | null {
     pendingTimelockItems,
     sectionRefs,
     shouldRenderDesktopCharts,
-    shouldShowNonYearnVaultAlert,
+    isNonYearnVault,
     snapshotVault?.inceptTime,
     detailUserHistoryVaults,
     vaultAddresses
@@ -1543,7 +1543,7 @@ function Index(): ReactElement | null {
   const ungatedWidgetActions = widgetActions.filter((action) => !isWidgetActionGated(action))
   const shouldCollapseWidgetDetails = isCompactWidget
   const mobileListKind = deriveListKind(resolvedCurrentVault)
-  const mobileProductTypeLabel = getProductTypeLabel(mobileListKind, shouldShowNonYearnVaultAlert)
+  const mobileProductTypeLabel = getProductTypeLabel(mobileListKind, isNonYearnVault)
   const widgetModeLabel = getWidgetModeLabel(resolvedWidgetMode)
   const collapsedWidgetTitle = isWidgetWalletOpen ? 'My Info' : widgetModeLabel
   const liveYBoldStakePrefillAmount = isYBold
@@ -1768,7 +1768,8 @@ function Index(): ReactElement | null {
               <div ref={compressedHeaderMeasureRef}>
                 <VaultDetailsHeaderPresentation
                   currentVault={currentVault}
-                  isNonYearnVault={shouldShowNonYearnVaultAlert}
+                  isNonYearnVault={isNonYearnVault}
+                  showAddressInName={shouldShowNonYearnVaultAlert}
                   depositedValue={vaultUserData.depositedValue}
                   yvUsdApyVariant={yvUsdApyVariant}
                   isCompressed={true}
@@ -1813,7 +1814,8 @@ function Index(): ReactElement | null {
           >
             <VaultDetailsHeader
               currentVault={currentVault}
-              isNonYearnVault={shouldShowNonYearnVaultAlert}
+              isNonYearnVault={isNonYearnVault}
+              showAddressInName={shouldShowNonYearnVaultAlert}
               depositedValue={vaultUserData.depositedValue}
               yvUsdApyVariant={yvUsdApyVariant}
               isCollapsibleMode={isCollapsibleMode}
@@ -1888,7 +1890,7 @@ function Index(): ReactElement | null {
                 ) : null}
                 <VaultsListChip
                   label={mobileProductTypeLabel}
-                  tooltipDescription={getProductTypeDescription(mobileListKind, shouldShowNonYearnVaultAlert)}
+                  tooltipDescription={getProductTypeDescription(mobileListKind, isNonYearnVault)}
                 />
               </div>
             </div>

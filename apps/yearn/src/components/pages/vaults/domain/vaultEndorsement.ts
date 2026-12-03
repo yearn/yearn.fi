@@ -67,7 +67,7 @@ export function isUnendorsedVault({
   if (snapshot?.origin !== 'yearn' || meta?.inclusion?.isYearn !== true) {
     return true
   }
-  if (!meta.type || !meta.kind || !meta.category) {
+  if (!meta.hasClassification) {
     return true
   }
   return isLegacyV2(snapshot.apiVersion) && !hasV2Endorsement(chainId, snapshot)

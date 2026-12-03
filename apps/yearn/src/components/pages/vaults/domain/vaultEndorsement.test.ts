@@ -81,8 +81,11 @@ describe('isUnendorsedVault', () => {
     expect(isFlagged({ ...ENDORSED_V3, apiVersion: null })).toBe(true)
   })
 
-  it.each(['type', 'kind', 'category'])('flags a vault when %s is not set', (field) => {
+  it.each(['type', 'kind', 'category'])('flags a vault when %s is missing, not when it is empty', (field) => {
     expect(isFlagged({ ...ENDORSED_V3, meta: { ...CMS_META, [field]: null } })).toBe(true)
+    expect(isFlagged({ ...ENDORSED_V3, meta: { ...CMS_META, [field]: undefined } })).toBe(true)
+    expect(isFlagged({ ...ENDORSED_V3, meta: { ...CMS_META, [field]: '' } })).toBe(false)
+    expect(isFlagged({ ...ENDORSED_V2, meta: { ...CMS_META, [field]: '' } })).toBe(false)
   })
 
   it('flags non-yearn origins, isYearn: false and a missing snapshot', () => {
