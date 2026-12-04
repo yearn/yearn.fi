@@ -3,6 +3,7 @@ import { loadEnvConfig } from '@next/env'
 import type { NextConfig } from 'next'
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants'
 import { canonicalChains } from '@/config/chainDefinitions'
+import { FRAME_ANCESTORS } from '@/config/frameAncestors'
 import { parseLocalForkChains, readAnvilInstance } from '@/config/localFork'
 
 const WORKSPACE_ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -13,31 +14,13 @@ const CSP_REPORT_URI =
   'https://o4510960324837376.ingest.us.sentry.io/api/4510960614375424/security/?sentry_key=6b1b2932f1532eff2227d01a122adbb4'
 
 /**
- * Origins allowed to frame yearn.fi.
- *
- * Derived from `Content-Security-Policy-Report-Only` telemetry in the Sentry `yearnfi` project.
- * Only vetted integrations are listed; other observed origins were reviewed and excluded.
- * Additions should be verified individually, not bulk-added from reports.
- */
-const FRAME_ANCESTORS = [
-  "'self'",
-  'https://app.safe.global',
-  'https://eth.blockscout.com',
-  'https://polygon.blockscout.com',
-  'https://base.blockscout.com',
-  'https://arbitrum.blockscout.com',
-  'https://explorer.optimism.io',
-  'https://dapps.coin98.com'
-]
-
-/**
  * Script sources are enforced. Connection sources remain report-only while integrations are verified.
  *
  * RPC origins come from the build env plus viem's chain defaults for the normal transport fallback.
  * Development also includes the configured local fork RPC origins.
  * Owner: whoever bumps viem, wagmi, or WalletConnect must re-check this list.
  */
-const SCRIPT_SRC = ["'self'", "'unsafe-inline'", ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : [])]
+const SCRIPT_SRC = ["'self'", ...(process.env.NODE_ENV === 'development' ? ["'unsafe-inline'", "'unsafe-eval'"] : [])]
 
 const toOrigin = (value: string | undefined): string[] => (value?.trim() ? [new URL(value.trim()).origin] : [])
 

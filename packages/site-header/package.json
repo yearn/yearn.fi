@@ -13,7 +13,8 @@
     "./theme": "./src/theme.ts",
     "./themes.css": "./themes.css",
     "./account": "./src/AccountMenu.tsx",
-    "./mobile": "./src/MobileNavMenu.tsx"
+    "./mobile": "./src/MobileNavMenu.tsx",
+    "./browser-csp": "./src/browserCsp.ts"
   },
   "peerDependencies": {
     "next": "16.4.5",

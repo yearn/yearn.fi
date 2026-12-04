@@ -4,7 +4,7 @@ import type { NextConfig } from 'next'
 const CSP_REPORT_URI =
   'https://o4510960324837376.ingest.us.sentry.io/api/4510960614375424/security/?sentry_key=6b1b2932f1532eff2227d01a122adbb4'
 
-const SCRIPT_SRC = ["'self'", "'unsafe-inline'", ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : [])]
+const SCRIPT_SRC = ["'self'", ...(process.env.NODE_ENV === 'development' ? ["'unsafe-inline'", "'unsafe-eval'"] : [])]
 
 const CONNECT_SRC = [
   ...new Set([
