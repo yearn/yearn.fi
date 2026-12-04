@@ -37,7 +37,7 @@ const FRAME_ANCESTORS = [
  * Development also includes the configured local fork RPC origins.
  * Owner: whoever bumps viem, wagmi, or WalletConnect must re-check this list.
  */
-const SCRIPT_SRC = ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'blob:']
+const SCRIPT_SRC = ["'self'", "'unsafe-inline'", ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : [])]
 
 const toOrigin = (value: string | undefined): string[] => (value?.trim() ? [new URL(value.trim()).origin] : [])
 
@@ -87,6 +87,8 @@ const securityHeaders = [
     value: [
       `frame-ancestors ${FRAME_ANCESTORS.join(' ')}`,
       `script-src ${SCRIPT_SRC.join(' ')}`,
+      "script-src-attr 'none'",
+      "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'self'",

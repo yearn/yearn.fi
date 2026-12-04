@@ -16,7 +16,7 @@ export const IframeAutoConnect: FC<PropsWithChildren> = ({ children }) => {
 
     try {
       const ancestorOrigin = window.location.ancestorOrigins?.[0]
-      const isSafeParent = ancestorOrigin?.toString().includes('safe')
+      const isSafeParent = ancestorOrigin === 'https://app.safe.global'
 
       if (connector && connector?.id !== 'safe' && !connector?.id?.toLowerCase().includes('ledger')) {
         if (!isSafeParent) {

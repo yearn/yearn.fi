@@ -112,7 +112,7 @@ function WidgetHost({ children }: { children: ReactNode }) {
         update,
         get: (id) => notices.find((notice) => notice.id === id)
       },
-      assets: { baseUri: 'https://cdn.jsdelivr.net/gh/yearn/tokenassets@main' },
+      assets: { baseUri: 'https://cdn.jsdelivr.net/gh/yearn/tokenassets@93d48484a5fcbd80f6036364108b595014167b36' },
       routing: { isEnsoEnabled: () => false }
     }),
     [address, chainId, connector?.id, create, isConnected, isConnecting, notices, openWalletDrawer, queryClient, update]

@@ -1,4 +1,5 @@
 import { toBasisPoints, ZAP_SLIPPAGE_HARD_CAP } from '@shared/utils/slippage'
+import { applyPublicApiBudget } from '@/server/lib/publicApiBudget'
 import { GET_CORS_HEADERS as CORS_HEADERS, json, noContent, queryString, WALLET_SCOPED_CACHE_CONTROL } from '../http'
 
 const ENSO_API_BASE = 'https://api.enso.build'
@@ -65,6 +66,8 @@ export async function GET(request: Request): Promise<Response> {
     console.error('ENSO_API_KEY not configured')
     return json({ error: 'Enso API not configured' }, { status: 500, headers: GET_CORS_HEADERS })
   }
+  const limited = await applyPublicApiBudget(request, 'enso-route', GET_CORS_HEADERS)
+  if (limited) return limited
 
   try {
     const params = new URLSearchParams({
@@ -84,6 +87,7 @@ export async function GET(request: Request): Promise<Response> {
     const url = `${ENSO_API_BASE}/api/v1/shortcuts/route?${params}`
 
     const response = await fetch(url, {
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json'

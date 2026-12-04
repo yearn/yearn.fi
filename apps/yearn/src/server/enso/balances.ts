@@ -1,3 +1,4 @@
+import { applyPublicApiBudget } from '@/server/lib/publicApiBudget'
 import { GET_CORS_HEADERS, json, noContent, queryString } from '../http'
 import { ENSO_BALANCES_CACHE_CONTROL } from './cache'
 
@@ -19,6 +20,8 @@ export async function GET(request: Request): Promise<Response> {
     console.error('ENSO_API_KEY not configured')
     return json({ error: 'Enso API not configured' }, { status: 500, headers: GET_CORS_HEADERS })
   }
+  const limited = await applyPublicApiBudget(request, 'enso-balances', GET_CORS_HEADERS)
+  if (limited) return limited
 
   try {
     const params = new URLSearchParams({
@@ -30,6 +33,7 @@ export async function GET(request: Request): Promise<Response> {
     const url = `${ENSO_API_BASE}/api/v1/wallet/balances?${params}`
 
     const response = await fetch(url, {
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${apiKey}`
       }

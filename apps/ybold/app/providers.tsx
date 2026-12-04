@@ -13,7 +13,8 @@ import { useAccount } from 'wagmi'
 
 const queryClient = new QueryClient()
 const YEARN_ASSETS_BASE_URI =
-  process.env.NEXT_PUBLIC_BASE_YEARN_ASSETS_URI ?? 'https://cdn.jsdelivr.net/gh/yearn/tokenassets@main'
+  process.env.NEXT_PUBLIC_BASE_YEARN_ASSETS_URI ??
+  'https://cdn.jsdelivr.net/gh/yearn/tokenassets@93d48484a5fcbd80f6036364108b595014167b36'
 const resolveExecutionChainId = (requestedChainId: number | undefined): number | undefined =>
   requestedChainId === 1 ? 1 : undefined
 const VAULT_WIDGET_EXECUTION = createWagmiVaultWidgetExecutionAdapter({

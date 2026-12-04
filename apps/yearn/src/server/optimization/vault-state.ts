@@ -1,3 +1,4 @@
+import { applyPublicApiBudget } from '@/server/lib/publicApiBudget'
 import { json, noContent, POST_CORS_HEADERS } from '../http'
 import { readOptimizations } from './_lib/redis'
 import { fetchVaultOnChainState } from './_lib/rpc'
@@ -72,6 +73,14 @@ export async function POST(request: Request): Promise<Response> {
   if (!strategies.every((s): s is string => typeof s === 'string' && ADDRESS_PATTERN.test(s))) {
     return json({ error: 'Invalid strategy address' }, { status: 400, headers: RESPONSE_HEADERS })
   }
+  const uniqueStrategies = [...new Set(strategies.map((strategy) => strategy.toLowerCase()))]
+  const limited = await applyPublicApiBudget(
+    request,
+    'optimization-vault-state',
+    RESPONSE_HEADERS,
+    uniqueStrategies.length + 1
+  )
+  if (limited) return limited
 
   try {
     const isKnownVault = ((await readOptimizations()) ?? []).some(
@@ -85,7 +94,7 @@ export async function POST(request: Request): Promise<Response> {
       )
     }
 
-    const state = await fetchVaultOnChainState(chainId, vault, strategies)
+    const state = await fetchVaultOnChainState(chainId, vault, uniqueStrategies)
 
     const strategyDebts = Object.fromEntries(
       Array.from(state.strategyDebts, ([address, debt]) => [address, debt.toString()])

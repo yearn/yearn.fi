@@ -43,8 +43,8 @@ if (!bigintPrototype.toJSON) {
 const additionalConnectorIds = [AGENT_WALLET_ID]
 
 const appTokenLists = [
-  'https://cdn.jsdelivr.net/gh/yearn/tokenLists@main/lists/yearn.json',
-  'https://cdn.jsdelivr.net/gh/yearn/tokenLists@main/lists/popular.json'
+  'https://cdn.jsdelivr.net/gh/yearn/tokenLists@8489121ff5586212843d4495f5e749474cb0f96b/lists/yearn.json',
+  'https://cdn.jsdelivr.net/gh/yearn/tokenLists@8489121ff5586212843d4495f5e749474cb0f96b/lists/popular.json'
 ]
 
 function TokenListGate({ children }: { children: ReactElement }): ReactElement {
