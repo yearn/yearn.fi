@@ -4,7 +4,7 @@ import type { NextConfig } from 'next'
 const CSP_REPORT_URI =
   'https://o4510960324837376.ingest.us.sentry.io/api/4510960614375424/security/?sentry_key=6b1b2932f1532eff2227d01a122adbb4'
 
-const SCRIPT_SRC = ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'blob:']
+const SCRIPT_SRC = ["'self'", "'unsafe-inline'", ...(process.env.NODE_ENV === 'development' ? ["'unsafe-eval'"] : [])]
 
 const CONNECT_SRC = [
   ...new Set([
@@ -39,6 +39,11 @@ const securityHeaders = [
     value: [
       "frame-ancestors 'self' https://app.safe.global",
       `script-src ${SCRIPT_SRC.join(' ')}`,
+      "script-src-attr 'none'",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
       `report-uri ${CSP_REPORT_URI}`
     ].join('; ')
   },

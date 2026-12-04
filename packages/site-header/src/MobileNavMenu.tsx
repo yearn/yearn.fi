@@ -126,7 +126,7 @@ function OpenMobileNavMenu({
   onWalletClick,
   onSettingsClick,
   siteBaseUrl = '',
-  assetBaseUrl = 'https://cdn.jsdelivr.net/gh/yearn/tokenassets@main',
+  assetBaseUrl = 'https://cdn.jsdelivr.net/gh/yearn/tokenassets@93d48484a5fcbd80f6036364108b595014167b36',
   navigation,
   footer
 }: TMobileNavMenuProps): ReactElement {

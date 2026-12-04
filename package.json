@@ -10,6 +10,14 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "decode-uri-component": "0.5.1",
+    "query-string": "8.2.0",
+    "source-map-js": "1.2.2",
+    "ws@7": "7.5.14",
+    "ws@8": "8.23.0",
+    "zod": "4.6.6"
+  },
   "scripts": {
     "dev": "bun run dev:yearn",
     "dev:client": "bun run dev:yearn",

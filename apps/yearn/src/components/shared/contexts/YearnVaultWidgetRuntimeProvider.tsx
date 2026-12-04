@@ -52,7 +52,8 @@ import {
 } from '@/config/localForkRuntime'
 import { env } from '@/env'
 
-const DEFAULT_YEARN_ASSETS_BASE_URI = 'https://cdn.jsdelivr.net/gh/yearn/tokenassets@main'
+const DEFAULT_YEARN_ASSETS_BASE_URI =
+  'https://cdn.jsdelivr.net/gh/yearn/tokenassets@93d48484a5fcbd80f6036364108b595014167b36'
 const YEARN_ASSETS_BASE_URI = env.NEXT_PUBLIC_BASE_YEARN_ASSETS_URI || DEFAULT_YEARN_ASSETS_BASE_URI
 
 const SAFE_STATUS_BY_HOST_STATUS: Record<SafeTransactionStatus, VaultWidgetSafeTransactionDetails['status']> = {

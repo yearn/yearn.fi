@@ -74,3 +74,24 @@ jobs:
     with:
       project: yearn-4626
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_PREVIEW_IDENTITY_ID || vars.DOPPLER_PRODUCTION_IDENTITY_ID }}
+
+  preview-deployments:
+    name: Preview deployments
+    if: always() && github.event_name == 'pull_request'
+    needs: [changes, yearn, ybold, erc4626]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CHANGES_RESULT: ${{ needs.changes.result }}
+      YEARN_RESULT: ${{ needs.yearn.result }}
+      YBOLD_RESULT: ${{ needs.ybold.result }}
+      ERC4626_RESULT: ${{ needs.erc4626.result }}
+      ERC4626_CHANGED: ${{ needs.changes.outputs.erc4626 }}
+    steps:
+      - run: |
+          test "$CHANGES_RESULT" = success
+          test "$YEARN_RESULT" = success
+          test "$YBOLD_RESULT" = success
+          if [ "$ERC4626_CHANGED" = true ]; then
+            test "$ERC4626_RESULT" = success
+          fi

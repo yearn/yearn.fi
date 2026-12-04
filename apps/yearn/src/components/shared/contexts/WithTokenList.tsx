@@ -91,8 +91,8 @@ type TTokenListProviderProps = {
 export const WithTokenList = ({
   children,
   lists = [
-    'https://cdn.jsdelivr.net/gh/yearn/tokenLists@main/lists/etherscan.json',
-    'https://cdn.jsdelivr.net/gh/yearn/tokenLists@main/lists/tokenlistooor.json'
+    'https://cdn.jsdelivr.net/gh/yearn/tokenLists@8489121ff5586212843d4495f5e749474cb0f96b/lists/etherscan.json',
+    'https://cdn.jsdelivr.net/gh/yearn/tokenLists@8489121ff5586212843d4495f5e749474cb0f96b/lists/tokenlistooor.json'
   ],
   enabled = true
 }: TTokenListProviderProps): ReactElement => {
