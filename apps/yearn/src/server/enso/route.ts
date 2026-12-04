@@ -39,6 +39,15 @@ export async function GET(request: Request): Promise<Response> {
   if (!amountIn) {
     return json({ error: 'Missing or invalid amountIn' }, { status: 400, headers: GET_CORS_HEADERS })
   }
+  if (destinationChainId !== undefined && destinationChainId !== chainId) {
+    return json(
+      {
+        error: 'CrossChainRouteUnavailable',
+        message: 'Cross-chain routes are unavailable. Select a token on this network.'
+      },
+      { status: 400, headers: GET_CORS_HEADERS }
+    )
+  }
 
   if (slippage !== undefined && !isValidSlippage(slippage)) {
     return json({ error: 'Missing or invalid slippage' }, { status: 400, headers: GET_CORS_HEADERS })
@@ -67,9 +76,6 @@ export async function GET(request: Request): Promise<Response> {
       slippage: slippage || '100'
     })
 
-    if (destinationChainId) {
-      params.set('destinationChainId', destinationChainId)
-    }
     if (receiver) {
       params.set('receiver', receiver)
     }

@@ -188,12 +188,10 @@ describe('bindEnsoRouteToRequest', () => {
     expect(error?.error).toBe('UnexpectedEnsoRoute')
   })
 
-  it('validates but does not rewrap a cross-chain route', () => {
+  it('rejects a cross-chain route even when its source fields match', () => {
     const candidate = ensoRoute(erc20Token(USDC, 1_000_000n))
-
-    expect(bindEnsoRouteToRequest(candidate, { ...usdcRequest, isCrossChain: true }).route).toBe(candidate)
-    expect(
-      bindEnsoRouteToRequest(ensoRoute(erc20Token(USDC, 1n)), { ...usdcRequest, isCrossChain: true }).error?.error
-    ).toBe('UnexpectedEnsoRoute')
+    const { route, error } = bindEnsoRouteToRequest(candidate, { ...usdcRequest, isCrossChain: true })
+    expect(route).toBeUndefined()
+    expect(error?.error).toBe('CrossChainRouteUnavailable')
   })
 })

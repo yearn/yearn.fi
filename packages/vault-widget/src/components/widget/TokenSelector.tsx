@@ -59,6 +59,7 @@ interface TokenSelectorProps {
   value: `0x${string}` | undefined
   onChange: (address: `0x${string}`, chainId?: number) => void
   chainId: number
+  sameChainOnly?: boolean
   limitTokens?: `0x${string}`[]
   excludeTokens?: `0x${string}`[]
   priorityTokens?: Record<number, `0x${string}`[]> // chainId -> addresses to always show
@@ -143,6 +144,7 @@ export const TokenSelector: FC<TokenSelectorProps> = ({
   value,
   onChange,
   chainId,
+  sameChainOnly,
   limitTokens,
   excludeTokens,
   priorityTokens,
@@ -157,7 +159,8 @@ export const TokenSelector: FC<TokenSelectorProps> = ({
   mode = 'default'
 }) => {
   const [searchText, setSearchText] = useState('')
-  const [selectedChainId, setSelectedChainId] = useState(chainId)
+  const [pickedChainId, setSelectedChainId] = useState(chainId)
+  const selectedChainId = sameChainOnly ? chainId : pickedChainId
   const { assets, catalog, prices, wallet } = useVaultWidgetRuntime()
   const { isLoading, tokensByChain: balances } = wallet
   const { knownVaults: allVaults, tokenListsByChain: tokenLists } = catalog
@@ -439,7 +442,7 @@ export const TokenSelector: FC<TokenSelectorProps> = ({
       {/* Header with chain selector and close button */}
       <div className="flex items-center justify-between p-4 border-b border-border">
         <div className="flex items-center gap-1 rounded-lg bg-surface-secondary p-1 shadow-inner">
-          {AVAILABLE_CHAINS.map((chain) => (
+          {AVAILABLE_CHAINS.filter((chain) => !sameChainOnly || chain.id === chainId).map((chain) => (
             <button
               key={chain.id}
               onClick={() => setSelectedChainId(chain.id)}

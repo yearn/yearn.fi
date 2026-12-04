@@ -55,6 +55,7 @@ export const TokenSelectorOverlay: FC<TokenSelectorOverlayProps> = ({
           value={value}
           onChange={onChange}
           chainId={chainId}
+          sameChainOnly
           excludeTokens={excludeTokens}
           priorityTokens={priorityTokens}
           topTokens={topTokens}

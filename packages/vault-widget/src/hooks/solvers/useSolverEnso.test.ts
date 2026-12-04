@@ -58,9 +58,8 @@ describe('getEffectiveEnsoRequestSlippage', () => {
 
 describe('useSolverEnso request slippage', () => {
   it.each([
-    { label: 'cross-chain calibration', destinationChainId: 8453, requestedSlippage: 0, expectedSlippage: '1' },
     { label: 'same-chain calibration', destinationChainId: 1, requestedSlippage: 0, expectedSlippage: '0' },
-    { label: 'protected cross-chain quote', destinationChainId: 8453, requestedSlippage: 37, expectedSlippage: '37' }
+    { label: 'same-chain execution', destinationChainId: 1, requestedSlippage: 37, expectedSlippage: '37' }
   ])(
     'sends $expectedSlippage bps for a $label',
     async ({ destinationChainId, requestedSlippage, expectedSlippage }) => {
@@ -88,6 +87,27 @@ describe('useSolverEnso request slippage', () => {
     }
   )
 
+  it('blocks cross-chain quotes, including manual refreshes, without calling the provider', async () => {
+    const { result } = renderHook(
+      () =>
+        useSolverEnso({
+          tokenIn: TOKEN_IN,
+          tokenOut: TOKEN_OUT,
+          amountIn: 1n,
+          fromAddress: ACCOUNT,
+          chainId: 1,
+          destinationChainId: 8453
+        }),
+      { wrapper: createQueryWrapper() }
+    )
+    await act(async () => {
+      await result.current.methods.getRoute()
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.current.periphery.error?.error).toBe('CrossChainRouteUnavailable')
+    expect(result.current.methods.getEnsoTransaction()).toBeUndefined()
+  })
+
   it('keeps calibration and execution quotes separate at the same effective slippage', async () => {
     const { rerender } = renderHook(
       ({ purpose, requestedSlippage }: { purpose: 'calibration' | 'execution'; requestedSlippage: number }) =>
@@ -97,12 +117,12 @@ describe('useSolverEnso request slippage', () => {
           amountIn: 1n,
           fromAddress: ACCOUNT,
           chainId: 1,
-          destinationChainId: 8453,
+          destinationChainId: 1,
           slippage: requestedSlippage,
           quotePurpose: purpose
         }),
       {
-        initialProps: { purpose: 'calibration', requestedSlippage: 0 } as {
+        initialProps: { purpose: 'calibration', requestedSlippage: 1 } as {
           purpose: 'calibration' | 'execution'
           requestedSlippage: number
         },

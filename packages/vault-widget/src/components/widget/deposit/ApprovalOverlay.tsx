@@ -9,7 +9,6 @@ import { isSafeConnectorId } from '@yearn/vault-widget/internal/utils'
 import { getApproveAbi } from '@yearn/vault-widget/internal/utils/approve'
 import { useVaultWidgetRuntime } from '@yearn/vault-widget/runtime'
 import { type FC, useCallback, useEffect, useState } from 'react'
-import { maxUint256 } from 'viem'
 import { useAccount, useCallsStatus, useWriteContract } from 'wagmi'
 import { InfoOverlay } from '../shared/InfoOverlay'
 import { AnimatedCheckmark, ErrorIcon, Spinner } from '../shared/TransactionStateIndicators'
@@ -26,7 +25,7 @@ interface ApprovalOverlayProps {
   isOpen: boolean
   onClose: () => void
   onDone?: () => Promise<void> | void
-  disableSetUnlimited?: boolean
+  requiresAllowanceReset?: boolean
   tokenSymbol: string
   tokenAddress: `0x${string}`
   tokenDecimals: number
@@ -41,7 +40,7 @@ export const ApprovalOverlay: FC<ApprovalOverlayProps> = ({
   isOpen,
   onClose,
   onDone,
-  disableSetUnlimited = false,
+  requiresAllowanceReset = false,
   tokenSymbol,
   tokenAddress,
   spenderAddress,
@@ -239,14 +238,12 @@ export const ApprovalOverlay: FC<ApprovalOverlayProps> = ({
   )
 
   const handleRevoke = useCallback(() => handleApprove(0n), [handleApprove])
-  const handleSetUnlimited = useCallback(() => handleApprove(maxUint256), [handleApprove])
 
-  const { isRevokeDisabled, isUnlimitedDisabled: isBaseUnlimitedDisabled } = resolveApprovalOverlayActionDisabledState({
+  const { isRevokeDisabled } = resolveApprovalOverlayActionDisabledState({
     account,
     currentAllowance,
     approvalWarning
   })
-  const isUnlimitedDisabled = disableSetUnlimited || isBaseUnlimitedDisabled
   const isInTransaction = txState !== 'idle'
 
   return (
@@ -263,7 +260,7 @@ export const ApprovalOverlay: FC<ApprovalOverlayProps> = ({
                   <span className="font-semibold text-text-primary">{tokenSymbol}</span> up to a set limit. This is
                   required before depositing.
                 </p>
-                {disableSetUnlimited && (
+                {requiresAllowanceReset && (
                   <p className="text-sm text-text-secondary">
                     Unlike most tokens, {tokenSymbol} cannot change a non-zero approval directly. Revoke sets the{' '}
                     {spenderName} allowance to zero; then you can approve again.
@@ -279,16 +276,6 @@ export const ApprovalOverlay: FC<ApprovalOverlayProps> = ({
                   Hit <span className="font-semibold text-text-primary">Revoke</span> to set {spenderName} allowance to
                   zero.
                 </p>
-                {disableSetUnlimited ? (
-                  <p className="text-sm text-text-secondary">
-                    Set Unlimited is unavailable until the current approval is revoked.
-                  </p>
-                ) : (
-                  <p className="text-sm text-text-secondary">
-                    Hit <span className="font-semibold text-text-primary">Set Unlimited</span> if you don't want to
-                    approve this token again for future deposits.
-                  </p>
-                )}
               </div>
               <div className="flex gap-2">
                 <Button
@@ -299,15 +286,6 @@ export const ApprovalOverlay: FC<ApprovalOverlayProps> = ({
                   classNameOverride={`yearn--button--nextgen flex-1 ${isRevokeDisabled ? 'opacity-40' : ''}`}
                 >
                   Revoke
-                </Button>
-                <Button
-                  onClick={handleSetUnlimited}
-                  variant="filled"
-                  disabled={isUnlimitedDisabled}
-                  className="flex-1"
-                  classNameOverride={`yearn--button--nextgen flex-1 ${isUnlimitedDisabled ? 'opacity-40' : ''}`}
-                >
-                  Set Unlimited
                 </Button>
               </div>
             </div>

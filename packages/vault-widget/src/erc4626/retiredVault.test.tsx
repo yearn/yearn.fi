@@ -44,6 +44,18 @@ const accept = () => {
 const mode = () => screen.getByTestId('transaction-form').textContent
 
 describe('retired vault deposits', () => {
+  it('requires address verification for generic vault deposits and keeps withdrawals available', () => {
+    const view = render(<Erc4626VaultWidget address={address} chainId={1} requireDepositAcknowledgement />)
+    expect(mode()).toBe(WidgetActionType.Withdraw)
+    deposit()
+    const dialog = screen.getByRole('dialog', { name: 'Verify the vault before depositing' })
+    expect(dialog.textContent).toContain(address)
+    expect(mode()).toBe(WidgetActionType.Withdraw)
+    accept()
+    expect(mode()).toBe(WidgetActionType.Deposit)
+    view.rerender(<Erc4626VaultWidget address={second} chainId={1} requireDepositAcknowledgement />)
+    expect(mode()).toBe(WidgetActionType.Withdraw)
+  })
   it('starts on withdraw and requires checkbox acceptance before mounting the deposit form', () => {
     render(<Erc4626VaultWidget address={address} chainId={1} isRetired />)
     expect(mode()).toBe(WidgetActionType.Withdraw)

@@ -47,6 +47,7 @@ export function VaultApp({ initialChain, initialAddress }: { initialChain?: stri
           selectionRevision={selectionRevision}
           isRetired={isRetired}
           isCheckingRetirement={!!selection && !isRetired && catalog.isPending && catalog.isFetching}
+          requireDepositAcknowledgement
           onSelectVault={() => setPickerOpen(true)}
         />
         {pickerOpen && (
