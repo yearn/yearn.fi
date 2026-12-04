@@ -24,8 +24,9 @@ function makeVault(overrides: Partial<TKongVaultListItem>): TKongVaultListItem {
 }
 
 describe('isCatalogYearnVault', () => {
-  it('keeps yearn vaults in the public catalog by default', () => {
-    expect(isCatalogYearnVault(makeVault({ origin: 'yearn' }))).toBe(true)
+  it('requires positive inclusion for the public catalog', () => {
+    expect(isCatalogYearnVault(makeVault({ origin: 'yearn' }))).toBe(false)
+    expect(isCatalogYearnVault(makeVault({ origin: 'yearn', inclusion: { isYearn: true } as never }))).toBe(true)
   })
 
   it('excludes explicitly non-yearn catalog entries', () => {

@@ -26,6 +26,7 @@ export interface VaultWidgetProps {
   actions: ActionType[]
   chainId: number
   vaultUserData: VaultUserData
+  verifiedMigrationTarget?: TAddress
   handleSuccess?: () => void
   mode?: ActionType
   onModeChange?: (mode: ActionType) => void
@@ -88,6 +89,7 @@ export const Widget = forwardRef<TWidgetRef, VaultWidgetProps>(function Widget(
     actions,
     chainId,
     vaultUserData,
+    verifiedMigrationTarget,
     handleSuccess,
     mode,
     onModeChange,
@@ -115,6 +117,9 @@ export const Widget = forwardRef<TWidgetRef, VaultWidgetProps>(function Widget(
   )
   const { vaults: catalogVaults } = useYearn()
   const isMigrationTargetListed = isListedMigrationTarget(catalogVaults, chainId, normalizedVault.migration?.address)
+  const isMigrationTargetVerified =
+    !!verifiedMigrationTarget &&
+    verifiedMigrationTarget.toLowerCase() === normalizedVault.migration?.address?.toLowerCase()
   const sharedActions = useMemo(() => actions.map(toSharedAction), [actions])
   const resolvedVaultAddress = toAddress(vaultAddress ?? normalizedVault.address)
   const resolvedStakingAddress = resolveOptionalAddress(gaugeAddress ?? normalizedVault.staking?.address)
@@ -156,10 +161,10 @@ export const Widget = forwardRef<TWidgetRef, VaultWidgetProps>(function Widget(
           return null
         }
 
-        if (!isMigrationTargetListed) {
+        if (!isMigrationTargetListed || !isMigrationTargetVerified) {
           return (
             <div className="p-6 text-sm text-text-secondary">
-              {'Migration is unavailable: the destination is not a listed Yearn vault.'}
+              {'Migration is unavailable because the destination could not be verified as a listed Yearn vault.'}
             </div>
           )
         }

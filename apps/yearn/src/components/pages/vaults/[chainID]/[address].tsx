@@ -46,6 +46,7 @@ import {
 } from '@pages/vaults/domain/vaultWarnings'
 import { useEnsureVaultListFetch } from '@pages/vaults/hooks/useEnsureVaultListFetch'
 import { useTenderlyVaultBalanceOverrides } from '@pages/vaults/hooks/useLocalForkVaultBalanceOverrides'
+import { useOnchainVaultEndorsement } from '@pages/vaults/hooks/useOnchainVaultEndorsement'
 import { usePendingTimelockStrategies } from '@pages/vaults/hooks/usePendingTimelockStrategies'
 import { useVaultApyData } from '@pages/vaults/hooks/useVaultApyData'
 import { useVaultSnapshot } from '@pages/vaults/hooks/useVaultSnapshot'
@@ -747,8 +748,15 @@ function Index(): ReactElement | null {
       : 0n
 
   const isMigratable = Boolean(currentVault?.migration?.available)
+  const isMigrationTargetVerified = useOnchainVaultEndorsement(
+    chainId,
+    isMigratable ? (currentVault?.migration?.address ?? undefined) : undefined
+  )
   const canShowMigrateAction =
-    isMigratable && vaultShareBalance > 0n && isListedMigrationTarget(vaults, chainId, currentVault?.migration?.address)
+    isMigratable &&
+    isMigrationTargetVerified &&
+    vaultShareBalance > 0n &&
+    isListedMigrationTarget(vaults, chainId, currentVault?.migration?.address)
   const isRetired = Boolean(currentVault?.info?.isRetired)
   const hasYvUsdFunds = yvUsdUnlockedShareBalance > 0n || yvUsdLockedShareBalance > 0n
   const hasUserFundsInVault = isYvUsd ? hasYvUsdFunds : vaultShareBalance > 0n || stakingShareBalance > 0n
@@ -767,11 +775,16 @@ function Index(): ReactElement | null {
   const isNonYearnVault = useMemo(() => {
     return isNonYearnErc4626Vault({ vault: metadataVault ?? snapshotBackedVault })
   }, [metadataVault, snapshotBackedVault])
+  const isVaultVerified = useOnchainVaultEndorsement(chainId, params.address)
+  const isVaultMissingEndorsement = isUnendorsedVault({ chainId, address: params.address, snapshot: snapshotVault })
   const shouldShowNonYearnVaultAlert =
-    isNonYearnVault || isUnendorsedVault({ chainId, address: params.address, snapshot: snapshotVault })
+    isNonYearnVault || isVaultMissingEndorsement || (!isDualVariantVault && !isYBold && !isVaultVerified)
+  const isEndorsementUnverified = shouldShowNonYearnVaultAlert && !isNonYearnVault && !isVaultMissingEndorsement
   const nonYearnVaultAlertMessage = isNonYearnVault
     ? NON_YEARN_ERC4626_WARNING_MESSAGE
-    : UNENDORSED_VAULT_WARNING_MESSAGE
+    : isEndorsementUnverified
+      ? 'Yearn endorsement could not be verified on-chain.'
+      : UNENDORSED_VAULT_WARNING_MESSAGE
   const [hasAcknowledgedNonYearnVault, setHasAcknowledgedNonYearnVault] = useSessionStorage(
     getNonYearnAcknowledgementStorageKey(chainId, params.address ?? ''),
     false
@@ -1656,7 +1669,9 @@ function Index(): ReactElement | null {
     }
 
     if (isWidgetActionGated(resolvedWidgetMode)) {
-      return <NonYearnVaultAcknowledgement onAcknowledge={acknowledgeNonYearnVault} />
+      return (
+        <NonYearnVaultAcknowledgement onAcknowledge={acknowledgeNonYearnVault} unverified={isEndorsementUnverified} />
+      )
     }
 
     return (
@@ -1669,6 +1684,9 @@ function Index(): ReactElement | null {
         actions={ungatedWidgetActions}
         chainId={chainId}
         vaultUserData={vaultUserData}
+        verifiedMigrationTarget={
+          isMigrationTargetVerified ? (currentVault?.migration?.address ?? undefined) : undefined
+        }
         handleSuccess={handleWidgetSuccess}
         mode={resolvedWidgetMode}
         onModeChange={handleWidgetModeChange}
@@ -1712,7 +1730,13 @@ function Index(): ReactElement | null {
     }
 
     if (isWidgetActionGated(mobileDrawerAction)) {
-      return <NonYearnVaultAcknowledgement onAcknowledge={acknowledgeNonYearnVault} disableBorderRadius />
+      return (
+        <NonYearnVaultAcknowledgement
+          onAcknowledge={acknowledgeNonYearnVault}
+          unverified={isEndorsementUnverified}
+          disableBorderRadius
+        />
+      )
     }
 
     return (
@@ -1725,6 +1749,9 @@ function Index(): ReactElement | null {
         actions={ungatedWidgetActions}
         chainId={chainId}
         vaultUserData={vaultUserData}
+        verifiedMigrationTarget={
+          isMigrationTargetVerified ? (currentVault?.migration?.address ?? undefined) : undefined
+        }
         handleSuccess={handleWidgetSuccess}
         mode={mobileDrawerAction}
         onModeChange={handleMobileWidgetModeChange}
