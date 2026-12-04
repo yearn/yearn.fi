@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
+import { headers } from 'next/headers'
 import Script from 'next/script'
 import type { ReactNode } from 'react'
 import { Suspense } from 'react'
@@ -153,11 +154,12 @@ window.addEventListener('storage', updateMode);
 window.addEventListener(THEME_EVENT_NAME, updateMode);
 `
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get('x-yearn-csp-nonce') ?? undefined
   return (
     <html lang="en" className="duration-150 transition-colors" suppressHydrationWarning>
       <body className={`${aeonik.variable} ${aeonikMono.variable}`}>
-        <Script id="yearn-theme-init" strategy="beforeInteractive">
+        <Script id="yearn-theme-init" strategy="beforeInteractive" nonce={nonce}>
           {themeScript}
         </Script>
         <Suspense>{children}</Suspense>

@@ -1,3 +1,4 @@
+import { headers } from 'next/headers'
 import type { ReactElement } from 'react'
 
 type TJsonLdProps = {
@@ -19,10 +20,12 @@ export function serializeJsonLd(schema: Record<string, unknown>): string {
   )
 }
 
-export function JsonLd({ schema }: TJsonLdProps): ReactElement {
+export async function JsonLd({ schema }: TJsonLdProps): Promise<ReactElement> {
+  const nonce = (await headers()).get('x-yearn-csp-nonce') ?? undefined
   return (
     <script
       type="application/ld+json"
+      nonce={nonce}
       // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD structured data is escaped for inline script context
       dangerouslySetInnerHTML={{
         __html: serializeJsonLd(schema)
