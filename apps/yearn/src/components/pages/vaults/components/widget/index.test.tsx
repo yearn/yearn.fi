@@ -38,13 +38,14 @@ const CURRENT_VAULT = {
   info: { isRetired: true, isHidden: false }
 } as never
 
-function renderMigrate(): string {
+function renderMigrate(verifiedMigrationTarget?: typeof MIGRATION_TARGET): string {
   return renderToStaticMarkup(
     <Widget
       currentVault={CURRENT_VAULT}
       actions={[WidgetActionType.Migrate, WidgetActionType.Withdraw]}
       chainId={1}
       vaultUserData={{} as never}
+      verifiedMigrationTarget={verifiedMigrationTarget}
     />
   )
 }
@@ -57,16 +58,17 @@ describe('Widget migrate gate', () => {
   it('renders WidgetMigrate when the target is a listed catalog vault on the same chain', () => {
     useYearnMock.mockReturnValue({ vaults: { [MIGRATION_TARGET]: { chainId: 1, address: MIGRATION_TARGET } } })
 
-    expect(renderMigrate()).toContain(`WidgetMigrate:${MIGRATION_TARGET}`)
+    expect(renderMigrate(MIGRATION_TARGET)).toContain(`WidgetMigrate:${MIGRATION_TARGET}`)
   })
 
   it.each([
-    ['missing from the catalog', {}],
-    ['listed on another chain', { [MIGRATION_TARGET]: { chainId: 10, address: MIGRATION_TARGET } }]
-  ])('shows migration as unavailable when the target is %s', (_case, vaults) => {
+    ['missing from the catalog', {}, MIGRATION_TARGET],
+    ['listed on another chain', { [MIGRATION_TARGET]: { chainId: 10, address: MIGRATION_TARGET } }, MIGRATION_TARGET],
+    ['listed but not verified', { [MIGRATION_TARGET]: { chainId: 1, address: MIGRATION_TARGET } }, undefined]
+  ] as const)('shows migration as unavailable when the target is %s', (_case, vaults, verifiedMigrationTarget) => {
     useYearnMock.mockReturnValue({ vaults })
 
-    const markup = renderMigrate()
+    const markup = renderMigrate(verifiedMigrationTarget)
 
     expect(markup).toContain('Migration is unavailable')
     expect(markup).not.toContain('WidgetMigrate')

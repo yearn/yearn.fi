@@ -3,9 +3,11 @@ import type { ReactElement } from 'react'
 
 export function NonYearnVaultAcknowledgement({
   onAcknowledge,
+  unverified = false,
   disableBorderRadius = false
 }: {
   onAcknowledge: () => void
+  unverified?: boolean
   disableBorderRadius?: boolean
 }): ReactElement {
   return (
@@ -16,11 +18,13 @@ export function NonYearnVaultAcknowledgement({
       )}
       data-testid={'non-yearn-vault-acknowledgement'}
     >
-      <p className={'text-base font-semibold'}>{'This vault is not endorsed by Yearn.'}</p>
+      <p className={'text-base font-semibold'}>
+        {unverified ? 'Yearn endorsement could not be verified on-chain.' : 'This vault is not endorsed by Yearn.'}
+      </p>
       <p className={'text-text-secondary'}>
-        {
-          "It is not on Yearn's list of endorsed vaults. Anyone can deploy a vault and choose its name, so check the contract address and who manages it before depositing."
-        }
+        {unverified
+          ? 'Verify the contract address and who manages it before depositing.'
+          : "It is not on Yearn's list of endorsed vaults. Anyone can deploy a vault and choose its name, so check the contract address and who manages it before depositing."}
       </p>
       <button
         type={'button'}
