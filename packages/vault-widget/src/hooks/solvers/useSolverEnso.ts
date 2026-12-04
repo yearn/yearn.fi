@@ -18,6 +18,7 @@ import {
 import { useTokenAllowance } from '../useTokenAllowance'
 import {
   bindEnsoRouteToRequest,
+  CROSS_CHAIN_ROUTE_UNAVAILABLE,
   type EnsoError,
   type EnsoRouteResponse,
   getEnsoBridgeProtocol,
@@ -102,7 +103,7 @@ export const useSolverEnso = ({
   const normalizedSlippage = Number.isFinite(slippage) ? Math.max(0, Math.floor(slippage)) : 0
   const effectiveSlippage = getEffectiveEnsoRequestSlippage(normalizedSlippage, isCrossChain)
   const canRequestRoute =
-    enabled && !!fromAddress && amountIn > 0n && !isZeroAddress(tokenIn) && !isZeroAddress(tokenOut)
+    enabled && !isCrossChain && !!fromAddress && amountIn > 0n && !isZeroAddress(tokenIn) && !isZeroAddress(tokenOut)
   const routeQueryKey = useMemo(
     () =>
       [
@@ -143,6 +144,7 @@ export const useSolverEnso = ({
     retry: false,
     staleTime: 0,
     queryFn: async ({ signal }) => {
+      if (isCrossChain) return { error: CROSS_CHAIN_ROUTE_UNAVAILABLE }
       if (!fromAddress) return undefined
       const params = buildEnsoRouteRequestParams({
         fromAddress,
@@ -170,7 +172,7 @@ export const useSolverEnso = ({
         : normalized
     }
   })
-  const requestedRoute = routeQuery.data?.route
+  const requestedRoute = isCrossChain ? undefined : routeQuery.data?.route
   const requestedRouterAddress = requestedRoute?.tx?.to
   const routerAddress = getValidatedEnsoRouterAddress({
     chainId,
@@ -179,8 +181,9 @@ export const useSolverEnso = ({
   })
   const hasUntrustedRouterAddress = Boolean(requestedRoute && requestedRouterAddress && !routerAddress)
   const visibleRoute = hasUntrustedRouterAddress ? undefined : requestedRoute
-  const visibleError =
-    hasUntrustedRouterAddress && requestedRouterAddress
+  const visibleError = isCrossChain
+    ? CROSS_CHAIN_ROUTE_UNAVAILABLE
+    : hasUntrustedRouterAddress && requestedRouterAddress
       ? {
           error: 'UnrecognizedEnsoRouter',
           message: UNKNOWN_ENSO_APPROVAL_ROUTER_MESSAGE,

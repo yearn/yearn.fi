@@ -123,8 +123,7 @@ describe('resolveApprovalOverlayActionDisabledState', () => {
         approvalWarning: 'This approval address is not a known Enso router address.'
       })
     ).toEqual({
-      isRevokeDisabled: true,
-      isUnlimitedDisabled: true
+      isRevokeDisabled: true
     })
   })
 
@@ -135,8 +134,7 @@ describe('resolveApprovalOverlayActionDisabledState', () => {
         currentAllowance: '1.00'
       })
     ).toEqual({
-      isRevokeDisabled: false,
-      isUnlimitedDisabled: false
+      isRevokeDisabled: false
     })
   })
 })
