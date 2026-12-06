@@ -237,7 +237,11 @@ function Story({
     setAnnouncement('Preparing your image…')
     try {
       const exportBreakdown =
-        card.id === 'return-breakdown' ? breakdown : card.id === 'balance-breakdown' ? balanceBreakdown : null
+        card.id === 'return-breakdown'
+          ? breakdown
+          : card.id === 'balance-breakdown'
+            ? balanceBreakdown
+            : (card.chainBreakdown ?? null)
       const blob = await renderCard(card, isDemo, exportBreakdown)
       const file = new File([blob], `yearn-wrapped-2026-${card.id}.png`, { type: 'image/png' })
       if (action === 'copy') {

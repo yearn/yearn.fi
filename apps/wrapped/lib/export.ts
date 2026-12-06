@@ -62,7 +62,7 @@ function drawVaultBreakdown(
   const cutoff = breakdown.data.at(-1)
   ctx.font = '22px Aeonik'
   ctx.textAlign = 'left'
-  const unit = isBalanceCard(card.id) ? 'usd' : 'index'
+  const unit = isBalanceCard(card.id) || card.chainBreakdown ? 'usd' : 'index'
   const legendSeries = unit === 'usd' ? vaultsByClosingBalance(breakdown) : breakdown.series
   legendSeries.forEach(({ key, color, label, partialAtClose }, index) => {
     const x = 120 + (index % 3) * 330
@@ -113,7 +113,7 @@ function drawActivityBreakdown(
     if (byType) {
       activityTypes.reduce((bottom, { key, color }) => {
         const segmentHeight = (byType[key] / max) * height
-        ctx.fillStyle = color
+        ctx.fillStyle = key === 'deposits' ? accent : color
         ctx.fillRect(x - width / 2, bottom - segmentHeight, width, segmentHeight)
         return bottom - segmentHeight
       }, baseline)
@@ -128,9 +128,9 @@ function drawActivityBreakdown(
   if (bars.some((bar) => bar.byType)) {
     ctx.font = '22px Aeonik'
     ctx.textAlign = 'left'
-    activityTypes.forEach(({ label, color }, index) => {
+    activityTypes.forEach(({ key, label, color }, index) => {
       const x = 120 + index * 193
-      ctx.fillStyle = color
+      ctx.fillStyle = key === 'deposits' ? accent : color
       ctx.fillRect(x, 867, 12, 12)
       ctx.fillStyle = text
       ctx.fillText(label, x + 19, 879)
@@ -156,7 +156,7 @@ export async function renderCard(
   const background = styles.getPropertyValue('--color-app').trim() || '#0a0a0a'
   const text = styles.getPropertyValue('--color-text-primary').trim() || '#fafafa'
   const secondary = styles.getPropertyValue('--color-text-secondary').trim() || '#b8c0cd'
-  const accent = isLight ? '#0657f9' : '#5c9aff'
+  const accent = styles.getPropertyValue('--color-primary').trim() || '#0657f9'
   ctx.fillStyle = background
   ctx.fillRect(0, 0, 1200, 1200)
   const glow = ctx.createRadialGradient(900, 250, 0, 900, 250, 650)
@@ -178,8 +178,9 @@ export async function renderCard(
   ctx.font = `700 ${Math.min(106, 1500 / Math.max(card.value.length, 1))}px Aeonik`
   ctx.fillText(card.value, 600, 380, 1056)
   ctx.font = '32px Aeonik'
+  const captionY = card.loyalty ? 875 : 460
   textLines(ctx, card.line, 960).forEach((line, index) => {
-    ctx.fillText(line, 600, 460 + index * 42)
+    ctx.fillText(line, 600, captionY + index * 42)
   })
   if (card.loyalty) {
     const { days, period } = card.loyalty
@@ -197,7 +198,7 @@ export async function renderCard(
     ctx.font = '700 64px Aeonik'
     ctx.fillText(String(days), 600, 699)
     ctx.font = '24px Aeonik'
-    ctx.fillText('days together', 600, 737)
+    ctx.fillText(`of ${period} days elapsed`, 600, 737, 220)
   } else if (breakdown) {
     drawVaultBreakdown(ctx, card, breakdown, accent, text)
   } else if (card.activityByType?.length) {
@@ -219,8 +220,8 @@ export async function renderCard(
       ctx.lineWidth = 1
       ctx.globalAlpha = 0.35
       balanceMarkers(points, card.flowDays).forEach((marker) => {
-        marker.types.forEach(({ color }, index) => {
-          ctx.strokeStyle = color
+        marker.types.forEach(({ key, color }, index) => {
+          ctx.strokeStyle = key === 'deposits' ? accent : color
           ctx.beginPath()
           ctx.moveTo(marker.fraction * 960, (140 * index) / marker.types.length)
           ctx.lineTo(marker.fraction * 960, (140 * (index + 1)) / marker.types.length)

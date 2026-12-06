@@ -1,7 +1,9 @@
-import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
+import { contributionArea, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { dollars, governanceRewardUsd } from '@wrapped/lib/highlights'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
-import type { TWrappedGovernance } from '@yearn/wrapped-contract'
-import { useState } from 'react'
+import { UPYFI_PER_YFI, type TWrappedGovernance } from '@yearn/wrapped-contract'
+import { CONTRIBUTION_COLORS } from '@yearn/wrapped-contract/growth-contributions'
+import { useEffect, useId, useState, type PointerEvent } from 'react'
 
 const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
@@ -9,27 +11,187 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
   const positions = data.symbols
     .map((symbol, index) => ({ symbol, index }))
     .filter(({ index }) => data.snapshots.some(({ values }) => (values[index] ?? 0) > 0))
-  const [selected, setSelected] = useState(positions[0]?.index ?? 0)
-  const symbol = data.symbols[selected]
+  const [active, setActive] = useState<number | null>(null)
+  const id = useId()
+  if (!positions.length) return <p>No governance balances to chart for this period.</p>
+
+  const last = data.snapshots.length - 1
+  const snapshots = data.snapshots.map(({ date, values }) => {
+    const point: TStackedTimeline['data'][number] = { date, stackBands: {} }
+    let total = 0
+    for (const { symbol, index } of positions) {
+      const native = values[index]
+      if (native == null) continue
+      // Migrated veYFI snapshots already contain the underlying locked YFI principal.
+      const yfi = symbol === 'upYFI' ? native / UPYFI_PER_YFI : native
+      point[symbol] = yfi
+      point.stackBands[symbol] = [total, total + yfi]
+      total += yfi
+    }
+    return { point, total }
+  })
+  const points = snapshots.map(({ point }) => point)
+  const { point: snapshot, total } = snapshots[active ?? last]
+  const knownPositions = Object.keys(snapshot.stackBands).length
+  const incomplete = data.snapshots[active ?? last].values.some((value) => value === null)
+  const max = Math.max(...snapshots.map(({ total }) => total))
+  const x = 15 + (570 * (active ?? last)) / Math.max(1, last)
+  function inspect(event: PointerEvent<SVGSVGElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    setActive(Math.round(Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)) * last))
+  }
   return (
-    <>
-      {positions.length > 1 && (
-        <div className="governance-options" aria-label="Governance position">
-          {positions.map(({ index, symbol }) => (
-            <button type="button" key={symbol} aria-pressed={index === selected} onClick={() => setSelected(index)}>
-              {symbol}
-            </button>
+    <div className="screen-lines performance-timeline timeline-polished">
+      <svg
+        viewBox="15 20 570 130"
+        preserveAspectRatio="none"
+        role="img"
+        tabIndex={0}
+        aria-label="Stacked governance balances in YFI equivalents. Hover, tap or use arrow keys to inspect a snapshot."
+        aria-describedby={id + '-balances'}
+        onPointerDown={inspect}
+        onPointerMove={inspect}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') setActive(null)
+        }}
+        onBlur={() => setActive(null)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          event.stopPropagation()
+          setActive(Math.max(0, Math.min(last, (active ?? last) + (event.key === 'ArrowLeft' ? -1 : 1))))
+        }}
+      >
+        <defs>
+          <clipPath id={id}>
+            <rect className="timeline-reveal" x="14" y="18" width="572" height="134" />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${id})`}>
+          {positions.map(({ symbol, index }) => (
+            <path
+              key={symbol}
+              d={contributionArea(points, symbol, [0, max], true)}
+              fill={CONTRIBUTION_COLORS[index % CONTRIBUTION_COLORS.length]}
+              fillOpacity=".45"
+              stroke={CONTRIBUTION_COLORS[index % CONTRIBUTION_COLORS.length]}
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
           ))}
+        </g>
+        {active !== null && (
+          <line
+            x1={x}
+            x2={x}
+            y1="20"
+            y2="150"
+            stroke="currentColor"
+            opacity=".45"
+            strokeDasharray="4 4"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+      </svg>
+      <div className="timeline-dates">
+        <time>{data.snapshots[0].date}</time>
+        <time>{data.snapshots[last].date}</time>
+      </div>
+      <div className="monthly-activity-details" id={id + '-balances'}>
+        <div className="monthly-detail-period">
+          <strong>Balances in YFI equivalents</strong>
+          <time>{snapshot.date}</time>
         </div>
-      )}
-      <PerformanceTimeline
-        key={symbol}
-        tokenSymbol={symbol}
-        interactive
-        points={data.snapshots.map(({ date, values }) => ({ date, value: values[selected] ?? null }))}
-      />
-    </>
+        <dl className="monthly-detail-stats governance-balance-legend">
+          <div>
+            <dt>{incomplete ? 'Known total' : 'Total'}</dt>
+            <dd>
+              {knownPositions ? total.toLocaleString('en', { maximumSignificantDigits: 6 }) + ' YFI' : 'Unavailable'}
+            </dd>
+          </div>
+          {positions.map(({ symbol, index }) => (
+            <div key={symbol}>
+              <dt>
+                <i style={{ backgroundColor: CONTRIBUTION_COLORS[index % CONTRIBUTION_COLORS.length] }} />
+                {symbol}
+              </dt>
+              <dd>
+                {typeof snapshot[symbol] === 'number'
+                  ? snapshot[symbol].toLocaleString('en', { maximumSignificantDigits: 6 })
+                  : 'Unavailable'}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
   )
+}
+
+function GovernanceRewards({ data }: { data: TWrappedGovernance }) {
+  const rows = [
+    { label: 'Earned during the recap year', value: governanceRewardUsd(data.rewards, data.rewardSharePriceUsd) },
+    { label: 'Claimed', value: governanceRewardUsd(data.rewardBreakdown?.claimed, data.rewardSharePriceUsd) },
+    {
+      label: 'Yet to be claimed',
+      value: governanceRewardUsd(data.rewardBreakdown?.unclaimed, data.rewardSharePriceUsd)
+    }
+  ]
+  const duration = 320
+  const sequenceDuration = duration * rows.length
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    if (data.rewards === null) return
+    setElapsed(0)
+    const start = performance.now()
+    const animate = (now: number) => {
+      const time = Math.max(0, now - start)
+      setElapsed(time)
+      if (time < sequenceDuration) frame = requestAnimationFrame(animate)
+    }
+    let frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [
+    data.rewards,
+    data.rewardBreakdown?.claimed,
+    data.rewardBreakdown?.unclaimed,
+    data.rewardSharePriceUsd,
+    sequenceDuration
+  ])
+  return (
+    <div className="governance-reward">
+      {data.rewards === null ? (
+        <p>Reward history is unavailable.</p>
+      ) : (
+        <dl>
+          {rows.map(({ label, value }, index) => {
+            const time = elapsed - index * duration
+            const progress = Math.min(1, Math.max(0, time / duration))
+            const final = value == null ? 'Unavailable' : dollars(value)
+            return (
+              <div key={label} style={{ opacity: Math.min(1, Math.max(0, time / 80)) }}>
+                <dt>{label}</dt>
+                <dd>
+                  <span className="sr-only">{final}</span>
+                  <span aria-hidden="true" className="reward-size">
+                    {final}
+                  </span>
+                  <span aria-hidden="true">{value == null ? final : dollars(value * (1 - (1 - progress) ** 2))}</span>
+                </dd>
+              </div>
+            )
+          })}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+function proposalResult(status?: string) {
+  if (!status) return 'Unavailable'
+  if (status === 'EXECUTED' || status === 'PASSED') return 'Passed'
+  return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replaceAll('_', ' ')
 }
 
 export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWrappedGovernance; bundle: boolean }) {
@@ -39,17 +201,14 @@ export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWr
         <h1>{card.title}</h1>
       </header>
       <section
-        className={card.id === 'governance-balances' ? 'screen-content' : 'governance-panel'}
+        className={card.id === 'governance-votes' ? 'governance-panel' : 'screen-content'}
         data-view={card.id === 'governance-balances' ? 'balance' : undefined}
         aria-label={card.title}
       >
         {card.id === 'governance-balances' ? (
           <GovernanceBalances data={data} />
         ) : card.id === 'governance-rewards' ? (
-          <div className="governance-reward">
-            <strong>{card.value}</strong>
-            <p>{card.line}</p>
-          </div>
+          <GovernanceRewards data={data} />
         ) : data.ballots?.length ? (
           <table>
             <caption>
@@ -61,6 +220,7 @@ export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWr
                 <th>Yearn proposal</th>
                 {bundle && <th>Voter</th>}
                 <th>Vote</th>
+                <th>Result</th>
               </tr>
             </thead>
             <tbody>
@@ -80,6 +240,7 @@ export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWr
                         ? 'No'
                         : b.yesPct + '% yes · ' + (100 - b.yesPct) + '% no'}
                   </td>
+                  <td>{proposalResult(b.status)}</td>
                 </tr>
               ))}
             </tbody>

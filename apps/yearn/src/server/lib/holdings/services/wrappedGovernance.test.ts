@@ -1,4 +1,4 @@
-import { STYFI_ADDRESS } from '@pages/portfolio/governance/constants'
+import { STYFI_ADDRESS, YVUSDC_REWARD_ADDRESS } from '@pages/portfolio/governance/constants'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getWrappedGovernance } from '@/server/lib/holdings/services/wrappedGovernance'
 
@@ -6,6 +6,11 @@ const { rpc } = vi.hoisted(() => ({
   rpc: { getLogs: vi.fn(), getBlock: vi.fn(), readContract: vi.fn(), getCode: vi.fn(), simulateContract: vi.fn() }
 }))
 vi.mock('viem', async (original) => ({ ...(await original<typeof import('viem')>()), createPublicClient: () => rpc }))
+vi.mock('./prices', () => ({
+  getChainPrefix: () => 'ethereum',
+  fetchHistoricalPrices: async (_tokens: unknown, [cutoff]: number[]) =>
+    new Map([['ethereum:' + YVUSDC_REWARD_ADDRESS.toLowerCase(), new Map([[cutoff, 1.12]])]])
+}))
 const wallet = '0x' + 'ab'.repeat(20)
 const other = '0x' + 'cd'.repeat(20)
 const start = Date.UTC(2026, 0, 1) / 1000
@@ -39,6 +44,7 @@ function setup(held: boolean) {
             proposals: [
               {
                 id: '4',
+                status: 'FAILED',
                 votingAddress: other,
                 events: [
                   {
@@ -65,9 +71,18 @@ describe('Wrapped governance', () => {
     setup(true)
     const data = await getWrappedGovernance([wallet, other, wallet], start, end)
     expect(data?.snapshots[0]?.values[0]).toBe(2)
+    expect(data?.rewardSharePriceUsd).toBe(1.12)
     expect(data?.rewards).toBe(8)
+    expect(data?.rewardBreakdown).toEqual({ claimed: 0, unclaimed: 8 })
     expect(data?.ballots).toHaveLength(1)
-    expect(data?.ballots?.[0]).toMatchObject({ wallet, yesPct: 100 })
+    expect(data?.ballots?.[0]).toMatchObject({ wallet, yesPct: 100, status: 'FAILED' })
+  })
+  it('excludes opening rewards from claims and reports the remaining year earnings', async () => {
+    setup(true)
+    rpc.getLogs.mockResolvedValue([{ args: { rewards: 3500000n } }])
+    const data = await getWrappedGovernance([wallet], start, end)
+    expect(data?.rewardBreakdown).toEqual({ claimed: 1.5, unclaimed: 5 })
+    expect(data?.rewards).toBe(6.5)
   })
   it('skips rewards and votes for a verified empty wallet', async () => {
     setup(false)

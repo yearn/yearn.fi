@@ -26,6 +26,11 @@ describe('Wrapped stories', () => {
     expect(buildCards(payload).at(-2)?.value).toBe('Unavailable')
     expect(buildCards(payload).at(-1)?.value).toBe('0')
   })
+  it('prices governance reward shares in dollars at the cutoff', () => {
+    const governance = { symbols: [], snapshots: [], rewards: 10, rewardSharePriceUsd: 1.1234, ballots: [] }
+    const cards = buildCards({ ...demo, highlights: { ...demo.highlights!, governance } })
+    expect(cards.find((card) => card.id === 'governance-rewards')?.value).toBe('$11.23')
+  })
   it('shows total earnings immediately after the vault carousel', () => {
     const cards = buildCards(demo)
     expect(cards.map((card) => card.id)).toEqual([
@@ -45,7 +50,25 @@ describe('Wrapped stories', () => {
       'hours-breakdown',
       'highlights'
     ])
-    expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual(['7 deposits'])
+    expect(cards.find((card) => card.id === 'highlights')?.value).toBe('2 chains')
+  })
+  it('omits chain holdings for a single chain and preserves missing daily prices for multiple chains', () => {
+    const single = { ...demo, coverage: { ...demo.coverage, chains: demo.coverage.chains.slice(0, 1) } }
+    expect(buildCards(single).some(({ id }) => id === 'highlights')).toBe(false)
+    const vaultBalances = [
+      {
+        date: demo.period.end,
+        vaults: [
+          { chainId: 1, address: demo.address, usd: 50 },
+          { chainId: 8453, address: demo.address, usd: null }
+        ]
+      }
+    ]
+    const card = buildCards({ ...demo, highlights: { ...demo.highlights!, vaultBalances } }).find(
+      ({ id }) => id === 'highlights'
+    )
+    expect(card?.chart).toEqual([{ label: demo.period.end, value: 50, coverage: 'partial' }])
+    expect(card?.chainBreakdown?.data[0]).toMatchObject({ '1': 50, '8453': null, stackBands: { '1': [0, 50] } })
   })
   it('uses separate measures for the PPS and dollar yield winners', () => {
     const cards = buildCards(demo)
@@ -132,7 +155,6 @@ describe('Wrapped stories', () => {
       vaults: demo.vaults.map((vault) => ({ ...vault, isComplete: false }))
     })
     expect(cards.find((card) => card.id === 'return')!.value).toBe('Still a story.')
-    expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual(['7 deposits'])
   })
   it('keeps zero and losses visible and omits addresses from exportable card models', () => {
     expect(

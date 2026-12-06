@@ -235,17 +235,7 @@ export async function getSettledVaultBalances(
   }))
 }
 
-type TVaultBalanceDay = Awaited<ReturnType<typeof getSettledVaultBalances>>[number]
-
-export function summarizeSettledChainBalances(vaults: TVaultBalanceDay['vaults'], chainIds: number[]) {
-  return chainIds.map((chainId) => {
-    const held = vaults.filter((vault) => vault.chainId === chainId)
-    const values = held.flatMap(({ usd }) => (usd === null ? [] : [usd]))
-    const coverage: TWalletHistoryCoverage =
-      held.length === values.length ? 'complete' : values.length > 0 ? 'partial' : 'unavailable'
-    return { chainId, usd: coverage === 'unavailable' ? null : values.reduce((sum, value) => sum + value, 0), coverage }
-  })
-}
+export { summarizeSettledChainBalances } from '@yearn/wrapped-contract'
 
 const MAX_HELD_PRICE_RANGE_FILLER_RATIO = 0.15
 const MAX_HELD_PRICE_RANGE_FILLER_POINTS = 10_000

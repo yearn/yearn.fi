@@ -66,42 +66,44 @@ export function VaultResultSlide({ card, vaultData }: { card: TCard; vaultData?:
         <div className="screen-content vault-result" data-view="brief">
           {vault ? (
             <>
-              <div className="vault-result-summary">
-                <div className="vault-result-identity">
-                  <VaultAssetLogo vault={vault} images={vaultData?.images} />
-                  <strong>{vault.name}</strong>
-                </div>
-                <div className="vault-result-metrics">
-                  <div className="vault-result-metric">
-                    <strong>
-                      <TimelineCounter
-                        revealRef={revealRef}
-                        value={'pct' in result ? result.pct : result.usd}
-                        unit={isPps ? 'percent' : 'usd'}
-                      />
-                    </strong>
-                    <span>{isPps ? 'Absolute return' : 'Vault yield in USD this year'}</span>
+              <div className="vault-result-card">
+                <div className="vault-result-summary">
+                  <div className="vault-result-identity">
+                    <VaultAssetLogo vault={vault} images={vaultData?.images} />
+                    <strong>{vault.name}</strong>
                   </div>
-                  {isPps && (
-                    <div
-                      className="vault-result-metric"
-                      title="Price per share growth compounded over 365 days using the time you held this vault"
-                    >
+                  <div className="vault-result-metrics">
+                    <div className="vault-result-metric">
                       <strong>
-                        <TimelineCounter revealRef={revealRef} unit="percent" value={card.annualizedPct ?? null} />
+                        <TimelineCounter
+                          revealRef={revealRef}
+                          value={'pct' in result ? result.pct : result.usd}
+                          unit={isPps ? 'percent' : 'usd'}
+                        />
                       </strong>
-                      <span>Annualized</span>
+                      <span>{isPps ? 'Absolute return' : 'Vault yield in USD this year'}</span>
                     </div>
-                  )}
+                    {isPps && (
+                      <div
+                        className="vault-result-metric"
+                        title="Price per share growth compounded over 365 days using the time you held this vault"
+                      >
+                        <strong>
+                          <TimelineCounter revealRef={revealRef} unit="percent" value={card.annualizedPct ?? null} />
+                        </strong>
+                        <span>Annualized</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
+                <PerformanceTimeline
+                  revealRef={revealRef}
+                  points={card.chart?.map(({ label, value }) => ({ date: label, value })) ?? []}
+                  unit={isPps ? 'index' : 'usd'}
+                  interactive
+                  vaultMetric={isPps ? 'pps' : 'earnings'}
+                />
               </div>
-              <PerformanceTimeline
-                revealRef={revealRef}
-                points={card.chart?.map(({ label, value }) => ({ date: label, value })) ?? []}
-                unit={isPps ? 'index' : 'usd'}
-                interactive
-                vaultMetric={isPps ? 'pps' : 'earnings'}
-              />
               {card.note && <p className="vault-result-note">{card.note}</p>}
             </>
           ) : (

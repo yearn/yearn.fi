@@ -589,7 +589,7 @@ h1 {
 .story-chart {
   max-width: 800px;
   margin: 30px auto 0;
-  color: var(--color-accent);
+  color: var(--color-primary);
 }
 .story-chart > svg {
   width: 100%;
@@ -705,7 +705,7 @@ h1 {
 }
 .dots button[aria-current] span {
   height: 16px;
-  background: var(--color-accent);
+  background: var(--color-primary);
 }
 .export-status {
   min-height: 18px;

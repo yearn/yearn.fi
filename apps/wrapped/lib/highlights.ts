@@ -6,3 +6,8 @@ export function longestHold(vaults: TWrapped['vaults']) {
 
 export const dollars = (value: number): string =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value)
+
+export function governanceRewardUsd(shares: number | null | undefined, price: number | null | undefined) {
+  if (shares === 0) return 0
+  return shares != null && price != null && price > 0 ? shares * price : null
+}

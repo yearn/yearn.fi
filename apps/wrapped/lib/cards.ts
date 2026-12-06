@@ -1,4 +1,7 @@
-import { dollars, longestHold } from '@wrapped/lib/highlights'
+import { chainHoldings } from '@wrapped/lib/chainHoldings'
+import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
+import { dollars, governanceRewardUsd, longestHold } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import type {
   TBalanceCoverage,
@@ -18,13 +21,14 @@ export type TCard = {
   facts: Array<{ label: string; value: string }>
   chart?: Array<{ label: string; value: number | null; coverage?: TBalanceCoverage }>
   flowDays?: TWrapped['activity']['portfolioFlowDays']
+  chainBreakdown?: TStackedTimeline
   chartKind?: 'line' | 'bars'
   activityByType?: TActivityBreakdownBar[]
   localHours?: TLocalActivityHours
   resultVault?:
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
-  loyalty?: { days: number; period: number }
+  loyalty?: { days: number; period: number; vault: TVaultIdentity }
   annualizedPct?: number
   earningsUsd?: number
 }
@@ -49,16 +53,15 @@ export function buildCards(
   identities: TVaultIdentity[] = []
 ): TCard[] {
   const longest = longestHold(payload.vaults)
-  const longestName =
+  const longestVault =
     longest &&
     (identities.find(
       (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
-    )?.name ||
-      (isDemo ? longest.label : shortAddress(longest.address)))
+    ) ??
+      vaultIdentity(longest, null))
   const hold = Math.floor(longest?.longestStreakDays ?? 0)
   const { highlights } = payload
-  const latestChainBalances = highlights?.chainBalances.at(-1)
-  const goTo = highlights?.goTo
+  const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
   const ppsWinner = results?.pps.winner
   const heldDays =
@@ -101,6 +104,7 @@ export function buildCards(
     chartKind: 'line' as const
   }
   const governance = highlights?.governance
+  const rewardUsd = governanceRewardUsd(governance?.rewards, governance?.rewardSharePriceUsd)
   const governanceSlides: TCard[] = governance
     ? [
         {
@@ -114,10 +118,7 @@ export function buildCards(
           ...common,
           id: 'governance-rewards',
           title: 'Your governance rewards',
-          value:
-            governance.rewards === null
-              ? 'Unavailable'
-              : new Intl.NumberFormat('en', { maximumFractionDigits: 6 }).format(governance.rewards) + ' USDC-1',
+          value: rewardUsd === null ? 'Unavailable' : dollars(rewardUsd),
           line: 'Rewards earned during the recap, including unclaimed rewards.'
         },
         {
@@ -221,22 +222,19 @@ export function buildCards(
       chart: earningsWinner?.points?.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'
     },
-    ...(longest && hold >= 30
+    ...(longestVault && hold >= 30
       ? [
           {
             ...common,
             id: 'loyalty',
-            title: `Your longest hold:\n${hold} days with ${longestName}`,
-            value: `${hold} days together`,
+            title: 'Your longest hold:',
+            value: longestVault.name,
             line: 'Just hanging out, compounding.',
             loyalty: {
+              vault: longestVault,
               days: hold,
               period: Math.max(1, 1 + (Date.parse(payload.period.end) - Date.parse(payload.period.start)) / 86_400_000)
-            },
-            note: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).formatRange(
-              new Date(payload.period.start),
-              new Date(payload.period.end)
-            )
+            }
           }
         ]
       : []),
@@ -300,23 +298,19 @@ export function buildCards(
           }
         ]
       : []),
-    {
-      ...common,
-      id: 'highlights',
-      title: 'More vault stats',
-      value: latestChainBalances ? `${highlights?.depositChains.length} deposit chains` : 'More vault stats',
-      line: latestChainBalances
-        ? `Vault balances on ${prettyDate(latestChainBalances.date)} · USD`
-        : 'Chains and most deposits',
-      facts: [...(goTo ? [{ label: `${goTo.label} · Your go-to`, value: `${number(goTo.deposits)} deposits` }] : [])],
-      note:
-        latestChainBalances?.values
-          .map(({ chainId, usd, coverage }) => {
-            const chain = highlights?.depositChains.find(({ id }) => id === chainId)?.name ?? `Chain ${chainId}`
-            return `${chain} ${usd === null ? 'unavailable' : dollars(usd)}${coverage === 'partial' ? ' (partial)' : ''}`
-          })
-          .join(' · ') ?? ''
-    },
+    ...(holdings
+      ? [
+          {
+            ...common,
+            id: 'highlights',
+            title: 'Your holdings by chain',
+            value: `${holdings.breakdown.series.length} chains`,
+            line: 'Vault balances in USD over the recap year.',
+            chart: holdings.chart,
+            chainBreakdown: holdings.breakdown
+          }
+        ]
+      : []),
     ...governanceSlides
   ]
   return governance && !totalEvents && !payload.vaults.length ? [cards[0]!, ...governanceSlides] : cards
