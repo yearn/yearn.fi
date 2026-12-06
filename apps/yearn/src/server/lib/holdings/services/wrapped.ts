@@ -24,6 +24,7 @@ import {
   selectEvents,
   type TSettledAddressScopedContext
 } from '@/server/lib/holdings/services/settledHoldingsContext'
+import { getWrappedBalanceActivity } from './wrappedBalanceActivity'
 import { getWrappedGovernance } from '@/server/lib/holdings/services/wrappedGovernance'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import { getWrappedVaultResults } from '@/server/lib/holdings/services/wrappedVaultResults'
@@ -154,6 +155,13 @@ async function buildWrapped(
     byType: emptyActivityCounts()
   }))
   const hours = Array.from({ length: 24 }, () => 0)
+  const flowRequest = includeHighlights
+    ? getWrappedBalanceActivity(
+        events.filter((e) => e.blockTimestamp >= START),
+        addresses ?? [address.toLowerCase()],
+        context.vaultMetadata
+      ).catch(() => undefined)
+    : undefined
   periodEvents.forEach(({ timestamp, type }) => {
     const instant = new Date(timestamp * 1000)
     const month = monthly[instant.getUTCMonth()]!
@@ -225,12 +233,16 @@ async function buildWrapped(
       : []
     return { depositChains, chainBalances, vaultBalances, vaultResults, goTo: ranking[0] ?? null }
   }
-  const [vaultHighlights, governance] = await Promise.all([
+  const [vaultHighlights, governance, portfolioFlowDays] = await Promise.all([
     includeHighlights ? highlights() : undefined,
-    governanceRequest
+    governanceRequest,
+    flowRequest
   ])
   const recapHighlights = vaultHighlights ? { ...vaultHighlights, governance: governance ?? undefined } : undefined
   const issues = [
+    ...(includeHighlights && !portfolioFlowDays
+      ? ['Transaction classifications for the balance chart are unavailable.']
+      : []),
     ...(governance === null ? ['Governance position history is unavailable.'] : []),
     ...(returns.partial
       ? ['Calendar-year return is partial because some vaults lack historical valuation data.']
@@ -263,6 +275,7 @@ async function buildWrapped(
       deposits: monthly.reduce((sum, month) => sum + month.byType.deposits, 0),
       withdrawals: monthly.reduce((sum, month) => sum + month.byType.withdrawals, 0),
       transfers: monthly.reduce((sum, month) => sum + month.byType.transfers, 0),
+      portfolioFlowDays,
       monthly,
       hours,
       ...(clock ? { localHours: buildLocalActivityHours(periodEvents, clock) } : {})

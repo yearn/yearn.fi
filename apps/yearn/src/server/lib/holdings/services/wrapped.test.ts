@@ -31,6 +31,9 @@ vi.mock('@/server/lib/holdings/services/settledHoldingsContext', async (importOr
   ...(await importOriginal<typeof import('@/server/lib/holdings/services/settledHoldingsContext')>()),
   getSettledAddressScopedContext: mocks.context
 }))
+vi.mock('@/server/lib/holdings/services/wrappedBalanceActivity', () => ({
+  getWrappedBalanceActivity: vi.fn(async () => [])
+}))
 vi.mock('@/server/lib/holdings/services/wrappedGovernance', () => ({
   getWrappedGovernance: vi.fn(async () => undefined)
 }))
