@@ -87,6 +87,7 @@ export function StoryVisualSlide({
             points={partialReturn?.points ?? payload.return.points}
             baselineDate={payload.return.baselineDate}
             coverageNote={partialReturn ? card.note : undefined}
+            vaultResults={payload.highlights?.vaultResults}
             unit="index"
             interactive
             breakdown={breakdown}

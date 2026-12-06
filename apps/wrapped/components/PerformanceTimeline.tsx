@@ -7,6 +7,7 @@ import { dollars } from '@wrapped/lib/highlights'
 import { portfolioGainsAt, type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
+import type { TWrapped } from '@yearn/wrapped-contract'
 import { type KeyboardEvent, type PointerEvent, useId, useMemo, useState } from 'react'
 
 export function PerformanceTimeline({
@@ -14,6 +15,7 @@ export function PerformanceTimeline({
   unit = 'usd',
   tokenSymbol,
   baselineDate = null,
+  vaultResults,
   coverageNote,
   interactive = false,
   vaultMetric,
@@ -24,6 +26,7 @@ export function PerformanceTimeline({
   points: TTimelinePoint[]
   unit?: 'usd' | 'index'
   tokenSymbol?: string
+  vaultResults?: NonNullable<TWrapped['highlights']>['vaultResults']
   baselineDate?: string | null
   coverageNote?: string
   interactive?: boolean
@@ -87,6 +90,14 @@ export function PerformanceTimeline({
   const point = dateIndex === null ? null : points[dateIndex]
   const coordinate = dateIndex === null ? null : geometry.coordinates[dateIndex]
   const gains = dateIndex === null || unit === 'usd' ? null : portfolioGainsAt(points, dateIndex, baselineDate)
+  const history = vaultResults?.earnings.history
+  const earningsIndex = point && history ? history.dates.lastIndexOf(point.date) : -1
+  const knownEarnings =
+    earningsIndex >= 0 ? history?.vaults.flatMap(({ values }) => values[earningsIndex] ?? []) : undefined
+  const earningsLabel = knownEarnings?.length
+    ? dollars(knownEarnings.reduce((sum, value) => sum + value, 0)) +
+      (knownEarnings.length < (vaultResults?.vaultCount ?? 0) ? ' (partial)' : '')
+    : 'Unavailable'
   const closingBreakdown = breakdown?.data.at(-1)
   const legendSeries = breakdown && (isBalance ? vaultsByClosingBalance(breakdown) : breakdown.series)
   const endpoints = [
@@ -272,8 +283,8 @@ export function PerformanceTimeline({
           {gains ? (
             <>
               <div>
-                <span>Month to date</span>
-                <strong>{percent(gains.monthly)}</strong>
+                <span>Earnings to date</span>
+                <strong>{earningsLabel}</strong>
               </div>
               <div>
                 <span>Cumulative return</span>

@@ -106,18 +106,24 @@ export async function getWrappedVaultResults(args: {
     })
     .sort((a, b) => b.usd - a.usd)
   const winner = earnings[0]
-  const winnerHistory = annualEarnings?.winnerHistory
+  const history = annualEarnings?.history
+  const winnerHistory =
+    winner && history?.vaults.find((vault) => vault.chainId === winner.chainId && vault.address === winner.address)
 
   return {
     vaultCount: vaults.length,
     pps: { covered: pps.length, winner: pps[0] ?? null },
     earnings: {
       covered: earnings.length,
+      history,
       totalUsd: earnings.length ? earnings.reduce((sum, vault) => sum + vault.usd, 0) : null,
       winner: winner
         ? {
             ...winner,
-            points: winnerHistory?.key === toVaultKey(winner.chainId, winner.address) ? winnerHistory.points : undefined
+            points:
+              winnerHistory && history
+                ? history.dates.map((date, i) => ({ date, value: winnerHistory.values[i]! }))
+                : undefined
           }
         : null
     }

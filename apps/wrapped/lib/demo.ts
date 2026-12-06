@@ -48,6 +48,26 @@ export const demo: TWrapped = {
       earnings: {
         covered: 3,
         totalUsd: 184.75,
+        history: {
+          dates: Array.from({ length: 321 }, (_, day) =>
+            new Date(Date.UTC(2025, 11, 31 + day)).toISOString().slice(0, 10)
+          ),
+          vaults: [
+            { chainId: 1, address: '0x1111111111111111111111111111111111111111', usd: 105.24 },
+            { chainId: 8453, address: '0x2222222222222222222222222222222222222222', usd: 58.1 },
+            { chainId: 1, address: '0x3333333333333333333333333333333333333333', usd: 21.41 }
+          ].map(({ chainId, address, usd }, index) => ({
+            chainId,
+            address,
+            values: Array.from({ length: 321 }, (_, day) =>
+              day === 320
+                ? usd
+                : index === 0
+                  ? usd * (day / 320) ** 1.3 + 0.6 * Math.sin(day / 12)
+                  : usd * (day / 320) ** (1 + index * 0.25)
+            )
+          }))
+        },
         winner: {
           chainId: 1,
           address: '0x1111111111111111111111111111111111111111',

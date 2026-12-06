@@ -177,6 +177,8 @@ describe('Wrapped annual vault earnings', () => {
     const start = Date.UTC(2026, 0, 1) / 1000
     const end = start + 4 * 86400 - 1
     const exit = start + 86400
+    const secondVault = '0x9999999999999999999999999999999999999999'
+    const secondKey = toVaultKey(1, secondVault)
     const snapshots = [start + 86400 - 1, start + 2 * 86400 - 1, start + 3 * 86400 - 1]
     const events = [
       baseEvent({
@@ -215,14 +217,18 @@ describe('Wrapped annual vault earnings', () => {
     const inputs = {
       userAddress: USER,
       events,
-      metadata,
+      metadata: new Map([...metadata, [secondKey, { ...metadata.get(VAULT_KEY)!, address: secondVault }]]),
       start,
       end,
       timestamps: [...snapshots, end],
       index: new Map([
-        [VAULT_KEY, { timestamps: [start - 1, start, exit], balances: [10n * ONE, 20n * ONE, 15n * ONE] }]
+        [VAULT_KEY, { timestamps: [start - 1, start, exit], balances: [10n * ONE, 20n * ONE, 15n * ONE] }],
+        [secondKey, { timestamps: [start - 1], balances: [10n * ONE] }]
       ]),
-      positions: [{ chainId: 1, address: VAULT, openingShares: 10n * ONE, closingShares: 15n * ONE }],
+      positions: [
+        { chainId: 1, address: VAULT, openingShares: 10n * ONE, closingShares: 15n * ONE },
+        { chainId: 1, address: secondVault, openingShares: 10n * ONE, closingShares: 10n * ONE }
+      ],
       ppsData: new Map([
         [
           VAULT_KEY,
@@ -232,6 +238,14 @@ describe('Wrapped annual vault earnings', () => {
             [exit, 3],
             [end, 4]
           ])
+        ],
+        [
+          secondKey,
+          new Map([
+            [start - 1, 2],
+            [exit, 1.5],
+            [end, 1.5]
+          ])
         ]
       ])
     }
@@ -239,8 +253,21 @@ describe('Wrapped annual vault earnings', () => {
       // 5 underlying earned on the closed shares and 30 on the remaining shares.
       const earnings = await getAnnualVaultEarnings(inputs)
       expect(earnings.totals.get(VAULT_KEY)).toBe(100)
-      expect(earnings.winnerHistory?.points.map(({ value }) => value)).toEqual([0, 0, 40, null, 100])
+      expect(earnings.history.vaults[0]?.values).toEqual([0, 0, 40, null, 100])
+      expect(earnings.history.vaults[1]?.values).toEqual([0, 0, -10, null, -15])
+      expect(earnings.totals.get(secondKey)).toBe(-15)
       expect((await getAnnualVaultEarnings(inputs)).totals.get(VAULT_KEY)).toBeNull()
+
+      // Missing cutoff prices must not erase earlier observed earnings.
+      historicalPrices
+        .mockResolvedValueOnce(new Map([[ASSET_PRICE_KEY, new Map([[exit, 2]])]]))
+        .mockResolvedValueOnce(new Map([[ASSET_PRICE_KEY, new Map([[snapshots[1]!, 2]])]]))
+      const missingClose = await getAnnualVaultEarnings(inputs)
+      expect(missingClose.totals.get(VAULT_KEY)).toBeNull()
+      expect(missingClose.history.vaults.map(({ values }) => values)).toEqual([
+        [0, 0, 40, null, null],
+        [0, 0, -10, null, null]
+      ])
     } finally {
       historicalPrices.mockRestore()
     }
