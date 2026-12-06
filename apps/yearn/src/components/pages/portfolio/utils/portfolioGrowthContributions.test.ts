@@ -2,7 +2,7 @@ import {
   buildPortfolioGrowthContributionChart,
   type TPortfolioGrowthContributionFamily,
   toPortfolioGrowthContributionPoint
-} from '@pages/portfolio/utils/portfolioGrowthContributions'
+} from '@yearn/wrapped-contract/growth-contributions'
 import { describe, expect, it } from 'vitest'
 
 function timestamp(date: string): number {

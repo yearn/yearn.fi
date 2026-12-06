@@ -1,10 +1,4 @@
 import type { TPortfolioHistoryChartTimeframe } from '@pages/portfolio/components/PortfolioHistoryChart'
-import {
-  buildPortfolioGrowthContributionChart,
-  type TPortfolioGrowthContributionChartPoint,
-  type TPortfolioGrowthContributionFamily,
-  type TPortfolioGrowthContributionSeries
-} from '@pages/portfolio/utils/portfolioGrowthContributions'
 import type { ChartConfig } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import { ChartContainer, ChartTooltip } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import {
@@ -21,6 +15,17 @@ import {
   getChartWeeklyTicks
 } from '@pages/vaults/utils/charts'
 import { formatUSD } from '@shared/utils'
+import {
+  buildPortfolioGrowthContributionChart,
+  buildPortfolioGrowthVaultColorMap,
+  CONTRIBUTION_COLORS,
+  getPortfolioGrowthVaultKey,
+  OTHER_COLOR,
+  PORTFOLIO_GROWTH_MAX_VAULTS,
+  type TPortfolioGrowthContributionChartPoint,
+  type TPortfolioGrowthContributionFamily,
+  type TPortfolioGrowthContributionSeries
+} from '@yearn/wrapped-contract/growth-contributions'
 import type { ReactElement } from 'react'
 import { useMemo } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts'
@@ -44,43 +49,12 @@ type TPresentedContributionSeries = TPortfolioGrowthContributionSeries & {
   color: string
 }
 
-const MAX_VAULTS = 8
-const CONTRIBUTION_COLORS = [
-  '#46a2ff',
-  '#7bb3a8',
-  '#e1a23b',
-  '#b67ae5',
-  '#f472b6',
-  '#f97316',
-  '#14b8a6',
-  '#94adf2'
-] as const
-const OTHER_COLOR = '#94a3b8'
 const INDEX_BASE_COLOR = '#80b7f4'
 const TOTAL_COLOR = '#2578ff'
 const LINE_HEADROOM = 1.05
 const CHART_MARGIN = {
   ...CHART_WITH_AXES_MARGIN,
   bottom: 4
-}
-
-function getPortfolioGrowthVaultKey(chainId: number, vaultAddress: string): string {
-  return `${chainId}:${vaultAddress.toLowerCase()}`
-}
-
-export function buildPortfolioGrowthVaultColorMap(
-  families: Array<Pick<TPortfolioGrowthContributionFamily, 'chainId' | 'vaultAddress'>>
-): Map<string, string> {
-  const vaultKeys = Array.from(
-    new Set(families.map((family) => getPortfolioGrowthVaultKey(family.chainId, family.vaultAddress)))
-  ).toSorted()
-
-  return new Map(
-    vaultKeys.map((vaultKey, index) => [
-      vaultKey,
-      CONTRIBUTION_COLORS[index % CONTRIBUTION_COLORS.length] ?? CONTRIBUTION_COLORS[0]
-    ])
-  )
 }
 
 function formatEthValue(value: number): string {
@@ -262,7 +236,7 @@ export function PortfolioGrowthContributionsChart({
       buildPortfolioGrowthContributionChart({
         totalPoints,
         familySeries,
-        maxVaults: MAX_VAULTS,
+        maxVaults: PORTFOLIO_GROWTH_MAX_VAULTS,
         ...(mode === 'index'
           ? { baseContribution: { key: 'starting_index', label: 'Starting index', value: 100 } }
           : {})
