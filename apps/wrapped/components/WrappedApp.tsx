@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
 import {
   buildCards,
@@ -254,7 +255,7 @@ function Story({
     const handler = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null
       if (
-        target?.closest('input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
+        target?.closest('#head,input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
         (target?.closest('.vault-marquee') &&
           ['ArrowUp', 'ArrowDown'].includes(event.key) &&
@@ -555,16 +556,7 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
   const bundle = shared && !isDemo ? parseBundleShare(shared) : null
   return (
     <div className="wrapped-shell">
-      <header className="topbar">
-        <Link href="/" onClick={bundle ? clearBundleHash : undefined} aria-label="Yearn Wrapped home">
-          <Image src="/yearn-wrapped-lockup.svg" alt="Yearn Wrapped" width={194} height={24} priority />
-        </Link>
-        <div className="header-actions">
-          <a href="https://yearn.fi" target="_blank" rel="noreferrer">
-            Yearn ↗
-          </a>
-        </div>
-      </header>
+      <WrappedHeader onHome={bundle ? clearBundleHash : undefined} />
       {isDemo ? (
         <Story payload={demo} isDemo />
       ) : bundle ? (
