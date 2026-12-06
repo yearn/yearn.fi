@@ -36,13 +36,12 @@
 }
 :root {
   --header-height: 4.25rem;
-  --wrapped-heading: #d2e4ff;
+  --wrapped-heading: var(--color-text-primary);
   --wrapped-accent: #b2d0ff;
   --wrapped-glow: #0e1728;
   --wrapped-shadow: #0003;
 }
 :root[data-theme="light"] {
-  --wrapped-heading: var(--color-text-primary);
   --wrapped-accent: var(--color-primary);
   --wrapped-glow: #eaf1ff;
   --wrapped-shadow: #17171708;
@@ -764,7 +763,8 @@ h1 {
   .slide-area {
     flex: none;
     width: min(calc(100% - 40px), 150cqh);
-    aspect-ratio: 3 / 2;
+    /* Use the available height on tablets while keeping tall portraits proportional. */
+    height: min(100cqh, calc(100cqw + 12rem));
     margin-right: 0;
     container-type: inline-size;
   }

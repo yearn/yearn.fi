@@ -739,3 +739,10 @@
   color: white;
   border-color: #0657ff;
 }
+
+/* Let short landscape viewports scroll the slide before its plot collapses. */
+@media (width > 600px) {
+  .slide-visual:has(.performance-timeline, .monthly-activity-chart) {
+    min-height: 26rem;
+  }
+}
