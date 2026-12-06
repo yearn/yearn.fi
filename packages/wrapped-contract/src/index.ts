@@ -10,15 +10,23 @@ const recapBundleAddresses = z
 export const wrappedBundleRequestSchema = z.object({ addresses: recapBundleAddresses, timeZone: z.string().optional() })
 const count = finite.int().nonnegative()
 const point = z.object({ date: z.iso.date(), value: finite.nullable() })
+const tokenAmount = z.object({
+  chainId: count,
+  address: performanceAddress,
+  symbol: z.string(),
+  amount: finite.nullable()
+})
 const resultVault = z.object({ chainId: count, address: performanceAddress, label: z.string().max(200) })
 const vaultResults = z.object({
   vaultCount: count,
   pps: z.object({
     covered: count,
+    excluded: z.array(resultVault).optional(),
     winner: resultVault.extend({ pct: finite, points: z.array(point).max(367) }).nullable()
   }),
   earnings: z.object({
     covered: count,
+    excluded: z.array(resultVault).optional(),
     totalUsd: finite.nullable(),
     history: z
       .object({
@@ -192,6 +200,21 @@ export const wrappedSchema = z
       deposits: count,
       withdrawals: count,
       transfers: count,
+      portfolioFlowDays: z
+        .array(
+          z.object({
+            date: z.iso.date(),
+            deposits: count,
+            withdrawals: count,
+            swaps: count,
+            transfersIn: count,
+            transfersOut: count,
+            netTransfers: z.array(tokenAmount),
+            assetFlows: z.array(tokenAmount.extend({ action: z.enum(['deposit', 'withdraw']) })).optional()
+          })
+        )
+        .max(366)
+        .optional(),
       monthly: z.array(activityMonth).max(12),
       hours: z.array(count).length(24),
       localHours: localActivityHours.optional()
