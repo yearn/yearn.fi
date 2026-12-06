@@ -23,6 +23,7 @@ import {
 } from './debug'
 import { fetchActivityEventsByTransactionHashes } from './graphql'
 import {
+  findLastTimestampIndex,
   generateDailyTimestamps,
   generateDailyTimestampsFromRange,
   getIndexedShareBalanceAtTimestamp,
@@ -2480,66 +2481,52 @@ export async function getAnnualVaultEarnings(args: {
       return [key, vault ? annualVaultEarningsUsd(vault, closingShares, pricesAtCutoff.get(key) ?? null) : null]
     })
   )
-  const winner = Array.from(totals.entries()).reduce<{ key: string; usd: number } | null>(
-    (best, [key, usd]) => (usd !== null && (!best || usd > best.usd) ? { key, usd } : best),
-    null
+  const snapshots = args.timestamps.filter((timestamp) => timestamp >= args.start && timestamp < args.end)
+  const positions = args.positions.map(({ chainId, address }) => {
+    const key = toVaultKey(chainId, address)
+    const asset = resolveNestedVaultTerminalAsset({ chainId, vaultAddress: address, vaultMetadata: args.metadata })
+    const shares = snapshots.map((timestamp) =>
+      getIndexedShareBalanceAtTimestamp(args.index, address, chainId, timestamp, true)
+    )
+    return { key, chainId, address, asset, shares }
+  })
+  const priceRequests = positions.flatMap(({ chainId, asset, shares }) =>
+    asset ? [{ chainId, address: asset.address, timestamps: snapshots.filter((_, i) => shares[i]! > 0n) }] : []
   )
-  const vault = winner && results.get(winner.key)
-  if (!winner || !vault) return { totals, winnerHistory: null }
-
-  const { chainId, vaultAddress } = vault
-  const snapshots = args.timestamps
-    .filter((timestamp) => timestamp >= args.start && timestamp < args.end)
-    .map((timestamp) => ({
-      timestamp,
-      shares: getIndexedShareBalanceAtTimestamp(args.index, vaultAddress, chainId, timestamp, true)
-    }))
-  const asset = resolveNestedVaultTerminalAsset({ chainId, vaultAddress, vaultMetadata: args.metadata })
-  const heldTimestamps = snapshots.filter(({ shares }) => shares > 0n).map(({ timestamp }) => timestamp)
-  const { priceData: dailyPrices } = await fetchReceiptPrices(
-    asset ? [{ chainId, address: asset.address, timestamps: heldTimestamps }] : []
-  )
-  const assetPrices = asset && dailyPrices.get(`${getChainPrefix(chainId)}:${asset.address.toLowerCase()}`)
-  const winnerEvents = sortEvents(
-    events.filter((event) => toVaultKey(event.chainId, event.familyVaultAddress) === winner.key)
-  )
-  const opening = openingLedgers.get(winner.key)
-  let historyLedgers = opening ? new Map([[winner.key, opening]]) : new Map<string, TProtocolReturnLedger>()
-  let nextEvent = 0
-  const points = snapshots.map(({ timestamp, shares }) => {
-    const firstEvent = nextEvent
-    while (winnerEvents[nextEvent] && winnerEvents[nextEvent]!.blockTimestamp <= timestamp) nextEvent++
-    if (nextEvent > firstEvent) {
-      historyLedgers = buildProtocolReturnLedgers({
+  const { priceData: dailyPrices } = await fetchReceiptPrices(mergePriceRequests(priceRequests))
+  const eventsByVault = Map.groupBy(sortEvents(events), (event) => toVaultKey(event.chainId, event.familyVaultAddress))
+  const dates = [args.start - 1, ...snapshots, args.end].map(timestampToDateString)
+  const vaults = positions.map(({ key, chainId, address, asset, shares }) => {
+    const assetPrices = asset && dailyPrices.get(`${getChainPrefix(chainId)}:${asset.address.toLowerCase()}`)
+    // Assign each event to the first snapshot at or after its block timestamp.
+    const snapshotEvents = Map.groupBy(
+      eventsByVault.get(key) ?? [],
+      (event) => findLastTimestampIndex(snapshots, event.blockTimestamp - 1) + 1
+    )
+    const opening = openingLedgers.get(key)
+    const state = { ledgers: opening ? new Map([[key, opening]]) : new Map<string, TProtocolReturnLedger>() }
+    const values = snapshots.map((timestamp, i) => {
+      const intervalEvents = snapshotEvents.get(i)
+      if (intervalEvents) {
+        state.ledgers = buildProtocolReturnLedgers({
+          ...ledgerInputs,
+          events: intervalEvents,
+          openingLedgers: state.ledgers,
+          currentTimestamp: timestamp
+        })
+      }
+      const [held] = materializeProtocolReturnVaults({
         ...ledgerInputs,
-        events: winnerEvents.slice(firstEvent, nextEvent),
-        openingLedgers: historyLedgers,
+        ledgers: state.ledgers,
         currentTimestamp: timestamp
       })
-    }
-    const [held] = materializeProtocolReturnVaults({
-      ...ledgerInputs,
-      ledgers: historyLedgers,
-      currentTimestamp: timestamp
+      const price = assetPrices?.get(timestamp)
+      const usd = price !== undefined && price > 0 && Number.isFinite(price) ? price : null
+      return held ? annualVaultEarningsUsd(held, shares[i]!, usd) : shares[i] === 0n ? 0 : null
     })
-    const price = assetPrices?.get(timestamp)
-    const usd = price !== undefined && price > 0 && Number.isFinite(price) ? price : null
-    return {
-      date: timestampToDateString(timestamp),
-      value: held ? annualVaultEarningsUsd(held, shares, usd) : shares === 0n ? 0 : null
-    }
+    return { chainId, address, values: [0, ...values, totals.get(key) ?? null] }
   })
-  return {
-    totals,
-    winnerHistory: {
-      key: winner.key,
-      points: [
-        { date: timestampToDateString(args.start - 1), value: 0 },
-        ...points,
-        { date: timestampToDateString(args.end), value: winner.usd }
-      ]
-    }
-  }
+  return { totals, history: { dates, vaults } }
 }
 
 function buildPortfolioGrowthVault(
