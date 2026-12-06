@@ -238,7 +238,7 @@ export function PortfolioHistoryBreakdownModal({
                     )}
                     aria-label={'Close holdings breakdown'}
                   >
-                    <IconClose className={'size-4'} />
+                    <IconClose />
                   </button>
                 </div>
 
