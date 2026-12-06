@@ -70,10 +70,27 @@ export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVau
       chainId !== null && vaultAddress !== null ? [{ chainId, vaultAddress }] : []
     )
   )
+  const history = payload.highlights?.vaultResults?.earnings.history
+  const close = history?.dates.lastIndexOf(data.at(-1)!.date) ?? -1
+  const earnings = new Map(
+    history?.vaults.map(({ chainId, address, values }) => [getPortfolioGrowthVaultKey(chainId, address), values[close]])
+  )
+  const namedKeys = new Set(colors.keys())
+  const remainingVaults = payload.vaults.filter(
+    ({ chainId, address }) => !namedKeys.has(getPortfolioGrowthVaultKey(chainId, address))
+  )
+  const otherValues = remainingVaults.flatMap(
+    ({ chainId, address }) => earnings.get(getPortfolioGrowthVaultKey(chainId, address)) ?? []
+  )
+  const otherUsd = otherValues.length ? otherValues.reduce((sum, value) => sum + value, 0) : null
   const series = chart.series
     .filter((item) => !item.isBase && (!item.isOther || data.some((point) => point.other !== 0 && point.other != null)))
     .map((item) => ({
       ...item,
+      earningsLabel:
+        item.chainId !== null && item.vaultAddress !== null
+          ? formatStackValue(earnings.get(getPortfolioGrowthVaultKey(item.chainId, item.vaultAddress)), 'usd')
+          : formatStackValue(otherUsd, 'usd'),
       color:
         item.chainId !== null && item.vaultAddress !== null
           ? (colors.get(getPortfolioGrowthVaultKey(item.chainId, item.vaultAddress)) ?? CONTRIBUTION_COLORS[0])
@@ -96,7 +113,7 @@ type TStackPoint = {
 
 export type TStackedTimeline = {
   data: TStackPoint[]
-  series: Array<{ key: string; label: string; color: string; partialAtClose?: boolean }>
+  series: Array<{ key: string; label: string; color: string; partialAtClose?: boolean; earningsLabel?: string }>
   domain: [number, number]
 }
 

@@ -4,6 +4,7 @@ import type {
   TBalanceCoverage,
   TLivePerformance,
   TLocalActivityHours,
+  TVaultIdentity,
   TWrapped,
   TWrappedVaultResults
 } from '@yearn/wrapped-contract'
@@ -16,19 +17,22 @@ export type TCard = {
   note: string
   facts: Array<{ label: string; value: string }>
   chart?: Array<{ label: string; value: number | null; coverage?: TBalanceCoverage }>
+  flowDays?: TWrapped['activity']['portfolioFlowDays']
   chartKind?: 'line' | 'bars'
   activityByType?: TActivityBreakdownBar[]
   localHours?: TLocalActivityHours
   resultVault?:
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
+  loyalty?: { days: number; period: number }
+  annualizedPct?: number
   earningsUsd?: number
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
 export const shortAddress = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`
 export const isReturnCard = (id: string): boolean => id === 'return' || id === 'return-breakdown'
-export const isBalanceCard = (id: string): boolean => id === 'balance' || id === 'balance-breakdown'
+export const isBalanceCard = (id: string): boolean => id === 'balance-flows' || id === 'balance-breakdown'
 export const isActivityCard = (id: string): boolean => id === 'rhythm' || id === 'rhythm-breakdown'
 export const isHourlyActivityCard = (id: string): boolean => id === 'hours' || id === 'hours-breakdown'
 const prettyDate = (date: string): string =>
@@ -41,14 +45,31 @@ export function buildCards(
   name?: string,
   isDemo = false,
   localHours = payload.activity.localHours,
-  balance: TLivePerformance['balance'] = []
+  balance: TLivePerformance['balance'] = [],
+  identities: TVaultIdentity[] = []
 ): TCard[] {
   const longest = longestHold(payload.vaults)
+  const longestName =
+    longest &&
+    (identities.find(
+      (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
+    )?.name ||
+      (isDemo ? longest.label : shortAddress(longest.address)))
+  const hold = Math.floor(longest?.longestStreakDays ?? 0)
   const { highlights } = payload
   const latestChainBalances = highlights?.chainBalances.at(-1)
   const goTo = highlights?.goTo
   const results = highlights?.vaultResults
   const ppsWinner = results?.pps.winner
+  const heldDays =
+    ppsWinner &&
+    payload.vaults.find(
+      (v) => v.chainId === ppsWinner.chainId && v.address.toLowerCase() === ppsWinner.address.toLowerCase()
+    )?.heldDays
+  const annualizedPct =
+    ppsWinner && heldDays != null && heldDays > 0
+      ? 100 * Math.expm1((Math.log1p(ppsWinner.pct / 100) * 365) / heldDays)
+      : undefined
   const earningsWinner = results?.earnings.winner
   const earningsUsd = results?.earnings.totalUsd ?? null
   const coverageNote = (covered: number) =>
@@ -73,10 +94,7 @@ export function buildCards(
   const partialReturnNote = 'Includes vaults with enough pricing data to calculate returns.'
   const balanceSlide = {
     ...common,
-    value:
-      closingBalance?.value == null
-        ? 'Unavailable'
-        : `${dollars(closingBalance.value)}${closingBalance.coverage === 'partial' ? ' (partial)' : ''}`,
+    value: closingBalance?.value == null ? 'Unavailable' : dollars(closingBalance.value),
     line: `Yearn vault balance in USD as of ${prettyDate(payload.period.end)}.`,
     chart: balance.map(({ date, ...point }) => ({ label: date, ...point })),
     note: balance.some(({ coverage }) => coverage === 'partial') ? 'Dashed line shows partial balances.' : '',
@@ -144,7 +162,7 @@ export function buildCards(
     {
       ...common,
       id: 'return',
-      title: partialReturn ? 'Partial Portfolio Return' : 'Your Portfolio Return',
+      title: 'Your Portfolio Return',
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
       line: returnPct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
       note: partialReturn
@@ -158,7 +176,7 @@ export function buildCards(
     {
       ...common,
       id: 'return-breakdown',
-      title: partialReturn ? 'Partial Portfolio Return by Vault' : 'Portfolio Return by Vault',
+      title: 'Portfolio Return by Vault',
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
       line: 'How each vault contributed to your portfolio return.',
       note: partialReturn
@@ -167,12 +185,22 @@ export function buildCards(
       chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'
     },
-    { ...balanceSlide, id: 'balance', title: 'Your Portfolio Balance' },
+    ...(payload.activity.portfolioFlowDays
+      ? [
+          {
+            ...balanceSlide,
+            id: 'balance-flows',
+            title: 'Portfolio Balance Activity',
+            flowDays: payload.activity.portfolioFlowDays
+          }
+        ]
+      : []),
     { ...balanceSlide, id: 'balance-breakdown', title: 'Portfolio Balance by Vault' },
     {
       ...common,
       id: 'best-pps',
       title: 'Your best-performing vault',
+      annualizedPct: Number.isFinite(annualizedPct) ? annualizedPct : undefined,
       resultVault: ppsWinner ?? undefined,
       value: ppsWinner ? `${ppsWinner.pct > 0 ? '+' : ''}${ppsWinner.pct.toFixed(2)}%` : 'Unavailable',
       line: ppsWinner
@@ -193,6 +221,25 @@ export function buildCards(
       chart: earningsWinner?.points?.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'
     },
+    ...(longest && hold >= 30
+      ? [
+          {
+            ...common,
+            id: 'loyalty',
+            title: `Your longest hold:\n${hold} days with ${longestName}`,
+            value: `${hold} days together`,
+            line: 'Just hanging out, compounding.',
+            loyalty: {
+              days: hold,
+              period: Math.max(1, 1 + (Date.parse(payload.period.end) - Date.parse(payload.period.start)) / 86_400_000)
+            },
+            note: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).formatRange(
+              new Date(payload.period.start),
+              new Date(payload.period.end)
+            )
+          }
+        ]
+      : []),
     {
       ...common,
       id: 'rhythm',
@@ -260,13 +307,8 @@ export function buildCards(
       value: latestChainBalances ? `${highlights?.depositChains.length} deposit chains` : 'More vault stats',
       line: latestChainBalances
         ? `Vault balances on ${prettyDate(latestChainBalances.date)} · USD`
-        : 'Longest hold and most deposits',
-      facts: [
-        ...(longest
-          ? [{ label: `${longest.label} · Longest hold`, value: `${number(longest.longestStreakDays)} days` }]
-          : []),
-        ...(goTo ? [{ label: `${goTo.label} · Your go-to`, value: `${number(goTo.deposits)} deposits` }] : [])
-      ],
+        : 'Chains and most deposits',
+      facts: [...(goTo ? [{ label: `${goTo.label} · Your go-to`, value: `${number(goTo.deposits)} deposits` }] : [])],
       note:
         latestChainBalances?.values
           .map(({ chainId, usd, coverage }) => {

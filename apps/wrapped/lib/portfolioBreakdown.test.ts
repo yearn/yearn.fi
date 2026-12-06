@@ -54,6 +54,27 @@ describe('portfolio breakdown', () => {
     expect(breakdown.data[2]?.other).toBe(1)
     expect(contributionArea(breakdown.data, 'vault_0', breakdown.domain)).toBe('')
   })
+  it('matches earnings by vault and closing date and keeps the known Other subtotal', () => {
+    const results = demo.highlights!.vaultResults!
+    const history = {
+      dates: ['2026-01-03', '2026-01-04'],
+      vaults: [
+        { ...demo.vaults[1]!, values: [-5, 99] },
+        { ...demo.vaults[0]!, values: [0, 99] }
+      ]
+    }
+    const payload = {
+      ...fixture,
+      highlights: { ...demo.highlights!, vaultResults: { ...results, earnings: { ...results.earnings, history } } }
+    }
+    expect(buildPortfolioBreakdown(payload, vaultData)?.series.map((entry) => entry.earningsLabel)).toEqual([
+      '$0.00',
+      '-$5.00'
+    ])
+    expect(buildPortfolioBreakdown({ ...fixture, highlights: undefined }, vaultData)?.series[0]?.earningsLabel).toBe(
+      'Unavailable'
+    )
+  })
   it('shows fictional data only in the demo', () => {
     expect(buildPortfolioBreakdown(fixture)).toBeNull()
     expect(buildPortfolioBreakdown(demo, undefined, true)?.series).toHaveLength(3)

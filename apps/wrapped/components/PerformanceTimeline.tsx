@@ -2,13 +2,14 @@
 
 import { ChartLegend } from '@wrapped/components/ChartLegend'
 import { Note } from '@wrapped/components/ScreenPrimitives'
+import { balanceMarkers, flowTypes } from '@wrapped/lib/balanceMarkers'
 import { percent } from '@wrapped/lib/experiments'
 import { dollars } from '@wrapped/lib/highlights'
 import { portfolioGainsAt, type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 import type { TWrapped } from '@yearn/wrapped-contract'
-import { type KeyboardEvent, type PointerEvent, useId, useMemo, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, type RefObject, useId, useMemo, useState } from 'react'
 
 export function PerformanceTimeline({
   points,
@@ -16,11 +17,12 @@ export function PerformanceTimeline({
   tokenSymbol,
   baselineDate = null,
   vaultResults,
-  coverageNote,
   interactive = false,
   vaultMetric,
   dateLabels,
   breakdown = null,
+  flowDays,
+  revealRef,
   showBreakdown = false
 }: {
   points: TTimelinePoint[]
@@ -28,20 +30,24 @@ export function PerformanceTimeline({
   tokenSymbol?: string
   vaultResults?: NonNullable<TWrapped['highlights']>['vaultResults']
   baselineDate?: string | null
-  coverageNote?: string
   interactive?: boolean
   vaultMetric?: 'pps' | 'earnings'
   dateLabels?: [string, string]
   breakdown?: TStackedTimeline | null
+  flowDays?: TWrapped['activity']['portfolioFlowDays']
+  revealRef?: RefObject<SVGRectElement | null>
   showBreakdown?: boolean
 }) {
   const id = useId().replace(/:/g, '')
   const [active, setActive] = useState<number | null>(null)
   const [hoveredBand, setHoveredBand] = useState<string | null>(null)
   const [selectedBand, setSelectedBand] = useState<string | null>(null)
+  const markers = useMemo(() => balanceMarkers(points, flowDays), [points, flowDays])
+  const [flowIndex, setFlowIndex] = useState<number | null>(null)
+  const flow = flowIndex === null ? undefined : markers[flowIndex]
   const highlightedBand = showBreakdown ? (hoveredBand ?? selectedBand) : null
   const inspectDates = interactive && !showBreakdown && vaultMetric !== 'pps'
-  const dateIndex = inspectDates ? active : null
+  const dateIndex = flow ? flow.pointIndex : inspectDates ? active : null
   const isBalance = unit === 'usd'
   const isEarnings = vaultMetric === 'earnings'
   const bandInteractions = (key: string) => ({
@@ -74,20 +80,34 @@ export function PerformanceTimeline({
         : unit === 'usd'
           ? dollars(value)
           : `Index ${value.toFixed(2)}`
-  const endpoint = (point: TTimelinePoint | undefined) =>
-    `${format(point?.value)}${point?.coverage === 'partial' && point?.value != null ? ' (partial)' : ''}`
+  const endpoint = (point: TTimelinePoint | undefined) => format(point?.value)
   const inspectPointerDate = (event: PointerEvent<SVGSVGElement>) => {
     const matrix = event.currentTarget.getScreenCTM()
     if (!matrix) return
+    setFlowIndex(null)
     const position = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
     if (position.x < 15 || position.x > 585 || position.y < 20 || position.y > 150) {
       if (event.pointerType === 'mouse') setActive(null)
+      return
+    }
+    const fraction = (position.x - 15) / 570
+    const nearest = markers.reduce(
+      (best, m, i) => (Math.abs(m.fraction - fraction) < Math.abs(markers[best]!.fraction - fraction) ? i : best),
+      0
+    )
+    if (
+      markers[nearest] &&
+      Math.abs(markers[nearest].fraction - fraction) * event.currentTarget.getBoundingClientRect().width <= 7
+    ) {
+      setFlowIndex(nearest)
+      setActive(null)
       return
     }
     const index = Math.max(0, Math.min(points.length - 1, Math.round(((position.x - 15) / 570) * (points.length - 1))))
     setActive(points[index]?.value === null ? null : index)
   }
   const point = dateIndex === null ? null : points[dateIndex]
+  const selectedDate = flow?.date ?? point?.date
   const coordinate = dateIndex === null ? null : geometry.coordinates[dateIndex]
   const gains = dateIndex === null || unit === 'usd' ? null : portfolioGainsAt(points, dateIndex, baselineDate)
   const history = vaultResults?.earnings.history
@@ -95,8 +115,7 @@ export function PerformanceTimeline({
   const knownEarnings =
     earningsIndex >= 0 ? history?.vaults.flatMap(({ values }) => values[earningsIndex] ?? []) : undefined
   const earningsLabel = knownEarnings?.length
-    ? dollars(knownEarnings.reduce((sum, value) => sum + value, 0)) +
-      (knownEarnings.length < (vaultResults?.vaultCount ?? 0) ? ' (partial)' : '')
+    ? dollars(knownEarnings.reduce((sum, value) => sum + value, 0))
     : 'Unavailable'
   const closingBreakdown = breakdown?.data.at(-1)
   const legendSeries = breakdown && (isBalance ? vaultsByClosingBalance(breakdown) : breakdown.series)
@@ -110,7 +129,19 @@ export function PerformanceTimeline({
     event.preventDefault()
     event.stopPropagation()
     if (event.key === 'Escape') {
+      setFlowIndex(null)
       setActive(null)
+      return
+    }
+    if (markers.length) {
+      const last = markers.length - 1
+      const index =
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? last
+            : Math.max(0, Math.min(last, (flowIndex ?? last) + (event.key === 'ArrowLeft' ? -1 : 1)))
+      setFlowIndex(index)
       return
     }
     const position = active === null ? finiteIndexes.length - 1 : finiteIndexes.indexOf(active)
@@ -143,12 +174,13 @@ export function PerformanceTimeline({
       onPointerLeave={(event) => {
         if (event.pointerType === 'mouse') {
           setActive(null)
+          setFlowIndex(null)
           setHoveredBand(null)
         }
       }}
       style={
         {
-          '--timeline-position': `${dateIndex === null ? 50 : (dateIndex / Math.max(1, points.length - 1)) * 100}%`
+          '--timeline-position': `${flow ? flow.fraction * 100 : dateIndex === null ? 50 : (dateIndex / Math.max(1, points.length - 1)) * 100}%`
         } as React.CSSProperties
       }
     >
@@ -157,30 +189,41 @@ export function PerformanceTimeline({
         preserveAspectRatio={interactive ? 'none' : 'xMidYMid meet'}
         role="img"
         aria-label={
-          tokenSymbol
-            ? `${tokenSymbol} balance over time. Hover, tap or use arrow keys to inspect balances.`
-            : vaultMetric === 'pps'
-              ? 'Vault price per share indexed to 100, during held periods'
-              : isEarnings
-                ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
-                : interactive
-                  ? showBreakdown
-                    ? isBalance
-                      ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
-                      : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
+          flowDays
+            ? 'Portfolio balance with transaction activity. Hover or tap a line, or use arrow keys to inspect event dates.'
+            : tokenSymbol
+              ? `${tokenSymbol} balance over time. Hover, tap or use arrow keys to inspect balances.`
+              : vaultMetric === 'pps'
+                ? 'Vault price per share indexed to 100, during held periods'
+                : isEarnings
+                  ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
+                  : interactive
+                    ? showBreakdown
+                      ? isBalance
+                        ? 'Portfolio balance by vault in USD. Hover or tap a band to highlight it. Closing balances are listed below the chart.'
+                        : 'Portfolio return by vault. Hover or tap a band to highlight it. Final contributions are listed below the chart.'
+                      : unit === 'usd'
+                        ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
+                        : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
                     : unit === 'usd'
-                      ? 'Portfolio balance in USD. Hover or tap to inspect balances. Use arrow keys when focused.'
-                      : 'Portfolio performance. Hover or tap to inspect returns; use arrow keys when focused.'
-                  : unit === 'usd'
-                    ? 'Actual settled portfolio value over time'
-                    : 'Actual vault performance index during held intervals'
+                      ? 'Actual settled portfolio value over time'
+                      : 'Actual vault performance index during held intervals'
         }
         tabIndex={inspectDates ? 0 : undefined}
-        aria-describedby={showBreakdown ? `${id}-breakdown` : point ? `${id}-tooltip` : undefined}
+        aria-describedby={
+          flowDays ? `${id}-selection` : showBreakdown ? `${id}-breakdown` : point || flow ? `${id}-tooltip` : undefined
+        }
         onPointerMove={inspectDates ? inspectPointerDate : undefined}
         onPointerDown={inspectDates ? inspectPointerDate : undefined}
         onFocus={inspectDates ? () => setActive((current) => current ?? finiteIndexes.at(-1)!) : undefined}
-        onBlur={inspectDates ? () => setActive(null) : undefined}
+        onBlur={
+          inspectDates
+            ? () => {
+                setActive(null)
+                setFlowIndex(null)
+              }
+            : undefined
+        }
         onKeyDown={inspectDates ? inspectKeyboardDate : undefined}
       >
         <defs>
@@ -190,11 +233,28 @@ export function PerformanceTimeline({
           </linearGradient>
           {interactive && (
             <clipPath id={`${id}-reveal`} clipPathUnits="userSpaceOnUse">
-              <rect className="timeline-reveal" x="14" y="18" width="572" height="134" />
+              <rect ref={revealRef} className="timeline-reveal" x="14" y="18" width="572" height="134" />
             </clipPath>
           )}
         </defs>
         <g clipPath={interactive ? `url(#${id}-reveal)` : undefined}>
+          {markers.map((m) => (
+            <g key={m.date} pointerEvents="none">
+              {m.types.map(({ key, color }, index) => (
+                <line
+                  key={key}
+                  x1={15 + m.fraction * 570}
+                  x2={15 + m.fraction * 570}
+                  y1={20 + (130 * index) / m.types.length}
+                  y2={20 + (130 * (index + 1)) / m.types.length}
+                  stroke={color}
+                  opacity={flow === m ? 1 : 0.26}
+                  strokeWidth={flow === m ? 2 : 1}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </g>
+          ))}
           {bands && (
             <g className="timeline-vault-bands" pointerEvents="none">
               {bands.map((band) => (
@@ -235,7 +295,9 @@ export function PerformanceTimeline({
         </g>
         {coordinate?.y != null && (
           <g pointerEvents="none">
-            <path d={`M${coordinate.x},20V150`} stroke="var(--timeline-blue)" opacity=".3" strokeDasharray="3 4" />
+            {!flow && (
+              <path d={`M${coordinate.x},20V150`} stroke="var(--timeline-blue)" opacity=".3" strokeDasharray="3 4" />
+            )}
             {/* Round caps with non-scaling strokes keep the marker round in a stretched SVG. */}
             <path
               d={`M${coordinate.x},${coordinate.y}h0`}
@@ -277,7 +339,7 @@ export function PerformanceTimeline({
           <time dateTime={points.at(-1)?.date}>{dateLabels?.[1] ?? points.at(-1)?.date}</time>
         </div>
       )}
-      {point && (
+      {point && !flowDays && (
         <div className="timeline-tooltip" id={`${id}-tooltip`} role="tooltip">
           <time dateTime={point.date}>{point.date} · UTC</time>
           {gains ? (
@@ -292,12 +354,12 @@ export function PerformanceTimeline({
               </div>
             </>
           ) : (
-            <div>
-              <span>
-                {isEarnings ? 'Earnings to date' : point.coverage === 'partial' ? 'Partial balance' : 'Balance'}
-              </span>
-              <strong>{format(point.value)}</strong>
-            </div>
+            point && (
+              <div>
+                <span>{isEarnings ? 'Earnings to date' : 'Balance'}</span>
+                <strong>{format(point.value)}</strong>
+              </div>
+            )
           )}
         </div>
       )}
@@ -316,15 +378,84 @@ export function PerformanceTimeline({
                         : 'Portfolio balance'
                       : 'Growth Index'}
               </strong>
+              {flowDays && (
+                <small className="balance-flow-legend">
+                  {markers.length
+                    ? flowTypes.map(({ key, label, color }) => (
+                        <span key={key} style={{ marginInlineStart: '0.8em' }}>
+                          <b style={{ color }}>│</b> {label}
+                        </span>
+                      ))
+                    : 'No balance activity in this chart period'}
+                </small>
+              )}
             </div>
-            <dl className="monthly-detail-stats">
-              {endpoints.map(({ label, point }) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{endpoint(point)}</dd>
+            {flowDays ? (
+              <div className="balance-flow-footer" id={`${id}-selection`}>
+                <dl className="monthly-detail-stats balance-flow-values">
+                  <div>
+                    <dt>Start</dt>
+                    <dd>{endpoint(points[0])}</dd>
+                  </div>
+                  <div
+                    className="balance-flow-selected"
+                    aria-hidden={!selectedDate}
+                    style={{ visibility: selectedDate ? 'visible' : 'hidden' }}
+                  >
+                    <dt>Selected</dt>
+                    <dd>{format(point?.value)}</dd>
+                  </div>
+                  <div>
+                    <dt>End</dt>
+                    <dd>{endpoint(points.at(-1))}</dd>
+                  </div>
+                </dl>
+                <div className="balance-flow-events">
+                  {selectedDate && (
+                    <>
+                      <time dateTime={selectedDate}>{selectedDate} UTC</time>
+                      {flow?.types.map(({ key, label, color }) => (
+                        <span key={key}>
+                          <i style={{ backgroundColor: color }} />
+                          {label} {flow[key]}
+                        </span>
+                      ))}
+                      {!flow && <span>No balance activity</span>}
+                      {flow?.assetFlows?.map(({ action, chainId, address, symbol, amount }) => (
+                        <span key={`${action}:${chainId}:${address}`} title={`Chain ${chainId} · ${address}`}>
+                          {action === 'deposit' ? 'Deposited' : 'Withdrawn'}:{' '}
+                          {amount === null
+                            ? 'Unavailable'
+                            : amount.toLocaleString('en-US', { maximumFractionDigits: amount < 0.01 ? 8 : 2 })}{' '}
+                          {symbol.startsWith('0x') ? `${symbol.slice(0, 6)}…${symbol.slice(-4)}` : symbol}
+                        </span>
+                      ))}
+                      {flow?.netTransfers.map(({ chainId, address, symbol, amount }) => (
+                        <span key={`${chainId}:${address}`} title={`Chain ${chainId} · ${address}`}>
+                          Net transfer:{' '}
+                          {amount === null
+                            ? 'Unavailable'
+                            : Math.abs(amount).toLocaleString('en-US', {
+                                maximumFractionDigits: Math.abs(amount) < 0.01 ? 8 : 2
+                              })}{' '}
+                          {symbol.startsWith('0x') ? `${symbol.slice(0, 6)}…${symbol.slice(-4)} shares` : symbol}
+                          {amount ? (amount < 0 ? ' out' : ' in') : ''}
+                        </span>
+                      ))}
+                    </>
+                  )}
                 </div>
-              ))}
-            </dl>
+              </div>
+            ) : (
+              <dl className="monthly-detail-stats">
+                {endpoints.map(({ label, point }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{endpoint(point)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
           <div
             className="timeline-data-panel timeline-vault-legend"
@@ -343,7 +474,7 @@ export function PerformanceTimeline({
               renderItems={(entries) =>
                 entries.length ? (
                   <ul className="chart-legend-items">
-                    {entries.map(({ key, label, color, partialAtClose }) => (
+                    {entries.map(({ key, label, color, earningsLabel }) => (
                       <li key={key}>
                         <button
                           type="button"
@@ -357,8 +488,13 @@ export function PerformanceTimeline({
                             <span>{label}</span>
                           </span>
                           <span className="timeline-vault-value">
-                            {formatStackValue(closingBreakdown?.[key], unit, partialAtClose)}
+                            {formatStackValue(closingBreakdown?.[key], unit)}
                           </span>
+                          {earningsLabel && (
+                            <span className="timeline-vault-earnings">
+                              {earningsLabel === 'Unavailable' ? 'USD unavailable' : earningsLabel}
+                            </span>
+                          )}
                         </button>
                       </li>
                     ))}
@@ -377,9 +513,6 @@ export function PerformanceTimeline({
               }
             />
           </div>
-          {(coverageNote || geometry.partialLine) && (
-            <p className="timeline-coverage-note">{coverageNote ?? 'Dashed line shows partial balances.'}</p>
-          )}
         </div>
       )}
     </div>

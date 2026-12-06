@@ -1,6 +1,7 @@
 'use client'
 
-import { AnimatedReturn } from '@wrapped/components/AnimatedReturn'
+import { TimelineCounter } from '@wrapped/components/TimelineCounter'
+import { LoyaltySlide } from '@wrapped/components/LoyaltySlide'
 import { GovernanceSlide } from '@wrapped/components/GovernanceSlide'
 import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
 import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
@@ -13,6 +14,8 @@ import { explorePortfolio } from '@wrapped/lib/experiments'
 import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import type { TWrapped } from '@yearn/wrapped-contract'
+
+import { useRef } from 'react'
 
 export function StoryVisualSlide({
   card,
@@ -29,6 +32,7 @@ export function StoryVisualSlide({
   breakdown: TPortfolioBreakdown | null
   balanceBreakdown?: TStackedTimeline | null
 }) {
+  const revealRef = useRef<SVGRectElement>(null)
   if (card.id.startsWith('governance-') && payload.highlights?.governance)
     return (
       <GovernanceSlide
@@ -39,6 +43,17 @@ export function StoryVisualSlide({
     )
   if (card.id === 'best-pps' || card.id === 'top-earnings' || card.id === 'total-earnings')
     return <VaultResultSlide card={card} vaultData={vaultData} />
+  if (card.loyalty)
+    return (
+      <>
+        <header className="story-visual-title">
+          <h1>{card.title}</h1>
+          <p className="loyalty-subtitle">{card.line}</p>
+        </header>
+        <LoyaltySlide {...card.loyalty} />
+        <p className="loyalty-period">{card.note}</p>
+      </>
+    )
   if (card.id === 'highlights')
     return (
       <>
@@ -57,20 +72,20 @@ export function StoryVisualSlide({
       : isBalanceCard(card.id)
         ? 'balance'
         : 'vaults'
+  const closingBalance = view === 'balance' ? card.chart?.find(({ label }) => label === payload.period.end) : undefined
   return (
     <>
       <header className="story-visual-title">
         <h1 className={view === 'brief' ? 'portfolio-return-heading' : undefined}>
           {view === 'brief' ? (
             <>
-              <span className="portfolio-return-label">
-                {partialReturn ? 'Partial Portfolio Return:' : 'Your Portfolio Return:'}
-              </span>{' '}
-              <AnimatedReturn value={partialReturn?.pct ?? payload.return.pct} />
+              <span className="portfolio-return-label">Your Portfolio Return:</span>{' '}
+              <TimelineCounter revealRef={revealRef} unit="percent" value={partialReturn?.pct ?? payload.return.pct} />
             </>
           ) : view === 'balance' ? (
             <>
-              Your Portfolio Balance: <span className="portfolio-balance-value">{card.value}</span>
+              Your Portfolio Balance:{' '}
+              <TimelineCounter revealRef={revealRef} unit="usd" value={closingBalance?.value ?? null} />
             </>
           ) : view === 'vaults' ? (
             card.title
@@ -84,9 +99,9 @@ export function StoryVisualSlide({
       <div className="screen-content" data-view={view}>
         {view === 'brief' ? (
           <PerformanceTimeline
+            revealRef={revealRef}
             points={partialReturn?.points ?? payload.return.points}
             baselineDate={payload.return.baselineDate}
-            coverageNote={partialReturn ? card.note : undefined}
             vaultResults={payload.highlights?.vaultResults}
             unit="index"
             interactive
@@ -95,8 +110,10 @@ export function StoryVisualSlide({
           />
         ) : view === 'balance' ? (
           <PerformanceTimeline
+            revealRef={revealRef}
             points={card.chart?.map(({ label, ...point }) => ({ date: label, ...point })) ?? []}
             interactive
+            flowDays={card.flowDays}
             breakdown={balanceBreakdown}
             showBreakdown={card.id === 'balance-breakdown'}
           />

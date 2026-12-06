@@ -1,6 +1,26 @@
 import { activityTypes } from '@wrapped/lib/monthlyActivity'
 import { buildLocalActivityHours, localHourClock, type TWrapped } from '@yearn/wrapped-contract'
 
+const monthly = (
+  [
+    [1, 0, 1, 0, 0],
+    [1, 0, 0, 0, 0],
+    [2, 1, 1, 1, 0],
+    [0, 0, 0, 0, 0],
+    [2, 0, 1, 0, 0],
+    [0, 1, 0, 0, 1],
+    [2, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0],
+    [1, 1, 1, 0, 0],
+    [1, 0, 1, 0, 0],
+    [1, 0, 0, 0, 0]
+  ] as const
+).map(([deposits, withdrawals, transfers, stakes, unstakes], month) => ({
+  month: `2026-${String(month + 1).padStart(2, '0')}`,
+  count: deposits + withdrawals + transfers + stakes + unstakes,
+  byType: { deposits, withdrawals, transfers, stakes, unstakes }
+}))
+
 // Deliberately fictional, deterministic and loaded only by the explicit demo action.
 export const demo: TWrapped = {
   version: 2,
@@ -120,28 +140,45 @@ export const demo: TWrapped = {
     }
   ],
   activity: {
+    portfolioFlowDays: monthly
+      .filter(({ byType }) => byType.deposits || byType.withdrawals)
+      .map(({ month, byType }) => ({
+        date: month + '-15',
+        deposits: byType.deposits,
+        swaps: 0,
+        transfersIn: 0,
+        transfersOut: 0,
+        netTransfers: [],
+        assetFlows: [
+          ...(byType.deposits
+            ? [
+                {
+                  action: 'deposit' as const,
+                  chainId: 1,
+                  address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+                  symbol: 'USDC',
+                  amount: 100 * byType.deposits
+                }
+              ]
+            : []),
+          ...(byType.withdrawals
+            ? [
+                {
+                  action: 'withdraw' as const,
+                  chainId: 1,
+                  address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+                  symbol: 'USDC',
+                  amount: 50 * byType.withdrawals
+                }
+              ]
+            : [])
+        ],
+        withdrawals: byType.withdrawals
+      })),
     deposits: 12,
     withdrawals: 3,
     transfers: 5,
-    monthly: (
-      [
-        [1, 0, 1, 0, 0],
-        [1, 0, 0, 0, 0],
-        [2, 1, 1, 1, 0],
-        [0, 0, 0, 0, 0],
-        [2, 0, 1, 0, 0],
-        [0, 1, 0, 0, 1],
-        [2, 0, 0, 0, 0],
-        [1, 0, 0, 0, 0],
-        [1, 1, 1, 0, 0],
-        [1, 0, 1, 0, 0],
-        [1, 0, 0, 0, 0]
-      ] as const
-    ).map(([deposits, withdrawals, transfers, stakes, unstakes], month) => ({
-      month: `2026-${String(month + 1).padStart(2, '0')}`,
-      count: deposits + withdrawals + transfers + stakes + unstakes,
-      byType: { deposits, withdrawals, transfers, stakes, unstakes }
-    })),
+    monthly,
     hours: Array.from({ length: 24 }, (_, hour) => ([8, 14].includes(hour) ? 6 : [15, 20].includes(hour) ? 5 : 0))
   }
 }

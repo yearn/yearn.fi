@@ -11,7 +11,7 @@ import {
 } from '@yearn/wallet-ui/portfolioBundles'
 import { useRef, useState } from 'react'
 
-export function BundlePicker() {
+export function BundlePicker({ onSelect }: { onSelect?: () => void } = {}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [bundles, setBundles] = useState<TPortfolioBundle[]>([])
   const [error, setError] = useState('')
@@ -29,7 +29,8 @@ export function BundlePicker() {
 
   function start(bundle: TBundleSnapshot) {
     dialog.current?.close()
-    window.location.hash = bundleShareHash(bundle)
+    onSelect?.()
+    window.location.assign('/#' + bundleShareHash(bundle))
   }
 
   return (
