@@ -560,12 +560,6 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
           <Image src="/yearn-wrapped-lockup.svg" alt="Yearn Wrapped" width={194} height={24} priority />
         </Link>
         <div className="header-actions">
-          <Link
-            className="experiments-link"
-            href={address && !bundle ? `/experiments?address=${address}` : '/experiments'}
-          >
-            Explore ideas
-          </Link>
           <a href="https://yearn.fi" target="_blank" rel="noreferrer">
             Yearn ↗
           </a>
