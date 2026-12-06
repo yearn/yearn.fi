@@ -1,5 +1,18 @@
+import { useEffect, useState } from 'react'
+
 export function LoyaltySlide({ days, period }: { days: number; period: number }) {
-  const percent = Math.min(100, (days / period) * 100)
+  const [progress, setProgress] = useState(0)
+  useEffect(() => {
+    const start = performance.now()
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 900))
+      setProgress(1 - (1 - t) ** 2)
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    let frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [days, period])
+  const elapsedHold = Math.min(days, period) * progress
   return (
     <div className="loyalty-ring" role="img" aria-label={days + ' of ' + period + ' days'}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -11,14 +24,14 @@ export function LoyaltySlide({ days, period }: { days: number; period: number })
           fill="none"
           stroke="var(--color-primary)"
           strokeWidth="6"
-          pathLength="100"
-          strokeDasharray={`${percent} 100`}
+          pathLength={period}
+          strokeDasharray={`${elapsedHold} ${period - elapsedHold}`}
           transform="rotate(-90 50 50)"
         />
       </svg>
       <div>
-        <strong>{days}</strong>
-        <span>days together</span>
+        <strong>{Math.floor(days * progress)}</strong>
+        <span>of {period} days elapsed</span>
       </div>
     </div>
   )

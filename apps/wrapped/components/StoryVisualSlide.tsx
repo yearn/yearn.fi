@@ -6,7 +6,7 @@ import { GovernanceSlide } from '@wrapped/components/GovernanceSlide'
 import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
 import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
-import { VaultHighlights } from '@wrapped/components/VaultHighlights'
+import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { VaultMarquee } from '@wrapped/components/VaultMarquee'
 import { VaultResultSlide } from '@wrapped/components/VaultResultSlide'
 import { isActivityCard, isBalanceCard, isHourlyActivityCard, isReturnCard, type TCard } from '@wrapped/lib/cards'
@@ -47,11 +47,16 @@ export function StoryVisualSlide({
     return (
       <>
         <header className="story-visual-title">
-          <h1>{card.title}</h1>
-          <p className="loyalty-subtitle">{card.line}</p>
+          <h1>
+            {card.title}
+            <span className="loyalty-vault">
+              <VaultAssetLogo vault={card.loyalty.vault} images={vaultData?.images} showChain={false} />
+              {card.value}
+            </span>
+          </h1>
         </header>
         <LoyaltySlide {...card.loyalty} />
-        <p className="loyalty-period">{card.note}</p>
+        <p className="loyalty-subtitle">{card.line}</p>
       </>
     )
   if (card.id === 'highlights')
@@ -60,7 +65,15 @@ export function StoryVisualSlide({
         <header className="story-visual-title">
           <h1>{card.title}</h1>
         </header>
-        <VaultHighlights payload={payload} vaultData={vaultData} />
+        <div className="screen-content" data-view="balance">
+          <PerformanceTimeline
+            interactive
+            showBreakdown
+            byChain
+            points={card.chart?.map(({ label, ...point }) => ({ date: label, ...point })) ?? []}
+            breakdown={card.chainBreakdown}
+          />
+        </div>
       </>
     )
   const hourly = isHourlyActivityCard(card.id)
@@ -113,7 +126,7 @@ export function StoryVisualSlide({
             revealRef={revealRef}
             points={card.chart?.map(({ label, ...point }) => ({ date: label, ...point })) ?? []}
             interactive
-            flowDays={card.flowDays}
+            flowDays={payload.activity.portfolioFlowDays}
             breakdown={balanceBreakdown}
             showBreakdown={card.id === 'balance-breakdown'}
           />

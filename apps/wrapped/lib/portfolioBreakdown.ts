@@ -128,7 +128,12 @@ export function formatStackValue(value: unknown, unit: 'usd' | 'index', partial 
   return typeof value === 'number' ? `${dollars(value)}${partial ? ' (partial)' : ''}` : 'Unavailable'
 }
 
-export function contributionArea(data: TStackPoint[], key: string, [min, max]: [number, number]): string {
+export function contributionArea(
+  data: TStackPoint[],
+  key: string,
+  [min, max]: [number, number],
+  showIsolated = false
+): string {
   const y = (value: number) => 150 - ((value - min) / (max - min || 1)) * 130
   const segments = data.reduce<Array<Array<{ x: number; band: [number, number] }>>>(
     (runs, point, index) => {
@@ -143,7 +148,7 @@ export function contributionArea(data: TStackPoint[], key: string, [min, max]: [
     [[]]
   )
   return segments
-    .filter((segment) => segment.length > 1)
+    .filter((segment) => segment.length > (showIsolated ? 0 : 1))
     .map((segment) => {
       const top = segment.map(({ x, band }) => `${x},${y(band[1])}`)
       const bottom = segment.toReversed().map(({ x, band }) => `${x},${y(band[0])}`)

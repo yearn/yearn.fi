@@ -5,7 +5,7 @@ export type TActivityMonth = TWrapped['activity']['monthly'][number]
 export type TActivityBreakdownBar = { label: string; count: number; byType?: TActivityCounts }
 
 export const activityTypes = [
-  { key: 'deposits', label: 'Deposits', color: '#2f7dff' },
+  { key: 'deposits', label: 'Deposits', color: 'var(--color-primary)' },
   { key: 'withdrawals', label: 'Withdrawals', color: '#e06672' },
   { key: 'transfers', label: 'Share transfers', color: '#8b6ddd' },
   { key: 'stakes', label: 'Stakes', color: '#159787' },

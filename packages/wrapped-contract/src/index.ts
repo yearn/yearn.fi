@@ -83,10 +83,13 @@ const governance = z.object({
   symbols: z.array(z.string()),
   snapshots: z.array(z.object({ date: z.iso.date(), values: z.array(finite.nullable()) })),
   rewards: finite.nullable(),
+  rewardSharePriceUsd: finite.positive().nullable().optional(),
+  rewardBreakdown: z.object({ claimed: finite, unclaimed: finite }).optional(),
   ballots: z
     .array(
       z.object({
         proposal: z.string(),
+        status: z.string().optional(),
         title: z.string().max(240).optional(),
         deployment: performanceAddress,
         wallet: performanceAddress,
@@ -97,6 +100,7 @@ const governance = z.object({
     )
     .nullable()
 })
+export const UPYFI_PER_YFI = 69_420
 export type TWrappedGovernance = z.infer<typeof governance>
 const highlights = z.object({
   governance: governance.optional(),
@@ -387,3 +391,13 @@ export const vaultIdentitySnapshotSchema = z.object({
     .nullable()
     .optional()
 })
+
+export function summarizeSettledChainBalances(vaults: Array<{ chainId: number; usd: number | null }>, chainIds: number[]) {
+  return chainIds.map((chainId) => {
+    const held = vaults.filter((vault) => vault.chainId === chainId)
+    const values = held.flatMap(({ usd }) => (usd === null ? [] : [usd]))
+    const coverage: TBalanceCoverage =
+      held.length === values.length ? 'complete' : values.length > 0 ? 'partial' : 'unavailable'
+    return { chainId, usd: coverage === 'unavailable' ? null : values.reduce((sum, value) => sum + value, 0), coverage }
+  })
+}

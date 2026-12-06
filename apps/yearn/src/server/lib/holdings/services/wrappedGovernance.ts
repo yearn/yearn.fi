@@ -11,6 +11,8 @@ import {
 } from '@pages/portfolio/governance/constants'
 import type { TWrappedGovernance } from '@yearn/wrapped-contract'
 import { type Address, createPublicClient, erc20Abi, formatUnits, http, parseAbiItem, toEventSelector } from 'viem'
+import { erc4626Abi } from 'viem'
+import { fetchHistoricalPrices, getChainPrefix } from './prices'
 import { mainnet } from 'viem/chains'
 
 const symbols = ['stYFI', 'stYFIx', 'Migrated veYFI', ...LIQUID_LOCKERS.map((l) => l.symbol)]
@@ -34,6 +36,7 @@ async function votes(wallets: Address[], start: number, end: number) {
   if (Number(data.chainId) !== 1 || !(data.block?.timestamp >= end)) throw Error('Incomplete DAO feed')
   type TProposal = {
     id: string
+    status?: string
     contentBytes?: string
     votingAddress: string
     events: { type: string; account?: string; yea: string; log: { timestamp: number; transactionHash: string } }[]
@@ -65,6 +68,7 @@ async function votes(wallets: Address[], start: number, end: number) {
         .map((e) => ({
           proposal: p.id,
           title: proposalTitle(p.contentBytes),
+          status: p.status,
           deployment: p.votingAddress,
           wallet: e.account!,
           timestamp: e.log.timestamp,
@@ -224,17 +228,37 @@ export async function getWrappedGovernance(
           }
         }
         const [before, after, paid] = await Promise.all([openingCode ? pending(opening) : 0n, pending(last), claimed()])
-        return paid + after - before
+        // Claims consume previously accrued rewards first. Attribute only this year's earnings.
+        const claimedThisYear = paid > before ? paid - before : 0n
+        const earned = paid + after - before
+        if (earned < claimedThisYear) throw Error('Inconsistent governance reward history')
+        return { claimed: claimedThisYear, unclaimed: earned - claimedThisYear }
       })
     )
-    return Number(
-      formatUnits(
-        amounts.reduce((a, b) => a + b, 0n),
-        decimals
-      )
-    )
+    const claimed = amounts.reduce((total, account) => total + account.claimed, 0n)
+    const unclaimed = amounts.reduce((total, account) => total + account.unclaimed, 0n)
+    const tokens = (raw: bigint) => Number(formatUnits(raw, decimals))
+    return { total: tokens(claimed + unclaimed), breakdown: { claimed: tokens(claimed), unclaimed: tokens(unclaimed) } }
   }
-  const [snapshots, rewards, ballots] = await Promise.all([
+  async function rewardSharePriceUsd() {
+    const usdc = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'
+    const tokens = [YVUSDC_REWARD_ADDRESS, usdc].map((address) => ({ chainId: 1, address }))
+    const prices = await fetchHistoricalPrices(tokens, [end])
+    const price = (address: string) => prices.get(getChainPrefix(1) + ':' + address.toLowerCase())?.get(end) ?? 0
+    const direct = price(YVUSDC_REWARD_ADDRESS)
+    if (direct > 0) return direct
+    if (price(usdc) <= 0) return null
+    // USDC-1 and its underlying USDC both use six decimals.
+    const assets = await client.readContract({
+      address: YVUSDC_REWARD_ADDRESS,
+      abi: erc4626Abi,
+      functionName: 'convertToAssets',
+      args: [1_000_000n],
+      blockNumber: last
+    })
+    return assets > 0n ? Number(formatUnits(assets, 6)) * price(usdc) : null
+  }
+  const [snapshots, rewards, ballots, sharePrice] = await Promise.all([
     Promise.all(
       Array.from({ length: new Date(end * 1000).getUTCMonth() + 1 }, async (_, i) => {
         const ts = Math.min(end, Date.UTC(new Date(start * 1000).getUTCFullYear(), i + 1, 1) / 1000 - 1)
@@ -249,7 +273,15 @@ export async function getWrappedGovernance(
       })
     ),
     earnings().catch(unavailable),
-    votes(wallets, start, end).catch(unavailable)
+    votes(wallets, start, end).catch(unavailable),
+    rewardSharePriceUsd().catch(unavailable)
   ])
-  return { symbols, snapshots, rewards, ballots }
+  return {
+    symbols,
+    snapshots,
+    rewards: rewards?.total ?? null,
+    rewardBreakdown: rewards?.breakdown,
+    rewardSharePriceUsd: sharePrice,
+    ballots
+  }
 }
