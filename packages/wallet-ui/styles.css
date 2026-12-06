@@ -33,6 +33,11 @@
   }
 }
 
+.wallet-ui-panel[data-centered] {
+  animation-name: wallet-ui-popover-in;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wallet-ui-backdrop,
   .wallet-ui-panel {
