@@ -1,3 +1,4 @@
+import { balanceMarkers } from '@wrapped/lib/balanceMarkers'
 import { isBalanceCard, type TCard } from '@wrapped/lib/cards'
 import { chartGeometry } from '@wrapped/lib/chart'
 import { activityAxisMax, activityTypes, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
@@ -180,7 +181,24 @@ export async function renderCard(
   textLines(ctx, card.line, 960).forEach((line, index) => {
     ctx.fillText(line, 600, 460 + index * 42)
   })
-  if (breakdown) {
+  if (card.loyalty) {
+    const { days, period } = card.loyalty
+    const start = -Math.PI / 2
+    const sweep = 2 * Math.PI
+    ctx.lineWidth = 16
+    ctx.strokeStyle = secondary
+    ctx.beginPath()
+    ctx.arc(600, 690, 128, start, start + sweep)
+    ctx.stroke()
+    ctx.strokeStyle = accent
+    ctx.beginPath()
+    ctx.arc(600, 690, 128, start, start + sweep * Math.min(1, days / period))
+    ctx.stroke()
+    ctx.font = '700 64px Aeonik'
+    ctx.fillText(String(days), 600, 699)
+    ctx.font = '24px Aeonik'
+    ctx.fillText('days together', 600, 737)
+  } else if (breakdown) {
     drawVaultBreakdown(ctx, card, breakdown, accent, text)
   } else if (card.activityByType?.length) {
     drawActivityBreakdown(ctx, card.activityByType, accent, text)
@@ -197,6 +215,19 @@ export async function renderCard(
       })
     else if (isBalanceCard(card.id)) {
       const points = card.chart.map(({ label, ...point }) => ({ date: label, ...point }))
+      ctx.save()
+      ctx.lineWidth = 1
+      ctx.globalAlpha = 0.35
+      balanceMarkers(points, card.flowDays).forEach((marker) => {
+        marker.types.forEach(({ color }, index) => {
+          ctx.strokeStyle = color
+          ctx.beginPath()
+          ctx.moveTo(marker.fraction * 960, (140 * index) / marker.types.length)
+          ctx.lineTo(marker.fraction * 960, (140 * (index + 1)) / marker.types.length)
+          ctx.stroke()
+        })
+      })
+      ctx.restore()
       strokeTimeline(ctx, points, [0, geometry.max], 140)
     } else ctx.stroke(new Path2D(geometry.line))
     ctx.restore()

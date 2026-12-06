@@ -34,20 +34,18 @@ describe('Wrapped stories', () => {
       'total-earnings',
       'return',
       'return-breakdown',
-      'balance',
+      'balance-flows',
       'balance-breakdown',
       'best-pps',
       'top-earnings',
+      'loyalty',
       'rhythm',
       'rhythm-breakdown',
       'hours',
       'hours-breakdown',
       'highlights'
     ])
-    expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual([
-      '320 days',
-      '7 deposits'
-    ])
+    expect(cards.find((card) => card.id === 'highlights')?.facts.map((fact) => fact.value)).toEqual(['7 deposits'])
   })
   it('uses separate measures for the PPS and dollar yield winners', () => {
     const cards = buildCards(demo)
@@ -75,7 +73,7 @@ describe('Wrapped stories', () => {
       { date: '2026-11-15', value: null },
       { date: demo.period.end, value }
     ]
-    const card = buildCards(demo, undefined, false, undefined, points).find(({ id }) => id === 'balance')
+    const card = buildCards(demo, undefined, false, undefined, points).find(({ id }) => id === 'balance-flows')
     expect(card?.value).toBe(headline)
     expect(card?.chart).toEqual(points.map(({ date, value }) => ({ label: date, value })))
   })

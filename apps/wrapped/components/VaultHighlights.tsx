@@ -3,7 +3,7 @@
 import { ChartLegend } from '@wrapped/components/ChartLegend'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { formatNumber } from '@wrapped/lib/experiments'
-import { dollars, longestHold } from '@wrapped/lib/highlights'
+import { dollars } from '@wrapped/lib/highlights'
 import { monthName } from '@wrapped/lib/monthlyActivity'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
@@ -32,13 +32,11 @@ function ChainBalances({ data, year }: { data?: TWrappedHighlights; year: number
         id,
         name,
         color: CONTRIBUTION_COLORS[index % CONTRIBUTION_COLORS.length],
-        usd: balance?.usd ?? null,
-        partial: balance?.coverage === 'partial'
+        usd: balance?.usd ?? null
       }
     }) ?? []
   const knownChains = chains.flatMap(({ usd, ...chain }) => (usd === null ? [] : [{ ...chain, usd }]))
   const total = knownChains.length > 0 ? knownChains.reduce((sum, { usd }) => sum + usd, 0) : null
-  const partial = total !== null && (knownChains.length < chains.length || knownChains.some((chain) => chain.partial))
   const segments = total
     ? knownChains.reduce(
         ({ offset, stops }, { color, usd }) => {
@@ -65,7 +63,6 @@ function ChainBalances({ data, year }: { data?: TWrappedHighlights; year: number
                 <strong title={total === null ? undefined : dollars(total)}>
                   {total === null ? 'Unavailable' : total >= 1000 ? compactDollars.format(total) : dollars(total)}
                 </strong>
-                {partial && <small className="highlight-balance-status">Partial</small>}
               </div>
             </div>
             {Array.from({ length: 12 }, (_, index) => {
@@ -104,16 +101,13 @@ function ChainBalances({ data, year }: { data?: TWrappedHighlights; year: number
               heading={<p>USD balances on deposit chains</p>}
               renderItems={(entries) => (
                 <dl className="chart-legend-items">
-                  {entries.map(({ id, name, color, usd, partial }) => (
+                  {entries.map(({ id, name, color, usd }) => (
                     <div key={id}>
                       <dt>
                         <span aria-hidden="true" style={{ backgroundColor: color }} />
                         <span>{name}</span>
                       </dt>
-                      <dd>
-                        {usd === null ? 'Unavailable' : dollars(usd)}
-                        {usd !== null && partial && <small className="highlight-balance-status"> · Partial</small>}
-                      </dd>
+                      <dd>{usd === null ? 'Unavailable' : dollars(usd)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -126,15 +120,7 @@ function ChainBalances({ data, year }: { data?: TWrappedHighlights; year: number
   )
 }
 
-function HighlightVault({
-  vault,
-  images,
-  showSymbol = false
-}: {
-  vault: TVaultIdentity
-  images?: TStoryVaultData['images']
-  showSymbol?: boolean
-}) {
+function HighlightVault({ vault, images }: { vault: TVaultIdentity; images?: TStoryVaultData['images'] }) {
   return (
     <div className="highlight-vault">
       <VaultAssetLogo vault={vault} images={images} showChain={false} />
@@ -142,18 +128,13 @@ function HighlightVault({
         <p className="highlight-vault-name" title={vault.name}>
           {vault.name}
         </p>
-        {showSymbol && vault.assetSymbol !== vault.name && (
-          <p className="highlight-vault-symbol">{vault.assetSymbol}</p>
-        )}
       </div>
     </div>
   )
 }
 
 export function VaultHighlights({ payload, vaultData }: { payload: TWrapped; vaultData?: TStoryVaultData }) {
-  const hold = longestHold(payload.vaults)
   const goTo = payload.highlights?.goTo
-  const holdLabel = payload.vaults.some((vault) => !vault.isComplete) ? 'longest verified hold' : 'longest hold'
   const identity = (vault: { chainId: number; address: string; label: string }) =>
     vaultData?.identities.find(
       ({ chainId, address }) => chainId === vault.chainId && address.toLowerCase() === vault.address.toLowerCase()
@@ -161,17 +142,6 @@ export function VaultHighlights({ payload, vaultData }: { payload: TWrapped; vau
   return (
     <div className="vault-highlights">
       <ChainBalances data={payload.highlights} year={payload.period.year} />
-      <section className="highlight-card highlight-stat">
-        <h2>
-          Your {holdLabel}
-          {hold && `, at ${formatNumber(hold.longestStreakDays)} ${hold.longestStreakDays === 1 ? 'day' : 'days'} is:`}
-        </h2>
-        {hold ? (
-          <HighlightVault vault={identity(hold)} images={vaultData?.images} showSymbol />
-        ) : (
-          <p>Hold history is unavailable.</p>
-        )}
-      </section>
       <section className="highlight-card highlight-stat">
         <h2>
           Your go-to{goTo && ` with ${formatNumber(goTo.deposits)} ${goTo.deposits === 1 ? 'deposit' : 'deposits'} is:`}

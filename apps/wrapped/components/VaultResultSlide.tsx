@@ -2,12 +2,13 @@
 
 import { MoneyConfetti } from '@wrapped/components/MoneyConfetti'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
+import { TimelineCounter } from '@wrapped/components/TimelineCounter'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import type { TCard } from '@wrapped/lib/cards'
 import { dollars } from '@wrapped/lib/highlights'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 function EarningsReveal({ card }: { card: TCard }) {
   const amount = card.earningsUsd
@@ -45,6 +46,7 @@ function EarningsReveal({ card }: { card: TCard }) {
 }
 
 export function VaultResultSlide({ card, vaultData }: { card: TCard; vaultData?: TStoryVaultData }) {
+  const revealRef = useRef<SVGRectElement>(null)
   const result = card.resultVault
   const vault =
     result &&
@@ -69,12 +71,32 @@ export function VaultResultSlide({ card, vaultData }: { card: TCard; vaultData?:
                   <VaultAssetLogo vault={vault} images={vaultData?.images} />
                   <strong>{vault.name}</strong>
                 </div>
-                <div className="vault-result-metric">
-                  <strong>{card.value}</strong>
-                  <span>{isPps ? 'Price per share growth while held' : 'Vault yield in USD this year'}</span>
+                <div className="vault-result-metrics">
+                  <div className="vault-result-metric">
+                    <strong>
+                      <TimelineCounter
+                        revealRef={revealRef}
+                        value={'pct' in result ? result.pct : result.usd}
+                        unit={isPps ? 'percent' : 'usd'}
+                      />
+                    </strong>
+                    <span>{isPps ? 'Absolute return' : 'Vault yield in USD this year'}</span>
+                  </div>
+                  {isPps && (
+                    <div
+                      className="vault-result-metric"
+                      title="Price per share growth compounded over 365 days using the time you held this vault"
+                    >
+                      <strong>
+                        <TimelineCounter revealRef={revealRef} unit="percent" value={card.annualizedPct ?? null} />
+                      </strong>
+                      <span>Annualized</span>
+                    </div>
+                  )}
                 </div>
               </div>
               <PerformanceTimeline
+                revealRef={revealRef}
                 points={card.chart?.map(({ label, value }) => ({ date: label, value })) ?? []}
                 unit={isPps ? 'index' : 'usd'}
                 interactive

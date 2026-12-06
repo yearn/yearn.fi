@@ -79,6 +79,9 @@ a {
   outline: 2px solid var(--color-accent);
   outline-offset: 5px;
 }
+.wrapped-shell > #head {
+  background: transparent;
+}
 .wrapped-shell {
   min-height: 100svh;
   background: radial-gradient(ellipse at 80% 25%, var(--wrapped-glow) 0%, transparent 48%);
@@ -368,14 +371,14 @@ h1 {
   margin: 0;
   color: var(--color-error);
 }
-.entry-panel > form {
+.wallet-lookup {
   display: flex;
   background: var(--color-input-bg, var(--color-app));
   border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 3px;
 }
-.entry-panel > form input {
+.wallet-lookup input {
   width: 0;
   flex: 1;
   color: var(--color-text-primary);
@@ -386,10 +389,10 @@ h1 {
   font-size: 15px;
   outline-offset: 0;
 }
-.entry-panel > form input::placeholder {
+.wallet-lookup input::placeholder {
   color: var(--color-text-secondary);
 }
-.entry-panel > form button {
+.wallet-lookup button {
   width: 44px;
   height: 44px;
   border: 0;
@@ -440,17 +443,66 @@ h1 {
   flex-direction: column;
   padding: 0 4%;
 }
-.coverage {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--color-warning, #e9c582);
-  padding-bottom: 8px;
-}
-.coverage summary {
+.coverage-toggle {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  anchor-name: --coverage-toggle;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
   cursor: pointer;
 }
-.coverage p {
-  margin: 4px 0;
+.coverage {
+  position: fixed;
+  position-anchor: --coverage-toggle;
+  inset: auto;
+  bottom: 15svh;
+  left: 4vw;
+  bottom: calc(anchor(top) + 8px);
+  left: anchor(left);
+  margin: 0;
+  width: min(30rem, 92vw);
+  max-height: 55svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  padding: 16px;
+  box-shadow: 0 8px 28px var(--wrapped-shadow);
+  font-size: 14px;
+}
+.coverage header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.coverage h2 {
+  font-weight: 700;
+}
+.coverage header button {
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  font-size: 20px;
+}
+.coverage ul {
+  list-style: disc;
+  padding-inline-start: 1.5em;
+}
+.coverage p,
+.coverage li {
+  margin: 6px 0;
+}
+@media (max-width: 600px) {
+  .coverage-toggle {
+    bottom: 26px;
+  }
 }
 .story-stage {
   position: relative;
@@ -906,7 +958,7 @@ h1 {
     min-height: 46px;
     padding: 10px 14px;
   }
-  .entry-panel > form button {
+  .wallet-lookup button {
     width: 42px;
     height: 40px;
   }
@@ -926,9 +978,7 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .entry-orbit,
   .entry-planet-type,
-  .entry-orbit-token,
-  .loader-symbol,
-  .loader-dots {
+  .entry-orbit-token {
     animation: none;
   }
 }
@@ -939,4 +989,37 @@ h1 {
   .story-controls button {
     width: 34px;
   }
+}
+
+.wallet-switch {
+  anchor-name: --wallet-switch;
+}
+.wallet-switch-menu {
+  position: fixed;
+  position-anchor: --wallet-switch;
+  inset: auto;
+  top: var(--header-height);
+  right: 12px;
+  top: calc(anchor(bottom) + 8px);
+  right: clamp(12px, anchor(right), calc(100vw - min(320px, 100vw - 24px) - 12px));
+  width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 8px 28px var(--wrapped-shadow);
+}
+.wallet-switch-menu > button {
+  display: block;
+  width: 100%;
+  padding: 10px 8px;
+  text-align: left;
+  font-size: 14px;
+  color: inherit;
+  border-radius: 6px;
+}
+.wallet-switch-menu > button:hover {
+  background: var(--color-surface-secondary);
 }

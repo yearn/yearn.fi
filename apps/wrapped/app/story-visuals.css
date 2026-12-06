@@ -28,7 +28,7 @@
 .vault-highlights {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   min-height: 0;
 }
@@ -54,7 +54,6 @@
   color: var(--color-text-secondary);
 }
 .highlight-chains {
-  grid-row: span 2;
   gap: 12px;
 }
 .highlight-chain-body {
@@ -214,7 +213,7 @@
   }
   .vault-highlights {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .highlight-card {
@@ -380,9 +379,6 @@
 .slide-visual .screen-content[data-view="activity"] > .monthly-activity-chart {
   background: transparent;
 }
-.portfolio-balance-value {
-  display: inline-block;
-}
 .timeline-coverage-note {
   margin: 0;
   color: var(--color-text-secondary);
@@ -431,6 +427,20 @@
   flex-shrink: 0;
   zoom: 0.75;
 }
+.vault-result-metrics {
+  display: flex;
+  align-items: center;
+}
+.vault-result-metric + .vault-result-metric {
+  margin-inline-start: 12px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--color-border);
+}
+@media (max-width: 600px) {
+  .vault-result-summary:has(.vault-result-metric + .vault-result-metric) {
+    flex-wrap: wrap;
+  }
+}
 .vault-result-metric {
   display: grid;
   justify-items: end;
@@ -443,7 +453,7 @@
   letter-spacing: -0.05em;
   color: var(--color-primary);
 }
-.vault-result-metric span,
+.vault-result-metric > span,
 .vault-result-note {
   font-size: clamp(11px, 1.2vw, 14px);
   color: var(--color-text-secondary);
@@ -745,4 +755,53 @@
   .slide-visual:has(.performance-timeline, .monthly-activity-chart) {
     min-height: 26rem;
   }
+}
+
+.slide.slide-visual[data-card="loyalty"] {
+  grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+  justify-items: center;
+  align-items: start;
+  padding-block: 0;
+  gap: clamp(12px, 2.5svh, 27px);
+  text-align: center;
+}
+.slide[data-card="loyalty"] .story-visual-title {
+  flex-direction: column;
+  padding-top: clamp(32px, 7svh, 64px);
+  gap: 8px;
+  height: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.loyalty-subtitle {
+  font-size: clamp(16px, 2.1vw, 28px);
+  color: var(--color-text-secondary);
+}
+.loyalty-period {
+  color: var(--color-text-secondary);
+  font:
+    13px AeonikMono,
+    monospace;
+}
+.loyalty-ring {
+  --diameter: min(92vw, clamp(145px, 30svh, 310px));
+  width: var(--diameter);
+  height: var(--diameter);
+  display: grid;
+  place-items: center;
+}
+.loyalty-ring > * {
+  grid-area: 1 / 1;
+}
+.loyalty-ring svg {
+  width: 100%;
+  height: 100%;
+}
+.loyalty-ring > div {
+  display: grid;
+  position: relative;
+}
+.loyalty-ring strong {
+  font-size: clamp(38px, 7vw, 76px);
+  line-height: 1;
 }

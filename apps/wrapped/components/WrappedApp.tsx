@@ -1,6 +1,8 @@
 'use client'
 
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { storyCoverage } from '@wrapped/lib/coverage'
+
+import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
@@ -19,13 +21,13 @@ import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
 import { loadBundleStoryData, loadStoryData, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
-import { useWalletDrawer } from '@yearn/wallet-ui'
-import { resolveEnsAddress } from '@yearn/wallet-ui/ens'
+import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
+import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Address } from 'viem'
 import { useAccount, useDisconnect, usePublicClient } from 'wagmi'
@@ -39,28 +41,9 @@ const orbitLogos = [
   '/yvusd-128.png'
 ]
 
-function Entry() {
-  const router = useRouter()
-  const [input, setInput] = useState('')
+function Entry({ onConnect }: { onConnect: () => void }) {
   const { address } = useAccount()
   const { disconnect } = useDisconnect()
-  const { openWalletDrawer } = useWalletDrawer()
-  const client = usePublicClient()
-  const resolve = useMutation({
-    mutationFn: async (value: string) => {
-      if (/^0x[a-fA-F0-9]{40}$/.test(value)) return { address: value, name: '' }
-      if (!value.includes('.') || !client) throw new Error('Enter a wallet address or ENS name.')
-      const resolved = await resolveEnsAddress(client, value).catch(() => {
-        throw new Error('ENS is temporarily unavailable. Try a wallet address.')
-      })
-      if (!resolved.address) throw new Error('No wallet address was found for this ENS name.')
-      return { address: resolved.address, name: resolved.name }
-    },
-    onSuccess: (result) =>
-      router.push(
-        `/?address=${encodeURIComponent(result.address)}${result.name ? `&name=${encodeURIComponent(result.name)}` : ''}`
-      )
-  })
   return (
     <main className="landing">
       <section className="entry-copy">
@@ -96,42 +79,11 @@ function Entry() {
         </div>
         <p className="intro">A visual overview of your year using Yearn vaults.</p>
         <div className="entry-panel">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              resolve.mutate(input.trim())
-            }}
-          >
-            <label className="sr-only" htmlFor="address-input">
-              Wallet address or ENS name
-            </label>
-            <input
-              id="address-input"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="0x… or yourname.eth"
-              value={input}
-              onChange={(event) => {
-                setInput(event.target.value)
-                resolve.reset()
-              }}
-              disabled={resolve.isPending}
-              maxLength={255}
-            />
-            <button type="submit" aria-label="Replay this wallet's year" disabled={!input.trim() || resolve.isPending}>
-              ↗
-            </button>
-          </form>
+          <WalletLookup />
           <div className="entry-divider">
             <BundlePicker />
           </div>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => (address ? resolve.mutate(address) : openWalletDrawer())}
-            disabled={resolve.isPending}
-          >
+          <button type="button" className="primary" onClick={onConnect}>
             {address ? `Wrap ${shortAddress(address)}` : 'Connect wallet'}
           </button>
           {address && (
@@ -139,11 +91,7 @@ function Entry() {
               Disconnect wallet
             </button>
           )}
-          <p className="entry-status" role="status">
-            {resolve.isPending
-              ? 'Finding your wallet…'
-              : (resolve.error?.message ?? 'This is a read only operation. No signature or transaction required.')}
-          </p>
+          <p className="entry-status">This is a read only operation. No signature or transaction required.</p>
           <p className="entry-status">
             For this recap, wallet data is fetched on demand and temporarily cached by Yearn’s data services. We do not
             collect any data beyond what is publicly available onchain.
@@ -200,6 +148,7 @@ function Story({
       ),
     [isDemo, payload, vaultData]
   )
+  const coverage = useMemo(() => storyCoverage(payload, vaultData), [payload, vaultData])
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
   const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
   const cards = buildCards(
@@ -207,10 +156,17 @@ function Story({
     name,
     isDemo,
     localHours,
-    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance
+    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
+    vaultData?.identities
   )
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
-  const [active, setActive] = useState(0)
+  const requestedCard = useSearchParams().get('card')
+  const [active, setActive] = useState(() =>
+    Math.max(
+      0,
+      cards.findIndex(({ id }) => id === requestedCard)
+    )
+  )
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
   const story = useRef<HTMLElement>(null)
@@ -235,6 +191,7 @@ function Story({
     const root = story.current
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('.coverage')) return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
       if (canScrollWithin(event.target instanceof Element ? event.target : null, root, delta)) {
@@ -316,15 +273,57 @@ function Story({
   }
   return (
     <main className="story" ref={story}>
-      {!payload.coverage.isComplete && (
-        <details className="coverage">
-          <summary>Some data is incomplete</summary>
-          {payload.coverage.issues.map((issue) => (
-            <p key={issue}>{issue}</p>
-          ))}
-        </details>
-      )}
       <div className="story-stage">
+        {(coverage.rows.length > 0 || coverage.notes.length > 0) && (
+          <>
+            <button
+              className="coverage-toggle"
+              type="button"
+              popoverTarget="story-coverage"
+              aria-label="Missing vault data"
+              title="Missing vault data"
+            >
+              ⚠️
+            </button>
+            <section
+              id="story-coverage"
+              popover="auto"
+              role="dialog"
+              aria-labelledby="story-coverage-title"
+              className="coverage"
+            >
+              <header>
+                <h2 id="story-coverage-title">Missing vault data</h2>
+                <button
+                  type="button"
+                  popoverTarget="story-coverage"
+                  popoverTargetAction="hide"
+                  aria-label="Close missing vault data"
+                >
+                  ×
+                </button>
+              </header>
+              {coverage.notes.map((issue) => (
+                <p key={issue}>{issue}</p>
+              ))}
+              {coverage.rows.length > 0 && (
+                <>
+                  <p>Figures use the vault data available for each date.</p>
+                  <ul>
+                    {coverage.rows.map(({ key, name, chain, effects }) => (
+                      <li key={key}>
+                        <strong>
+                          {name} · {chain}
+                        </strong>{' '}
+                        — {effects.join('; ')}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          </>
+        )}
         <section
           key={slideKey}
           className="slide-area"
@@ -554,9 +553,25 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
   )
   const shared = new URLSearchParams(hash.slice(1)).get('bundle')
   const bundle = shared && !isDemo ? parseBundleShare(shared) : null
+  const { address: connected } = useAccount()
+  const { openWalletDrawer } = useWalletDrawer()
+  const router = useRouter()
+  const connect = () => (connected ? router.push(`/?address=${connected}`) : openWalletDrawer())
+  const viewedWallet = isDemo
+    ? 'Demo'
+    : (bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined))
+  const changeWallet = () => {
+    if (bundle) clearBundleHash()
+    router.push('/')
+  }
   return (
     <div className="wrapped-shell">
-      <WrappedHeader onHome={bundle ? clearBundleHash : undefined} />
+      <WrappedHeader
+        viewedWallet={viewedWallet}
+        walletTitle={isDemo ? undefined : (bundle?.name ?? address)}
+        onConnect={connect}
+        onHome={changeWallet}
+      />
       {isDemo ? (
         <Story payload={demo} isDemo />
       ) : bundle ? (
@@ -564,7 +579,7 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
       ) : address ? (
         <Recap key={address} target={address} name={name} />
       ) : (
-        <Entry />
+        <Entry onConnect={connect} />
       )}
     </div>
   )

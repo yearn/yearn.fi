@@ -1406,7 +1406,7 @@
 }
 .monthly-activity-chart {
   --monthly-stat-height: 42px;
-  --activity-bar-step: 220ms;
+  --activity-bar-step: 110ms;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -1423,7 +1423,7 @@
     0 1px 4px #172d4d08;
 }
 .monthly-activity-chart[data-frequency="hourly"] {
-  --activity-bar-step: 65ms;
+  --activity-bar-step: 32.5ms;
 }
 .monthly-activity-chart[data-frequency="hourly"] .monthly-bars {
   gap: 4px;
@@ -1521,7 +1521,7 @@
   border-radius: 4px 4px 0 0;
   overflow: hidden;
   transform-origin: bottom;
-  animation: monthly-bar-build 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: monthly-bar-build 110ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(var(--month-index) * var(--activity-bar-step));
 }
 .monthly-bar-types {
@@ -1530,7 +1530,7 @@
   display: flex;
   flex-direction: column-reverse;
   opacity: 0;
-  transition: opacity 360ms ease;
+  transition: opacity 180ms ease;
 }
 .monthly-month.is-active .monthly-bar-types {
   filter: saturate(1.35);
@@ -1610,6 +1610,12 @@
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
+.timeline-vault-earnings {
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .timeline-data {
   display: grid;
   gap: 8px;
@@ -1624,6 +1630,76 @@
 .timeline-data .monthly-detail-stats {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: auto;
+}
+.timeline-data .balance-flow-values {
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.balance-flow-values > div {
+  grid-row: 1;
+}
+.balance-flow-selected {
+  grid-column: 3;
+  text-align: center;
+}
+.balance-flow-selected dt {
+  justify-content: center;
+}
+.balance-flow-values > div:last-child {
+  grid-column: 5;
+  text-align: right;
+}
+.balance-flow-values > div:last-child dt {
+  justify-content: flex-end;
+}
+.balance-flow-values::before,
+.balance-flow-values::after {
+  content: "";
+  grid-row: 1;
+  grid-column: 2;
+  height: 9px;
+  margin-top: 1em;
+  margin-inline: clamp(4px, 1vw, 16px);
+  color: var(--color-primary);
+  background: linear-gradient(currentColor, currentColor) left center / 100% 1px no-repeat;
+}
+.balance-flow-values::after {
+  grid-column: 4;
+  background:
+    linear-gradient(45deg, transparent 42%, currentColor 45% 57%, transparent 60%) right top / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 42%, currentColor 45% 57%, transparent 60%) right bottom / 5px 5px no-repeat,
+    linear-gradient(currentColor, currentColor) left center / 100% 1px no-repeat;
+}
+.balance-flow-values:has(.balance-flow-selected[aria-hidden="true"])::after {
+  grid-column: 2 / 5;
+}
+.balance-flow-legend {
+  white-space: normal;
+}
+.balance-flow-legend span {
+  white-space: nowrap;
+  display: inline-block;
+}
+.balance-flow-events {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.9em;
+  min-height: 1.5em;
+  margin-top: 5px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.balance-flow-events span {
+  white-space: nowrap;
+}
+.balance-flow-events i {
+  display: inline-block;
+  width: 2px;
+  height: 0.8em;
+  margin-right: 0.35em;
 }
 .timeline-no-vault-data {
   margin: 0;
