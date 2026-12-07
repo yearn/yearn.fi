@@ -1,8 +1,8 @@
 import { chainHoldings } from '@wrapped/lib/chainHoldings'
-import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
-import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import { dollars, governanceRewardUsd, longestHold } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
+import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type {
   TBalanceCoverage,
   TLivePerformance,
@@ -313,5 +313,41 @@ export function buildCards(
       : []),
     ...governanceSlides
   ]
-  return governance && !totalEvents && !payload.vaults.length ? [cards[0]!, ...governanceSlides] : cards
+  const governanceOnly = governance && !totalEvents && !payload.vaults.length
+  const vaultCount = payload.vaults.length
+  const hasEarnings = !governanceOnly && earningsUsd !== null
+  const summary: TCard = {
+    ...common,
+    id: 'summary',
+    title: 'yearn wrapped',
+    note: payload.period.end.slice(0, 4),
+    value: governanceOnly ? String(governance.symbols.length) : hasEarnings ? dollars(earningsUsd) : String(vaultCount),
+    line: governanceOnly
+      ? 'governance positions'
+      : hasEarnings
+        ? 'in vault earnings'
+        : vaultCount === 1
+          ? 'vault held'
+          : 'vaults held',
+    facts: governanceOnly
+      ? [
+          ...(rewardUsd === null ? [] : [{ label: 'Governance rewards', value: dollars(rewardUsd) }]),
+          ...(governance.ballots === null ? [] : [{ label: 'Ballots cast', value: String(governance.ballots.length) }])
+        ]
+      : [
+          ...(hasEarnings
+            ? [{ label: vaultCount === 1 ? 'Vault held' : 'Vaults held', value: String(vaultCount) }]
+            : []),
+          ...(payload.return.pct === null || partialReturn
+            ? []
+            : [
+                {
+                  label: 'Portfolio return',
+                  value: (payload.return.pct > 0 ? '+' : '') + payload.return.pct.toFixed(2) + '%'
+                }
+              ]),
+          ...(hold > 0 ? [{ label: 'Longest hold', value: hold + (hold === 1 ? ' day' : ' days') }] : [])
+        ]
+  }
+  return [...(governanceOnly ? [cards[0]!, ...governanceSlides] : cards), summary]
 }
