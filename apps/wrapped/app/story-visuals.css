@@ -35,6 +35,18 @@
   color: var(--wrapped-heading);
   text-align: center;
 }
+.story-visual-title:has(> .vault-comparison) {
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+}
+.vault-comparison {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: clamp(16px, 2vw, 20px);
+  text-align: center;
+  text-wrap: balance;
+}
 .slide-visual .screen-content {
   justify-content: flex-start;
   gap: 24px;
