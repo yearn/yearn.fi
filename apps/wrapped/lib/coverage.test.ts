@@ -22,8 +22,12 @@ describe('story coverage', () => {
     expect(report.rows).toHaveLength(1)
     expect(report.rows[0]).toMatchObject({
       name: vault.label,
-      chain: 'ethereum',
-      effects: [expect.stringMatching(/^USD balance .*Jan 2.*3/), 'USD earnings (Jan 2)']
+      chain: 'Ethereum',
+      href: `https://yearn.fi/vaults/${vault.chainId}/${vault.address.toLowerCase()}`,
+      effects: [
+        expect.stringMatching(/^The portfolio balance .*Jan 2.*3/),
+        'The earnings total is missing this vault’s earnings on Jan 2.'
+      ]
     })
   })
 })

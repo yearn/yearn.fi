@@ -455,7 +455,11 @@ h1 {
   width: 40px;
   height: 40px;
   border: 1px solid var(--color-border);
-  border-radius: 50%;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-shadow: 0 2px 6px var(--wrapped-shadow);
   background: var(--color-surface);
   cursor: pointer;
 }
@@ -497,6 +501,28 @@ h1 {
 .coverage ul {
   list-style: disc;
   padding-inline-start: 1.5em;
+}
+.coverage .coverage-vaults {
+  list-style: none;
+  padding: 0;
+}
+.coverage-vaults > li {
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
+}
+.coverage-vaults summary {
+  display: list-item;
+  list-style: disclosure-closed inside;
+  cursor: pointer;
+}
+.coverage-vaults details[open] summary {
+  list-style-type: disclosure-open;
+}
+.coverage-vaults summary a {
+  display: inline-flex;
+  vertical-align: middle;
+  padding: 4px;
+  color: var(--color-primary);
 }
 .coverage p,
 .coverage li {

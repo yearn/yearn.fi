@@ -37,26 +37,39 @@ export function storyCoverage(payload: TWrapped, data?: TStoryVaultData) {
   balances.forEach(({ date, vaults }) =>
     vaults.forEach((vault) => {
       if (vault.usd !== null) return
-      add(vault, 'USD balance', date)
-      if (chainSnapshots.has(`${date}:${vault.chainId}`)) add(vault, 'Chain balance', date)
+      add(vault, 'The portfolio balance is missing this vault’s dollar value', date)
+      if (chainSnapshots.has(`${date}:${vault.chainId}`))
+        add(vault, 'The balance for this chain is also missing this vault’s value', date)
     })
   )
   const results = highlights?.vaultResults
-  results?.pps.excluded?.forEach((v) => add(v, 'Excluded from best-performing vault ranking'))
-  results?.earnings.excluded?.forEach((v) => add(v, 'Excluded from annual earnings and highest-earning vault ranking'))
+  results?.pps.excluded?.forEach((v) =>
+    add(
+      v,
+      'We couldn’t measure price per share growth for this vault, so it’s left out of the best-performing vault comparison.'
+    )
+  )
+  results?.earnings.excluded?.forEach((v) =>
+    add(
+      v,
+      'We couldn’t calculate full-period dollar earnings for this vault. The annual total and highest-earning vault comparison exclude it.'
+    )
+  )
   const history = results?.earnings.history
   const earnings = new Map(history?.vaults.map((v) => [keyOf(v), v]))
   const families = new Map(data?.performance.families.map((v) => [keyOf(v), v]))
   payload.vaults.forEach((vault) => {
-    if (!vault.isComplete) add(vault, 'Holding history')
+    if (!vault.isComplete) add(vault, 'We have gaps in the record of when you held this vault.')
     const family = families.get(keyOf(vault))
-    if (data && family?.returnPct == null) add(vault, 'Held-period return')
+    if (data && family?.returnPct == null)
+      add(vault, 'We couldn’t calculate the return for the time you held this vault.')
     if (data && (payload.return.partial || payload.return.isComplete) && !family?.contributionPoints?.length)
-      add(vault, 'Return by vault')
+      add(vault, 'The return breakdown can’t show how much this vault contributed.')
     if (!history) return
     const series = earnings.get(keyOf(vault))
     history.dates.forEach((date, i) => {
-      if (date >= payload.period.start && series?.values[i] == null) add(vault, 'USD earnings', date)
+      if (date >= payload.period.start && series?.values[i] == null)
+        add(vault, 'The earnings total is missing this vault’s earnings', date)
     })
   })
   const notes = [...payload.coverage.issues]
@@ -77,8 +90,9 @@ export function storyCoverage(payload: TWrapped, data?: TStoryVaultData) {
     return {
       key,
       name,
-      chain,
-      effects: Array.from(effects, ([label, dates]) => (dates.size ? `${label} (${datesLabel(dates)})` : label))
+      chain: chain.replace(/\b[a-z]/g, (letter) => letter.toUpperCase()),
+      href: `https://yearn.fi/vaults/${chainId}/${address}`,
+      effects: Array.from(effects, ([label, dates]) => (dates.size ? `${label} on ${datesLabel(dates)}.` : label))
     }
   })
   return { rows, notes }
