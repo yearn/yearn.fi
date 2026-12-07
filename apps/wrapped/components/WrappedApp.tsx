@@ -1,5 +1,6 @@
 'use client'
 
+import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
 import { storyCoverage } from '@wrapped/lib/coverage'
 
 import { useQuery } from '@tanstack/react-query'
@@ -287,7 +288,16 @@ function Story({
               aria-label="Missing vault data"
               title="Missing vault data"
             >
-              ⚠️
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M10.4 4.2a1.85 1.85 0 0 1 3.2 0l8.1 14a1.85 1.85 0 0 1-1.6 2.8H3.9a1.85 1.85 0 0 1-1.6-2.8z"
+                  fill="#ffcb52"
+                  stroke="#805300"
+                  strokeWidth="1.4"
+                />
+                <path d="M12 8v5" stroke="#493200" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="12" cy="16.5" r="1.2" fill="#493200" />
+              </svg>
             </button>
             <section
               id="story-coverage"
@@ -312,14 +322,28 @@ function Story({
               ))}
               {coverage.rows.length > 0 && (
                 <>
-                  <p>Figures use the vault data available for each date.</p>
-                  <ul>
-                    {coverage.rows.map(({ key, name, chain, effects }) => (
+                  <p>Each total includes the vaults we could measure on that date.</p>
+                  <ul className="coverage-vaults">
+                    {coverage.rows.map(({ key, name, chain, href, effects }) => (
                       <li key={key}>
-                        <strong>
-                          {name} · {chain}
-                        </strong>{' '}
-                        — {effects.join('; ')}
+                        <details>
+                          <summary>
+                            <strong>{name}</strong> · {chain}{' '}
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`View ${name} on ${chain} at yearn.fi`}
+                            >
+                              <IconLinkOut width={15} height={15} aria-hidden="true" />
+                            </a>
+                          </summary>
+                          <ul>
+                            {effects.map((effect) => (
+                              <li key={effect}>{effect}</li>
+                            ))}
+                          </ul>
+                        </details>
                       </li>
                     ))}
                   </ul>
