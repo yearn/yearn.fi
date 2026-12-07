@@ -10,6 +10,18 @@ import {
   wrappedBundleStorySchema
 } from '@yearn/wrapped-contract'
 
+export class NoRecapHistory extends Error {}
+
+function checkRecapHistory(payload: TWrapped) {
+  if (
+    !payload.vaults.length &&
+    !payload.highlights?.governance &&
+    !payload.activity.monthly.some(({ count }) => count > 0)
+  ) {
+    throw new NoRecapHistory()
+  }
+}
+
 export type TStoryImages = Record<string, boolean>
 export type TStoryVaultData = {
   performance: TLivePerformance
@@ -77,6 +89,7 @@ export async function loadStoryData(
       signal: requestSignal,
       cache: 'no-store'
     })
+    if (response.status === 404 && path.startsWith('/api/recap?')) throw new NoRecapHistory()
     if (!response.ok) throw new Error(error)
     return parse(await response.json())
   }
@@ -97,6 +110,7 @@ export async function loadStoryData(
     const payload = await recap
     if (payload.address.toLowerCase() !== address.toLowerCase())
       throw new Error('The wallet data did not match the request. Please retry.')
+    checkRecapHistory(payload)
     if (!payload.vaults.length && !payload.firstActivity && payload.highlights?.governance) {
       controller.abort()
       return {
@@ -137,19 +151,15 @@ export async function loadBundleStoryData(addresses: string[], signal: AbortSign
     signal
   })
   const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(
-      response.status === 404
-        ? 'No indexed Yearn history found for this bundle.'
-        : 'Your bundle could not be loaded. Please retry.'
-    )
-  }
+  if (response.status === 404) throw new NoRecapHistory()
+  if (!response.ok) throw new Error('Your bundle could not be loaded. Please retry.')
   const parsed = wrappedBundleStorySchema.safeParse(body)
   if (!parsed.success) throw new Error('Your bundle could not be verified. Please retry.')
   const { payload, performance, identities } = parsed.data
   if (payload.addresses?.join() !== input.addresses.join() || performance.address !== payload.address) {
     throw new Error('The recap did not match the requested bundle. Please retry.')
   }
+  checkRecapHistory(payload)
   if (performance.end !== payload.period.end) throw new Error('The wallet data covers different dates. Please retry.')
   return { payload, vaultData: { performance, identities, images: await preloadVaultImages(identities, signal) } }
 }

@@ -19,7 +19,7 @@ import { demo, demoLocalActivityHours, demoVaultBalances } from '@wrapped/lib/de
 import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
-import { loadBundleStoryData, loadStoryData, type TStoryVaultData } from '@wrapped/lib/storyData'
+import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
 import { WalletLookup } from '@wrapped/components/WalletLookup'
@@ -522,6 +522,22 @@ function Recap({ target, name }: { target: string | Address[]; name?: string }) 
         <Link href="/" onClick={isBundle ? clearBundleHash : undefined}>
           {isBundle ? 'Back to wallet entry' : 'Back to address entry'}
         </Link>
+      </main>
+    )
+  if (query.error instanceof NoRecapHistory)
+    return (
+      <main className="state empty-recap">
+        <h1>Oops! We didn't find that address.</h1>
+        <img className="empty-recap-art" src="/address-search.webp" alt="" />
+        <div className="empty-recap-search">
+          <label htmlFor="empty-wallet-address">Search for a different address</label>
+          <WalletLookup inputId="empty-wallet-address" />
+        </div>
+        <p className="empty-recap-vaults">
+          It’s not too late to start earning with <img src="/yearn-text.svg" alt="Yearn" />.
+          <br />
+          <a href="https://yearn.fi/vaults">Explore vaults</a>
+        </p>
       </main>
     )
   if (query.isError)
