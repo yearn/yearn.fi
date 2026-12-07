@@ -447,13 +447,13 @@ h1 {
   padding: 0 4%;
 }
 .coverage-toggle {
-  position: absolute;
-  left: 0;
-  bottom: 4px;
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: var(--story-controls-bottom);
   anchor-name: --coverage-toggle;
   z-index: 2;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border: 1px solid var(--color-border);
   border-radius: 6px;
   display: grid;
@@ -527,11 +527,6 @@ h1 {
 .coverage p,
 .coverage li {
   margin: 6px 0;
-}
-@media (max-width: 600px) {
-  .coverage-toggle {
-    bottom: 26px;
-  }
 }
 .story-stage {
   position: relative;
@@ -680,20 +675,6 @@ h1 {
 }
 .story-controls button:hover:not(:disabled) {
   background: var(--color-surface-secondary);
-}
-.pagination {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.pagination > span {
-  font:
-    11px / 1.5 AeonikMono,
-    monospace;
-  color: var(--color-text-secondary);
-}
-.pagination-arrow-horizontal {
-  display: none;
 }
 .export-actions {
   display: flex;
@@ -1015,19 +996,6 @@ h1 {
     width: 38px;
     height: 38px;
   }
-  .pagination-arrow-vertical {
-    display: none;
-  }
-  .pagination-arrow-horizontal {
-    display: inline;
-  }
-  .pagination {
-    gap: 10px;
-  }
-  .pagination > span {
-    font-size: 10px;
-    white-space: nowrap;
-  }
   .export-actions {
     gap: 5px;
   }
@@ -1072,9 +1040,6 @@ h1 {
   }
 }
 @media (max-width: 360px) {
-  .pagination {
-    gap: 8px;
-  }
   .story-controls button {
     width: 34px;
   }

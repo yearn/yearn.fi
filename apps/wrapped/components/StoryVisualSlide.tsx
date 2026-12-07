@@ -41,16 +41,18 @@ export function StoryVisualSlide({
             Your year with <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
           </h1>
         </header>
-        <img
-          className="summary-poster"
-          src={summaryPoster(card, isDemo)}
-          alt={[
-            card.title,
-            card.note,
-            card.value + ' ' + card.line,
-            ...card.facts.map((fact) => fact.label + ' ' + fact.value)
-          ].join('. ')}
-        />
+        <picture className="summary-poster">
+          <source media="(max-width: 600px)" srcSet={summaryPoster(card, isDemo, 'mobile')} />
+          <img
+            src={summaryPoster(card, isDemo)}
+            alt={[
+              card.title,
+              card.note,
+              card.value + ' ' + card.line,
+              ...card.facts.map((fact) => fact.label + ' ' + fact.value)
+            ].join('. ')}
+          />
+        </picture>
       </>
     )
   if (card.id.startsWith('governance-') && payload.highlights?.governance)

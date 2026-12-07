@@ -5,6 +5,7 @@ import { storyCoverage } from '@wrapped/lib/coverage'
 
 import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
+import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
@@ -168,8 +169,8 @@ function Story({
       cards.findIndex(({ id }) => id === requestedCard)
     )
   )
-  const [announcement, setAnnouncement] = useState('')
-  const [exporting, setExporting] = useState(false)
+  const [shareFile, setShareFile] = useState<Promise<File> | null>(null)
+  const exporting = shareFile !== null
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
   const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
@@ -213,7 +214,7 @@ function Story({
     const handler = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null
       if (
-        target?.closest('#head,input,summary,textarea,select,[contenteditable=true],[role=dialog]') ||
+        target?.closest('#head,input,summary,textarea,select,[contenteditable=true],dialog,[role=dialog]') ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
         (target?.closest('.vault-marquee') &&
           ['ArrowUp', 'ArrowDown'].includes(event.key) &&
@@ -232,126 +233,97 @@ function Story({
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [cards.length])
-  const exportImage = async (action: 'save' | 'copy' | 'share') => {
-    if (card.id === 'identity' || exporting) return
-    setExporting(true)
-    setAnnouncement('Preparing your image…')
-    try {
-      const exportBreakdown =
-        card.id === 'return-breakdown'
-          ? breakdown
-          : card.id === 'balance-breakdown'
-            ? balanceBreakdown
-            : (card.chainBreakdown ?? null)
-      const blob = await renderCard(card, isDemo, exportBreakdown)
-      const file = new File([blob], `yearn-wrapped-2026-${card.id}.png`, { type: 'image/png' })
-      if (action === 'copy') {
-        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined')
-          throw new Error('Image copying is unavailable. Use Save image instead.')
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-        setAnnouncement('Image copied.')
-      } else if (action === 'share') {
-        if (!navigator.canShare?.({ files: [file] }))
-          throw new Error('Image sharing is unavailable. Use Save image instead.')
-        await navigator.share({ files: [file], title: 'Yearn Wrapped 2026' })
-        setAnnouncement('Image shared.')
-      } else {
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = file.name
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 30_000)
-        setAnnouncement('Image saved.')
-      }
-    } catch (error) {
-      setAnnouncement(
-        error instanceof Error && error.name === 'AbortError'
-          ? 'Sharing cancelled.'
-          : error instanceof Error
-            ? error.message
-            : 'The image could not be exported.'
+  const bundle = Boolean(payload.addresses?.length)
+  const shareCard = bundle || card.id === 'identity' ? cards[cards.length - 1]! : card
+  const openShare = () => {
+    const layers =
+      shareCard.id === 'return-breakdown'
+        ? breakdown
+        : shareCard.id === 'balance-breakdown'
+          ? balanceBreakdown
+          : shareCard.chainBreakdown
+    setShareFile(
+      renderCard(shareCard, isDemo, layers).then(
+        (blob) => new File([blob], `yearn-wrapped-2026-${shareCard.id}.png`, { type: 'image/png' })
       )
-    } finally {
-      setExporting(false)
-    }
+    )
   }
   return (
     <main className="story" ref={story}>
+      {(coverage.rows.length > 0 || coverage.notes.length > 0) && (
+        <>
+          <button
+            className="coverage-toggle"
+            type="button"
+            popoverTarget="story-coverage"
+            aria-label="Missing vault data"
+            title="Missing vault data"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M10.4 4.2a1.85 1.85 0 0 1 3.2 0l8.1 14a1.85 1.85 0 0 1-1.6 2.8H3.9a1.85 1.85 0 0 1-1.6-2.8z"
+                fill="#ffcb52"
+                stroke="#805300"
+                strokeWidth="1.4"
+              />
+              <path d="M12 8v5" stroke="#493200" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="12" cy="16.5" r="1.2" fill="#493200" />
+            </svg>
+          </button>
+          <section
+            id="story-coverage"
+            popover="auto"
+            role="dialog"
+            aria-labelledby="story-coverage-title"
+            className="coverage"
+          >
+            <header>
+              <h2 id="story-coverage-title">Missing vault data</h2>
+              <button
+                type="button"
+                popoverTarget="story-coverage"
+                popoverTargetAction="hide"
+                aria-label="Close missing vault data"
+              >
+                ×
+              </button>
+            </header>
+            {coverage.notes.map((issue) => (
+              <p key={issue}>{issue}</p>
+            ))}
+            {coverage.rows.length > 0 && (
+              <>
+                <p>Each total includes the vaults we could measure on that date.</p>
+                <ul className="coverage-vaults">
+                  {coverage.rows.map(({ key, name, chain, href, effects }) => (
+                    <li key={key}>
+                      <details>
+                        <summary>
+                          <strong>{name}</strong> · {chain}{' '}
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`View ${name} on ${chain} at yearn.fi`}
+                          >
+                            <IconLinkOut width={15} height={15} aria-hidden="true" />
+                          </a>
+                        </summary>
+                        <ul>
+                          {effects.map((effect) => (
+                            <li key={effect}>{effect}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        </>
+      )}
       <div className="story-stage">
-        {(coverage.rows.length > 0 || coverage.notes.length > 0) && (
-          <>
-            <button
-              className="coverage-toggle"
-              type="button"
-              popoverTarget="story-coverage"
-              aria-label="Missing vault data"
-              title="Missing vault data"
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M10.4 4.2a1.85 1.85 0 0 1 3.2 0l8.1 14a1.85 1.85 0 0 1-1.6 2.8H3.9a1.85 1.85 0 0 1-1.6-2.8z"
-                  fill="#ffcb52"
-                  stroke="#805300"
-                  strokeWidth="1.4"
-                />
-                <path d="M12 8v5" stroke="#493200" strokeWidth="2" strokeLinecap="round" />
-                <circle cx="12" cy="16.5" r="1.2" fill="#493200" />
-              </svg>
-            </button>
-            <section
-              id="story-coverage"
-              popover="auto"
-              role="dialog"
-              aria-labelledby="story-coverage-title"
-              className="coverage"
-            >
-              <header>
-                <h2 id="story-coverage-title">Missing vault data</h2>
-                <button
-                  type="button"
-                  popoverTarget="story-coverage"
-                  popoverTargetAction="hide"
-                  aria-label="Close missing vault data"
-                >
-                  ×
-                </button>
-              </header>
-              {coverage.notes.map((issue) => (
-                <p key={issue}>{issue}</p>
-              ))}
-              {coverage.rows.length > 0 && (
-                <>
-                  <p>Each total includes the vaults we could measure on that date.</p>
-                  <ul className="coverage-vaults">
-                    {coverage.rows.map(({ key, name, chain, href, effects }) => (
-                      <li key={key}>
-                        <details>
-                          <summary>
-                            <strong>{name}</strong> · {chain}{' '}
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={`View ${name} on ${chain} at yearn.fi`}
-                            >
-                              <IconLinkOut width={15} height={15} aria-hidden="true" />
-                            </a>
-                          </summary>
-                          <ul>
-                            {effects.map((effect) => (
-                              <li key={effect}>{effect}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </section>
-          </>
-        )}
         <section
           key={slideKey}
           className="slide-area"
@@ -436,66 +408,43 @@ function Story({
         </nav>
       </div>
       <footer className="story-controls">
-        <div className="pagination">
-          <button type="button" aria-label="Previous card" onClick={previous} disabled={active === 0 || exporting}>
-            <span className="pagination-arrow-vertical" aria-hidden="true">
-              ↑
-            </span>
-            <span className="pagination-arrow-horizontal" aria-hidden="true">
-              ←
-            </span>
-          </button>
-          <span aria-live="polite">
-            {isDemo ? 'Demo · ' : ''}
-            {String(active + 1).padStart(2, '0')} / {cards.length}
-          </span>
-          <button
-            type="button"
-            aria-label="Next card"
-            onClick={next}
-            disabled={active === cards.length - 1 || exporting}
-          >
-            <span className="pagination-arrow-vertical" aria-hidden="true">
-              ↓
-            </span>
-            <span className="pagination-arrow-horizontal" aria-hidden="true">
-              →
-            </span>
-          </button>
-        </div>
-        <div className="export-actions">
-          <button
-            type="button"
-            title="Save image"
-            aria-label="Save image"
-            disabled={active === 0 || exporting}
-            onClick={() => void exportImage('save')}
-          >
-            ↓
-          </button>
-          <button
-            type="button"
-            title="Copy image"
-            aria-label="Copy image"
-            disabled={active === 0 || exporting}
-            onClick={() => void exportImage('copy')}
-          >
-            ▣
-          </button>
-          <button
-            type="button"
-            title="Share image"
-            aria-label="Share image"
-            disabled={active === 0 || exporting}
-            onClick={() => void exportImage('share')}
-          >
-            ↗
-          </button>
-        </div>
-        <p className="export-status" role="status">
-          {announcement}
-        </p>
+        <nav className="slide-nav" aria-label="Slide navigation">
+          {[
+            { label: 'Previous slide', icon: 'previous', index: active - 1 },
+            { label: 'Next slide', icon: 'next', index: active + 1 }
+          ].map(({ label, icon, index }) => (
+            <button
+              type="button"
+              key={icon}
+              className={`slide-nav-${icon}`}
+              aria-label={label}
+              title={label}
+              disabled={exporting || index < 0 || index >= cards.length}
+              onClick={() => setActive(index)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 20V7m-6 6 6-6 6 6" transform={icon === 'next' ? 'rotate(180 12 12)' : undefined} />
+              </svg>
+            </button>
+          ))}
+        </nav>
+        <button className="share-trigger" type="button" aria-haspopup="dialog" onClick={openShare}>
+          {bundle ? 'Share summary' : 'Share'}
+        </button>
       </footer>
+      {shareFile && (
+        <ShareSheet filePromise={shareFile} cardId={shareCard.id} bundle={bundle} onClose={() => setShareFile(null)} />
+      )}
     </main>
   )
 }
