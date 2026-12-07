@@ -122,7 +122,7 @@ export function StoryVisualSlide({
         ? 'balance'
         : 'vaults'
   const closingBalance = view === 'balance' ? card.chart?.find(({ label }) => label === payload.period.end) : undefined
-  const vaultComparison = vaultData?.snapshotStory?.presentation.comparisons.vaults
+  const { vaults: vaultComparison, growth: returnComparison } = vaultData?.snapshotStory?.presentation.comparisons ?? {}
   return (
     <>
       <header className="story-visual-title">
@@ -146,11 +146,21 @@ export function StoryVisualSlide({
           )}
         </h1>
         {card.id === 'vaults' && vaultComparison?.kind === 'rank' && vaultComparison.metric === 'vault_count' && (
-          <p className="vault-comparison">
+          <p className="story-comparison">
             You held more vaults than {Math.floor((vaultComparison.beaten * 100) / vaultComparison.population)}% of
             Yearn active users
           </p>
         )}
+        {view === 'brief' &&
+          payload.return.isComplete &&
+          !partialReturn &&
+          returnComparison?.kind === 'rank' &&
+          returnComparison.metric === 'return_pct' && (
+            <p className="story-comparison">
+              A better return than {Math.floor((returnComparison.beaten * 100) / returnComparison.population)}% of
+              ranked Yearn wallets
+            </p>
+          )}
       </header>
       <div className="screen-content" data-view={view}>
         {view === 'brief' ? (

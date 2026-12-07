@@ -35,12 +35,12 @@
   color: var(--wrapped-heading);
   text-align: center;
 }
-.story-visual-title:has(> .vault-comparison) {
+.story-visual-title:has(> .story-comparison) {
   flex-direction: column;
   gap: 8px;
   height: auto;
 }
-.vault-comparison {
+.story-comparison {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: clamp(16px, 2vw, 20px);

@@ -1966,6 +1966,9 @@
 .timeline-data[data-paired="true"] .chart-legend-items li button {
   padding: var(--item-inset);
 }
+.timeline-data[data-portfolio-return="true"] .balance-flow-values {
+  padding-inline-start: 0;
+}
 .timeline-data[data-paired="true"] .chart-legend-items {
   padding: 0;
 }

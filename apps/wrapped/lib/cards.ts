@@ -62,6 +62,11 @@ export function buildCards(
     ) ??
       vaultIdentity(longest, null))
   const hold = Math.floor(longest?.longestStreakDays ?? 0)
+  const holdComparison = snapshot?.presentation.comparisons.loyalty
+  const holdLine =
+    holdComparison?.kind === 'rank' && holdComparison.metric === 'longest_hold_days_lifetime'
+      ? `Your longest-ever hold was ${number(holdComparison.value)} ${holdComparison.value === 1 ? 'day' : 'days'}, longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
+      : 'Just hanging out, compounding.'
   const { highlights } = payload
   const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
@@ -231,7 +236,7 @@ export function buildCards(
             id: 'loyalty',
             title: 'Your longest hold:',
             value: longestVault.name,
-            line: 'Just hanging out, compounding.',
+            line: holdLine,
             loyalty: {
               vault: longestVault,
               days: hold,
@@ -362,38 +367,9 @@ export function buildCards(
           ({ chainId, address }) => chainId === vault.chainId && address.toLowerCase() === vault.address.toLowerCase()
         )
     )
-  const first = facts?.firstDeposit
-  const early = facts?.earlyVaults[0]
   const year = facts?.yearnYear
   const missed = facts?.missed
-  const firstDate = first && new Date(first.timestamp * 1000)
   const snapshotCards = [
-    ...(first && firstDate && !dormant && (payload.firstActivity ?? 0) >= Date.parse(payload.period.start) / 1000
-      ? [
-          {
-            ...common,
-            id: 'snapshot-first',
-            title: 'Your first Yearn deposit',
-            value: first.label ?? 'Yearn',
-            line: `It started on ${prettyDate(firstDate.toISOString().slice(0, 10))}.`
-          }
-        ]
-      : []),
-    ...(early && !dormant
-      ? [
-          {
-            ...common,
-            id: 'snapshot-early',
-            title: 'You got in early',
-            value: early.label,
-            line: `You deposited on day ${early.day}.`,
-            note:
-              early.depositedAfter === null
-                ? ''
-                : `${Math.floor(early.depositedAfter * 100)}% of depositors came after you.`
-          }
-        ]
-      : []),
     ...(dormant && year?.activeWallets
       ? [
           {
