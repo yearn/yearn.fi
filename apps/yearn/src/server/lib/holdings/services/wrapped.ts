@@ -46,7 +46,9 @@ function activityType(event: TRawPnlEvent): keyof TActivityCounts {
 }
 
 export function buildWrappedReturn(
-  history: HoldingsPnLSimpleHistoryResponse,
+  history: Pick<HoldingsPnLSimpleHistoryResponse, 'dataPoints'> & {
+    summary: Pick<HoldingsPnLSimpleHistoryResponse['summary'], 'isComplete' | 'growthIsPartial'>
+  },
   end: number,
   hasOpeningPosition = true
 ): TWrapped['return'] {

@@ -33,6 +33,20 @@ Incomplete metadata/share histories suppress rankings that require complete comp
 
 The first version intentionally has no annual USD earnings, withdrawal counterfactual, population/cohort comparison or independent market-price collector. Those require separately defined and validated data. The original prototype's Three.js dependency is not required for this version: the official symbol uses CSS perspective/motion with a static reduced-motion state. Existing Yearn fonts and lockup are retained.
 
+## Snapshot previews
+
+Set the UTC cutoff in WRAPPED_SNAPSHOT_END and point WRAPPED_SNAPSHOT_BLOB_URL to the private prefix containing
+manifest.json. A linked Vercel project can authenticate with OIDC. For local development, supply a server-only
+BLOB_READ_WRITE_TOKEN or use a Vercel development token for a linked store. WRAPPED_SNAPSHOT_DIR can point to
+an unpacked local export as an alternative.
+
+The gzip-shards-v1 format keeps a byte index for each shard. The recap API reads one wallet, and the browser
+decodes the gzip response with DecompressionStream. The API can also return plain JSON.
+
+For a single wallet, the response includes the saved activity markers, vault contributions, governance
+and story facts when the snapshot contains them. The standalone app can serve these lookups with
+Blob credentials and the snapshot cutoff. Bundle lookups use the configured Holdings server.
+
 ## Checks and review
 
 Financial tests verify the year boundary, zero/loss/missing returns, entry during the year, pre-year holdings, full exits, self transfers, chain identity and incomplete data. Transport tests check validation, no-history, upstream failure, cross-wallet response rejection and private response headers. Browser review should cover desktop/320px mobile, direct-entry refresh, wallet/ENS, errors/retry, keyboard/swipe, reduced motion and image parity. Run the main backend tests too:

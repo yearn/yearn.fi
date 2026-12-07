@@ -38,7 +38,8 @@ export function StoryVisualSlide({
       <>
         <header className="story-visual-title">
           <h1>
-            Your year with <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
+            Your year with {/* biome-ignore lint/performance/noImgElement: serve the static SVG wordmark directly. */}
+            <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
           </h1>
         </header>
         <picture className="summary-poster">
@@ -53,6 +54,19 @@ export function StoryVisualSlide({
             ].join('. ')}
           />
         </picture>
+      </>
+    )
+  if (card.id.startsWith('snapshot-'))
+    return (
+      <>
+        <header className="story-visual-title">
+          <h1>{card.title}</h1>
+        </header>
+        <div className="screen-content snapshot-fact-card">
+          <strong>{card.value}</strong>
+          <p>{card.line}</p>
+          {card.note && <p>{card.note}</p>}
+        </div>
       </>
     )
   if (card.id.startsWith('governance-') && payload.highlights?.governance)

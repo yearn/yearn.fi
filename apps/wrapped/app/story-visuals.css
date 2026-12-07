@@ -710,3 +710,18 @@
   height: 48px;
   padding: 0 16px;
 }
+
+.slide-visual .snapshot-fact-card {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.snapshot-fact-card strong {
+  color: var(--wrapped-heading);
+  font-size: clamp(24px, 6cqw, 56px);
+  line-height: 1.1;
+}
+.snapshot-fact-card p {
+  margin: 0;
+}

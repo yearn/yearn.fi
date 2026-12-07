@@ -158,7 +158,8 @@ function Story({
     isDemo,
     localHours,
     hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
-    vaultData?.identities
+    vaultData?.identities,
+    vaultData?.snapshotStory
   )
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
   const requestedCard = useSearchParams().get('card')
@@ -457,15 +458,15 @@ function subscribeToBundleHash(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-function Recap({ target, name }: { target: string | Address[]; name?: string }) {
+function Recap({ target, name, storedRecaps }: { target: string | Address[]; name?: string; storedRecaps: boolean }) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const client = usePublicClient()
   const wallets = typeof target === 'string' ? target.toLowerCase() : target.toSorted()
   const isBundle = Array.isArray(wallets)
   const query = useQuery({
-    queryKey: ['wrapped-prepared-story', wallets, 2026, timeZone],
+    queryKey: ['wrapped-prepared-story', wallets, 2026, timeZone, storedRecaps],
     queryFn: async ({ signal }) => {
-      if (!isBundle) return { ...(await loadStoryData(wallets, signal, timeZone)), bundleName: undefined }
+      if (!isBundle) return { ...(await loadStoryData(wallets, signal, timeZone, storedRecaps)), bundleName: undefined }
       const [story, bundleName] = await Promise.all([
         loadBundleStoryData(wallets, signal, timeZone),
         client ? resolveBundleEnsName(client, wallets) : undefined
@@ -500,13 +501,16 @@ function Recap({ target, name }: { target: string | Address[]; name?: string }) 
     return (
       <main className="state empty-recap">
         <h1>Oops! We didn't find that address.</h1>
+        {/* biome-ignore lint/performance/noImgElement: serve the packaged WebP illustration directly. */}
         <img className="empty-recap-art" src="/address-search.webp" alt="" />
         <div className="empty-recap-search">
           <label htmlFor="empty-wallet-address">Search for a different address</label>
           <WalletLookup inputId="empty-wallet-address" />
         </div>
         <p className="empty-recap-vaults">
-          It’s not too late to start earning with <img src="/yearn-text.svg" alt="Yearn" />.
+          It’s not too late to start earning with{' '}
+          {/* biome-ignore lint/performance/noImgElement: serve the static SVG wordmark directly. */}
+          <img src="/yearn-text.svg" alt="Yearn" />.
           <br />
           <a href="https://yearn.fi/vaults">Explore vaults</a>
         </p>
@@ -537,7 +541,17 @@ function Recap({ target, name }: { target: string | Address[]; name?: string }) 
   )
 }
 
-export function WrappedApp({ address, name, isDemo }: { address?: string; name?: string; isDemo: boolean }) {
+export function WrappedApp({
+  address,
+  name,
+  isDemo,
+  storedRecaps
+}: {
+  address?: string
+  name?: string
+  isDemo: boolean
+  storedRecaps: boolean
+}) {
   const hash = useSyncExternalStore(
     subscribeToBundleHash,
     () => window.location.hash,
@@ -567,9 +581,9 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
       {isDemo ? (
         <Story payload={demo} isDemo />
       ) : bundle ? (
-        <Recap target={bundle.wallets} />
+        <Recap storedRecaps={storedRecaps} target={bundle.wallets} />
       ) : address ? (
-        <Recap key={address} target={address} name={name} />
+        <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} />
       ) : (
         <Entry onConnect={connect} />
       )}

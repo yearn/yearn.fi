@@ -2,13 +2,17 @@ import { buildCards } from '@wrapped/lib/cards'
 import { checkRecapHistory } from '@wrapped/lib/storyData'
 import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
 import { fetchRecap } from '@wrapped/server/recap'
+import { loadStoredStory, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import sharp from 'sharp'
 
 export async function GET(request: Request, { params }: { params: Promise<{ address: string }> }) {
   const { address } = await params
   if (!/^0x[a-fA-F0-9]{40}$/.test(address)) return new Response(null, { status: 400 })
   try {
-    const recap = await fetchRecap(address, request.signal, undefined, true)
+    const recap = usesStoredRecaps()
+      ? (await loadStoredStory(address, request))?.payload
+      : await fetchRecap(address, request.signal, undefined, true)
+    if (!recap) throw Error('No indexed Yearn history found for this address')
     checkRecapHistory(recap)
     const summary = buildCards(recap).find((card) => card.id === 'summary')
     if (!summary) throw new Error('Missing summary')

@@ -7,6 +7,7 @@ import type {
   TBalanceCoverage,
   TLivePerformance,
   TLocalActivityHours,
+  TSnapshotStory,
   TVaultIdentity,
   TWrapped,
   TWrappedVaultResults
@@ -50,7 +51,8 @@ export function buildCards(
   isDemo = false,
   localHours = payload.activity.localHours,
   balance: TLivePerformance['balance'] = [],
-  identities: TVaultIdentity[] = []
+  identities: TVaultIdentity[] = [],
+  snapshot?: TSnapshotStory
 ): TCard[] {
   const longest = longestHold(payload.vaults)
   const longestVault =
@@ -349,5 +351,71 @@ export function buildCards(
           ...(hold > 0 ? [{ label: 'Longest hold', value: hold + (hold === 1 ? ' day' : ' days') }] : [])
         ]
   }
-  return [...(governanceOnly ? [cards[0]!, ...governanceSlides] : cards), summary]
+  if (governanceOnly) return [cards[0]!, ...governanceSlides, summary]
+  const facts = snapshot?.story
+  const dormant =
+    facts?.ownMoves === 0 &&
+    payload.vaults.every(
+      (vault) =>
+        !vault.stillHolding ||
+        facts.retiredVaults.some(
+          ({ chainId, address }) => chainId === vault.chainId && address.toLowerCase() === vault.address.toLowerCase()
+        )
+    )
+  const first = facts?.firstDeposit
+  const early = facts?.earlyVaults[0]
+  const year = facts?.yearnYear
+  const missed = facts?.missed
+  const firstDate = first && new Date(first.timestamp * 1000)
+  const snapshotCards = [
+    ...(first && firstDate && !dormant && (payload.firstActivity ?? 0) >= Date.parse(payload.period.start) / 1000
+      ? [
+          {
+            ...common,
+            id: 'snapshot-first',
+            title: 'Your first Yearn deposit',
+            value: first.label ?? 'Yearn',
+            line: `It started on ${prettyDate(firstDate.toISOString().slice(0, 10))}.`
+          }
+        ]
+      : []),
+    ...(early && !dormant
+      ? [
+          {
+            ...common,
+            id: 'snapshot-early',
+            title: 'You got in early',
+            value: early.label,
+            line: `You deposited on day ${early.day}.`,
+            note:
+              early.depositedAfter === null
+                ? ''
+                : `${Math.floor(early.depositedAfter * 100)}% of depositors came after you.`
+          }
+        ]
+      : []),
+    ...(dormant && year?.activeWallets
+      ? [
+          {
+            ...common,
+            id: 'snapshot-year',
+            title: 'Yearn in 2026',
+            value: `${number(year.activeWallets)} active wallets`,
+            line: `${number(year.deposits)} deposits across ${number(year.vaults)} vaults on ${year.chains} chains.`
+          }
+        ]
+      : []),
+    ...(dormant && missed && missed.returnPct >= 3
+      ? [
+          {
+            ...common,
+            id: 'snapshot-missed',
+            title: 'Here’s what you missed',
+            value: missed.label,
+            line: `${signed(missed.returnPct)} vault return this year.`
+          }
+        ]
+      : [])
+  ]
+  return [cards[0]!, ...snapshotCards, ...cards.slice(1), summary]
 }

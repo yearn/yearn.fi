@@ -3,6 +3,7 @@ import {
   parseLivePerformance,
   parseWrapped,
   type TLivePerformance,
+  type TSnapshotStory,
   type TVaultIdentity,
   type TWrapped,
   vaultIdentitiesSchema,
@@ -27,6 +28,7 @@ export type TStoryVaultData = {
   performance: TLivePerformance
   identities: TVaultIdentity[]
   images: TStoryImages
+  snapshotStory?: TSnapshotStory
 }
 
 function preloadImage(url: string, signal: AbortSignal): Promise<boolean> {
@@ -77,28 +79,50 @@ export async function preloadVaultImages(vaults: TVaultIdentity[], signal: Abort
 export async function loadStoryData(
   address: string,
   signal: AbortSignal,
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  storedRecaps = false
 ): Promise<{
   payload: TWrapped
   vaultData: TStoryVaultData
 }> {
   const controller = new AbortController()
   const requestSignal = AbortSignal.any([signal, controller.signal])
-  const read = async <T>(path: string, parse: (input: unknown) => T, error: string): Promise<T> => {
+  const read = async <T>(path: string, parse: (input: unknown) => T, error: string, preferGzip = false): Promise<T> => {
+    const gzip = preferGzip && typeof DecompressionStream === 'function'
     const response = await fetch(`${path}${path.includes('?') ? '&' : '?'}address=${encodeURIComponent(address)}`, {
       signal: requestSignal,
-      cache: 'no-store'
+      cache: 'no-store',
+      headers: gzip ? { Accept: 'application/gzip' } : undefined
     })
     if (response.status === 404 && path.startsWith('/api/recap?')) throw new NoRecapHistory()
     if (!response.ok) throw new Error(error)
-    return parse(await response.json())
+    const body =
+      gzip && response.headers.get('Content-Type') === 'application/gzip' && response.body
+        ? new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
+        : response
+    return parse(await body.json())
+  }
+  const recapPath = `/api/recap?year=2026&highlights=1&timeZone=${encodeURIComponent(timeZone)}`
+  if (storedRecaps) {
+    const { payload, identities, performance, snapshotStory } = await read(
+      recapPath + '&story=1',
+      wrappedBundleStorySchema.parse,
+      'Your recap could not be loaded. Please retry.',
+      true
+    )
+    const wallet = address.toLowerCase()
+    if (payload.address !== wallet || payload.addresses || performance.address !== wallet) {
+      throw new Error('The wallet data did not match the request. Please retry.')
+    }
+    if (performance.end !== payload.period.end) throw new Error('The wallet data covers different dates. Please retry.')
+    checkRecapHistory(payload)
+    return {
+      payload,
+      vaultData: { performance, identities, snapshotStory, images: await preloadVaultImages(identities, requestSignal) }
+    }
   }
   try {
-    const recap = read(
-      `/api/recap?year=2026&highlights=1&timeZone=${encodeURIComponent(timeZone)}`,
-      parseWrapped,
-      'Your recap could not be loaded. Please retry.'
-    )
+    const recap = read(recapPath, parseWrapped, 'Your recap could not be loaded. Please retry.')
     const returns = read('/api/performance', parseLivePerformance, 'Vault returns could not be loaded. Please retry.')
     const assets = read(
       '/api/vault-identities',
