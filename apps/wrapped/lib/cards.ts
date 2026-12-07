@@ -95,7 +95,6 @@ export function buildCards(
         ? `Your vaults lost ${dollars(-earningsUsd)} this year.`
         : `You earned ${dollars(earningsUsd)} this year from your vaults.`
   const totalEvents = payload.activity.monthly.reduce((sum, month) => sum + month.count, 0)
-  const busiest = payload.activity.monthly.toSorted((a, b) => b.count - a.count)[0]
   const closingBalance = balance.find(({ date }) => date === payload.period.end)
   const common = { facts: [] as TCard['facts'], note: '' }
   const partialReturn = payload.return.partial
@@ -245,20 +244,6 @@ export function buildCards(
           }
         ]
       : []),
-    {
-      ...common,
-      id: 'rhythm',
-      title: 'Your activity by month',
-      value: busiest?.count
-        ? new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(`${busiest.month}-01`))
-        : 'Quietly holding.',
-      line: busiest?.count
-        ? `${busiest.count} indexed events in your busiest month.`
-        : 'No new indexed activity. Existing positions still count.',
-      chart: payload.activity.monthly.map((month) => ({ label: month.month, value: month.count })),
-      chartKind: 'bars' as const,
-      note: 'UTC months. No activity is not the same as no holdings.'
-    },
     {
       ...common,
       id: 'rhythm-breakdown',

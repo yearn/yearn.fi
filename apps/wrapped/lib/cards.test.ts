@@ -58,7 +58,6 @@ describe('Wrapped stories', () => {
       'best-pps',
       'top-earnings',
       'loyalty',
-      'rhythm',
       'rhythm-breakdown',
       'hours',
       'hours-breakdown',

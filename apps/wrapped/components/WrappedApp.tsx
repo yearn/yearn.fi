@@ -162,7 +162,8 @@ function Story({
     vaultData?.snapshotStory
   )
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
-  const requestedCard = useSearchParams().get('card')
+  const cardParam = useSearchParams().get('card')
+  const requestedCard = cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
   const [active, setActive] = useState(() =>
     Math.max(
       0,
