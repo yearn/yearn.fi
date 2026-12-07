@@ -1205,6 +1205,9 @@
     0 10px 30px #0004,
     0 2px 8px #0003;
 }
+.governance-snapshot:focus-visible + svg {
+  outline: 2px solid var(--color-primary);
+}
 .performance-timeline svg {
   display: block;
   touch-action: pan-y;

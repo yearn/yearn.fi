@@ -39,8 +39,12 @@ export function TimelineCounter({
   return (
     <span className="portfolio-return-value">
       <span className="sr-only">{format(value)}</span>
-      <span className="portfolio-return-size" aria-hidden="true">{format(value)}</span>
-      <span className="portfolio-return-number" aria-hidden="true">{format(value * progress)}</span>
+      <span className="portfolio-return-size" aria-hidden="true">
+        {format(value)}
+      </span>
+      <span className="portfolio-return-number" aria-hidden="true">
+        {format(value * progress)}
+      </span>
     </span>
   )
 }

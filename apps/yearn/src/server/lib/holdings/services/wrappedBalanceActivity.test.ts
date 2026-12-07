@@ -1,6 +1,6 @@
-import { it, expect } from 'vitest'
-import { summarizeBalanceActivity } from './wrappedBalanceActivity'
+import { expect, it } from 'vitest'
 import type { VaultMetadata } from '../types'
+import { summarizeBalanceActivity } from './wrappedBalanceActivity'
 
 it('keeps swaps separate from deposits and nets transfer legs per share token', () => {
   const base = {

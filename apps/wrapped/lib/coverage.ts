@@ -34,27 +34,27 @@ export function storyCoverage(payload: TWrapped, data?: TStoryVaultData) {
     highlights?.chainBalances.flatMap(({ date, values }) => values.map(({ chainId }) => `${date}:${chainId}`))
   )
   const balances = highlights?.vaultBalances ?? data?.performance.snapshots ?? []
-  balances.forEach(({ date, vaults }) =>
+  balances.forEach(({ date, vaults }) => {
     vaults.forEach((vault) => {
       if (vault.usd !== null) return
       add(vault, 'The portfolio balance is missing this vault’s dollar value', date)
       if (chainSnapshots.has(`${date}:${vault.chainId}`))
         add(vault, 'The balance for this chain is also missing this vault’s value', date)
     })
-  )
+  })
   const results = highlights?.vaultResults
-  results?.pps.excluded?.forEach((v) =>
+  results?.pps.excluded?.forEach((v) => {
     add(
       v,
       'We couldn’t measure price per share growth for this vault, so it’s left out of the best-performing vault comparison.'
     )
-  )
-  results?.earnings.excluded?.forEach((v) =>
+  })
+  results?.earnings.excluded?.forEach((v) => {
     add(
       v,
       'We couldn’t calculate full-period dollar earnings for this vault. The annual total and highest-earning vault comparison exclude it.'
     )
-  )
+  })
   const history = results?.earnings.history
   const earnings = new Map(history?.vaults.map((v) => [keyOf(v), v]))
   const families = new Map(data?.performance.families.map((v) => [keyOf(v), v]))

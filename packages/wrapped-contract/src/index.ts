@@ -392,7 +392,10 @@ export const vaultIdentitySnapshotSchema = z.object({
     .optional()
 })
 
-export function summarizeSettledChainBalances(vaults: Array<{ chainId: number; usd: number | null }>, chainIds: number[]) {
+export function summarizeSettledChainBalances(
+  vaults: Array<{ chainId: number; usd: number | null }>,
+  chainIds: number[]
+) {
   return chainIds.map((chainId) => {
     const held = vaults.filter((vault) => vault.chainId === chainId)
     const values = held.flatMap(({ usd }) => (usd === null ? [] : [usd]))
