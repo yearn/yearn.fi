@@ -1,9 +1,9 @@
-import { contributionArea, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
-import { dollars, governanceRewardUsd } from '@wrapped/lib/highlights'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
-import { UPYFI_PER_YFI, type TWrappedGovernance } from '@yearn/wrapped-contract'
+import { dollars, governanceRewardUsd } from '@wrapped/lib/highlights'
+import { contributionArea, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { type TWrappedGovernance, UPYFI_PER_YFI } from '@yearn/wrapped-contract'
 import { CONTRIBUTION_COLORS } from '@yearn/wrapped-contract/growth-contributions'
-import { useEffect, useId, useState, type PointerEvent } from 'react'
+import { type PointerEvent, useEffect, useId, useState } from 'react'
 
 const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
@@ -42,24 +42,28 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
   }
   return (
     <div className="screen-lines performance-timeline timeline-polished">
+      <input
+        type="range"
+        className="sr-only governance-snapshot"
+        aria-label="Governance balance snapshot"
+        aria-describedby={id + '-balances'}
+        aria-valuetext={snapshot.date}
+        min={0}
+        max={last}
+        value={active ?? last}
+        onChange={(event) => setActive(event.currentTarget.valueAsNumber)}
+        onBlur={() => setActive(null)}
+      />
       <svg
         viewBox="15 20 570 130"
         preserveAspectRatio="none"
         role="img"
-        tabIndex={0}
-        aria-label="Stacked governance balances in YFI equivalents. Hover, tap or use arrow keys to inspect a snapshot."
+        aria-label="Stacked governance balances in YFI equivalents"
         aria-describedby={id + '-balances'}
         onPointerDown={inspect}
         onPointerMove={inspect}
         onPointerLeave={(event) => {
           if (event.pointerType === 'mouse') setActive(null)
-        }}
-        onBlur={() => setActive(null)}
-        onKeyDown={(event) => {
-          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-          event.preventDefault()
-          event.stopPropagation()
-          setActive(Math.max(0, Math.min(last, (active ?? last) + (event.key === 'ArrowLeft' ? -1 : 1))))
         }}
       >
         <defs>

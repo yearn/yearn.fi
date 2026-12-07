@@ -1,12 +1,10 @@
 'use client'
 
-import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
-import { storyCoverage } from '@wrapped/lib/coverage'
-
 import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
 import {
@@ -17,14 +15,15 @@ import {
   isReturnCard,
   shortAddress
 } from '@wrapped/lib/cards'
+import { storyCoverage } from '@wrapped/lib/coverage'
 import { demo, demoLocalActivityHours, demoVaultBalances } from '@wrapped/lib/demo'
 import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
+import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
 import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
-import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'

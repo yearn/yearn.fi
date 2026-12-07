@@ -24,11 +24,11 @@ import {
   selectEvents,
   type TSettledAddressScopedContext
 } from '@/server/lib/holdings/services/settledHoldingsContext'
-import { getWrappedBalanceActivity } from './wrappedBalanceActivity'
 import { getWrappedGovernance } from '@/server/lib/holdings/services/wrappedGovernance'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import { getWrappedVaultResults } from '@/server/lib/holdings/services/wrappedVaultResults'
 import { SUPPORTED_CHAINS } from '@/server/lib/holdings/types'
+import { getWrappedBalanceActivity } from './wrappedBalanceActivity'
 
 const START = Date.UTC(2026, 0, 1) / 1000
 const YEAR_END = Date.UTC(2027, 0, 1) / 1000 - 1

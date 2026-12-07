@@ -10,10 +10,18 @@ import {
   YVUSDC_REWARD_ADDRESS
 } from '@pages/portfolio/governance/constants'
 import type { TWrappedGovernance } from '@yearn/wrapped-contract'
-import { type Address, createPublicClient, erc20Abi, formatUnits, http, parseAbiItem, toEventSelector } from 'viem'
-import { erc4626Abi } from 'viem'
-import { fetchHistoricalPrices, getChainPrefix } from './prices'
+import {
+  type Address,
+  createPublicClient,
+  erc20Abi,
+  erc4626Abi,
+  formatUnits,
+  http,
+  parseAbiItem,
+  toEventSelector
+} from 'viem'
 import { mainnet } from 'viem/chains'
+import { fetchHistoricalPrices, getChainPrefix } from './prices'
 
 const symbols = ['stYFI', 'stYFIx', 'Migrated veYFI', ...LIQUID_LOCKERS.map((l) => l.symbol)]
 const unavailable = () => null

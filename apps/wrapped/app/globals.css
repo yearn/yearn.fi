@@ -469,8 +469,6 @@ h1 {
   inset: auto;
   bottom: 15svh;
   left: 4vw;
-  bottom: calc(anchor(top) + 8px);
-  left: anchor(left);
   margin: 0;
   width: min(30rem, 92vw);
   max-height: 55svh;
@@ -483,6 +481,12 @@ h1 {
   padding: 16px;
   box-shadow: 0 8px 28px var(--wrapped-shadow);
   font-size: 14px;
+}
+@supports (top: anchor(bottom)) {
+  .coverage {
+    bottom: calc(anchor(top) + 8px);
+    left: anchor(left);
+  }
 }
 .coverage header {
   display: flex;
@@ -1054,8 +1058,6 @@ h1 {
   inset: auto;
   top: var(--header-height);
   right: 12px;
-  top: calc(anchor(bottom) + 8px);
-  right: clamp(12px, anchor(right), calc(100vw - min(320px, 100vw - 24px) - 12px));
   width: min(320px, calc(100vw - 24px));
   margin: 0;
   padding: 12px;
@@ -1064,6 +1066,12 @@ h1 {
   background: var(--color-surface);
   color: var(--color-text-primary);
   box-shadow: 0 8px 28px var(--wrapped-shadow);
+}
+@supports (top: anchor(bottom)) {
+  .wallet-switch-menu {
+    top: calc(anchor(bottom) + 8px);
+    right: clamp(12px, anchor(right), calc(100vw - min(320px, 100vw - 24px) - 12px));
+  }
 }
 .wallet-switch-menu > button {
   display: block;

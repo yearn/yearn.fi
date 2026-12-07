@@ -1,6 +1,6 @@
-import type { Metadata } from 'next'
-import { genericMetadata } from '@wrapped/lib/shareMetadata'
 import { WrappedApp } from '@wrapped/components/WrappedApp'
+import { genericMetadata } from '@wrapped/lib/shareMetadata'
+import type { Metadata } from 'next'
 import '@wrapped/app/screen.css'
 import '@wrapped/app/story-visuals.css'
 
