@@ -1,11 +1,11 @@
 'use client'
 
-import { TimelineCounter } from '@wrapped/components/TimelineCounter'
-import { LoyaltySlide } from '@wrapped/components/LoyaltySlide'
 import { GovernanceSlide } from '@wrapped/components/GovernanceSlide'
 import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
+import { LoyaltySlide } from '@wrapped/components/LoyaltySlide'
 import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
+import { TimelineCounter } from '@wrapped/components/TimelineCounter'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { VaultMarquee } from '@wrapped/components/VaultMarquee'
 import { VaultResultSlide } from '@wrapped/components/VaultResultSlide'
@@ -13,8 +13,8 @@ import { isActivityCard, isBalanceCard, isHourlyActivityCard, isReturnCard, type
 import { explorePortfolio } from '@wrapped/lib/experiments'
 import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
+import { summaryPoster } from '@wrapped/lib/summaryPoster'
 import type { TWrapped } from '@yearn/wrapped-contract'
-
 import { useRef } from 'react'
 
 export function StoryVisualSlide({
@@ -33,6 +33,19 @@ export function StoryVisualSlide({
   balanceBreakdown?: TStackedTimeline | null
 }) {
   const revealRef = useRef<SVGRectElement>(null)
+  if (card.id === 'summary')
+    return (
+      <img
+        className="summary-poster"
+        src={summaryPoster(card, isDemo)}
+        alt={[
+          card.title,
+          card.note,
+          card.value + ' ' + card.line,
+          ...card.facts.map((fact) => fact.label + ' ' + fact.value)
+        ].join('. ')}
+      />
+    )
   if (card.id.startsWith('governance-') && payload.highlights?.governance)
     return (
       <GovernanceSlide

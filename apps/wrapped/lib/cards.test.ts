@@ -17,19 +17,33 @@ describe('Wrapped stories', () => {
     const section = ['governance-balances', 'governance-rewards', 'governance-votes']
     expect(
       buildCards(payload)
-        .slice(-3)
+        .slice(-4, -1)
         .map((card) => card.id)
     ).toEqual(section)
     expect(
       buildCards({ ...payload, vaults: [], activity: { ...demo.activity, monthly: [] } }).map((card) => card.id)
-    ).toEqual(['identity', ...section])
-    expect(buildCards(payload).at(-2)?.value).toBe('Unavailable')
-    expect(buildCards(payload).at(-1)?.value).toBe('0')
+    ).toEqual(['identity', ...section, 'summary'])
+    expect(buildCards(payload).at(-3)?.value).toBe('Unavailable')
+    expect(buildCards(payload).at(-2)?.value).toBe('0')
   })
   it('prices governance reward shares in dollars at the cutoff', () => {
     const governance = { symbols: [], snapshots: [], rewards: 10, rewardSharePriceUsd: 1.1234, ballots: [] }
     const cards = buildCards({ ...demo, highlights: { ...demo.highlights!, governance } })
     expect(cards.find((card) => card.id === 'governance-rewards')?.value).toBe('$11.23')
+  })
+  it.each([
+    { totalUsd: 18.44, value: '$18.44', line: 'in vault earnings' },
+    { totalUsd: 0, value: '$0.00', line: 'in vault earnings' },
+    { totalUsd: null, value: '3', line: 'vaults held' }
+  ])('summarizes incomplete earnings coverage with total $totalUsd', ({ totalUsd, value, line }) => {
+    const highlights = demo.highlights!
+    const results = highlights.vaultResults!
+    const vaultResults = { ...results, earnings: { ...results.earnings, covered: 1, totalUsd } }
+    expect(buildCards({ ...demo, highlights: { ...highlights, vaultResults } }).at(-1)).toMatchObject({
+      id: 'summary',
+      value,
+      line
+    })
   })
   it('shows total earnings immediately after the vault carousel', () => {
     const cards = buildCards(demo)
@@ -48,7 +62,8 @@ describe('Wrapped stories', () => {
       'rhythm-breakdown',
       'hours',
       'hours-breakdown',
-      'highlights'
+      'highlights',
+      'summary'
     ])
     expect(cards.find((card) => card.id === 'highlights')?.value).toBe('2 chains')
   })

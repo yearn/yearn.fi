@@ -4,6 +4,7 @@ import { chartGeometry } from '@wrapped/lib/chart'
 import { activityAxisMax, activityTypes, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import { type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { summaryPoster } from '@wrapped/lib/summaryPoster'
 import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 
 function textLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
@@ -151,6 +152,16 @@ export async function renderCard(
   canvas.height = 1200
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Image export is unavailable in this browser.')
+  if (card.id === 'summary') {
+    canvas.height = 900
+    const poster = new Image()
+    poster.src = summaryPoster(card, isDemo)
+    await poster.decode()
+    ctx.drawImage(poster, 0, 0)
+    return new Promise((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create image.'))), 'image/png')
+    )
+  }
   const styles = getComputedStyle(document.documentElement)
   const isLight = document.documentElement.dataset.theme === 'light'
   const background = styles.getPropertyValue('--color-app').trim() || '#0a0a0a'

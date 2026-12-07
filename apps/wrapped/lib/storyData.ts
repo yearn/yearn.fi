@@ -12,7 +12,7 @@ import {
 
 export class NoRecapHistory extends Error {}
 
-function checkRecapHistory(payload: TWrapped) {
+export function checkRecapHistory(payload: TWrapped) {
   if (
     !payload.vaults.length &&
     !payload.highlights?.governance &&
