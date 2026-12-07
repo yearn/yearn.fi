@@ -35,16 +35,23 @@ export function StoryVisualSlide({
   const revealRef = useRef<SVGRectElement>(null)
   if (card.id === 'summary')
     return (
-      <img
-        className="summary-poster"
-        src={summaryPoster(card, isDemo)}
-        alt={[
-          card.title,
-          card.note,
-          card.value + ' ' + card.line,
-          ...card.facts.map((fact) => fact.label + ' ' + fact.value)
-        ].join('. ')}
-      />
+      <>
+        <header className="story-visual-title">
+          <h1>
+            Your year with <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
+          </h1>
+        </header>
+        <img
+          className="summary-poster"
+          src={summaryPoster(card, isDemo)}
+          alt={[
+            card.title,
+            card.note,
+            card.value + ' ' + card.line,
+            ...card.facts.map((fact) => fact.label + ' ' + fact.value)
+          ].join('. ')}
+        />
+      </>
     )
   if (card.id.startsWith('governance-') && payload.highlights?.governance)
     return (
