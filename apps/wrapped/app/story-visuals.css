@@ -560,9 +560,12 @@
   line-height: 1;
 }
 
-.slide.slide-visual[data-card="summary"] {
-  display: grid;
-  place-items: center;
+.summary-typemark {
+  display: inline-block;
+  /* The lowercase letters occupy 130 of the SVG’s 221 vertical units. */
+  height: 0.92em;
+  width: auto;
+  vertical-align: -0.21em;
 }
 
 .summary-poster {
