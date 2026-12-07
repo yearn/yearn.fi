@@ -56,6 +56,29 @@ export function StoryVisualSlide({
         </picture>
       </>
     )
+  if (card.earlyVault)
+    return (
+      <>
+        <header className="story-visual-title">
+          <h1>{card.title}</h1>
+        </header>
+        <div className="screen-content early-vault-card">
+          <div className="early-vault-token">
+            <VaultAssetLogo vault={card.earlyVault.vault} images={vaultData?.images} showChain={false} />
+            <span>{card.value}</span>
+          </div>
+          {card.earlyVault.percent !== null && (
+            <p className="early-vault-comparison">
+              <strong>
+                {card.earlyVault.percent}
+                <span>%</span>
+              </strong>{' '}
+              {card.line}
+            </p>
+          )}
+        </div>
+      </>
+    )
   if (card.id.startsWith('snapshot-'))
     return (
       <>

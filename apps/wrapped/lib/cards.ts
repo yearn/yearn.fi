@@ -30,6 +30,7 @@ export type TCard = {
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
   loyalty?: { days: number; period: number; vault: TVaultIdentity }
+  earlyVault?: { vault: TVaultIdentity; percent: number | null }
   annualizedPct?: number
   earningsUsd?: number
 }
@@ -136,6 +137,18 @@ export function buildCards(
         }
       ]
     : []
+  const facts = snapshot?.story
+  const dormant =
+    facts?.ownMoves === 0 &&
+    payload.vaults.every(
+      (vault) =>
+        !vault.stillHolding ||
+        facts.retiredVaults.some(
+          ({ chainId, address }) => chainId === vault.chainId && address.toLowerCase() === vault.address.toLowerCase()
+        )
+    )
+  const early = dormant ? undefined : facts?.earlyVaults[0]
+  const earlyPercent = early?.depositedAfter == null ? null : Math.floor(early.depositedAfter * 100)
   const cards: TCard[] = [
     {
       ...common,
@@ -244,6 +257,25 @@ export function buildCards(
           }
         ]
       : []),
+    ...(early
+      ? [
+          {
+            ...common,
+            id: 'snapshot-early',
+            title: 'You got it early',
+            value: early.label,
+            line: earlyPercent === null ? '' : 'of indexed depositors came after you.',
+            earlyVault: {
+              vault:
+                identities.find(
+                  ({ chainId, address }) =>
+                    chainId === early.chainId && address.toLowerCase() === early.address.toLowerCase()
+                ) ?? vaultIdentity(early, null),
+              percent: earlyPercent
+            }
+          }
+        ]
+      : []),
     {
       ...common,
       id: 'rhythm-breakdown',
@@ -343,16 +375,6 @@ export function buildCards(
         ]
   }
   if (governanceOnly) return [cards[0]!, ...governanceSlides, summary]
-  const facts = snapshot?.story
-  const dormant =
-    facts?.ownMoves === 0 &&
-    payload.vaults.every(
-      (vault) =>
-        !vault.stillHolding ||
-        facts.retiredVaults.some(
-          ({ chainId, address }) => chainId === vault.chainId && address.toLowerCase() === vault.address.toLowerCase()
-        )
-    )
   const year = facts?.yearnYear
   const missed = facts?.missed
   const snapshotCards = [
