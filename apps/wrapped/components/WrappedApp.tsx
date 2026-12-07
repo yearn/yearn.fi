@@ -164,10 +164,11 @@ function Story({
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
   const cardParam = useSearchParams().get('card')
   const requestedCard = cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
+  const requestedHourly = requestedCard !== null && isHourlyActivityCard(requestedCard)
   const [active, setActive] = useState(() =>
     Math.max(
       0,
-      cards.findIndex(({ id }) => id === requestedCard)
+      cards.findIndex(({ id }) => (requestedHourly ? isHourlyActivityCard(id) : id === requestedCard))
     )
   )
   const [shareFile, setShareFile] = useState<Promise<File> | null>(null)

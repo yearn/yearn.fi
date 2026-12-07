@@ -259,35 +259,36 @@ export function buildCards(
     },
     ...(totalEvents > 0
       ? [
-          {
-            ...common,
-            id: 'hours',
-            title: 'Your activity by time of day',
-            value: localHours
-              ? formatActivityHour(localHours.counts.indexOf(Math.max(...localHours.counts)))
-              : 'Unavailable',
-            line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
-            chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
-            chartKind: 'bars' as const,
-            note: localHours ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.` : '',
-            localHours
-          },
-          {
-            ...common,
-            id: 'hours-breakdown',
-            title: 'Your hourly activity by type',
-            value: `${number(totalEvents)} indexed events`,
-            line: localHours
-              ? 'Your local hourly activity across Yearn vaults.'
-              : 'Local activity history is unavailable.',
-            note: localHours ? `Indexed events by type · ${localHours.timeZone}` : '',
-            localHours,
-            activityByType: localHours?.counts.map((count, hour) => ({
-              label: formatActivityHour(hour),
-              count,
-              byType: localHours.byType?.[hour]
-            }))
-          }
+          localHours?.byType
+            ? {
+                ...common,
+                id: 'hours-breakdown',
+                title: 'Your hourly activity by type',
+                value: `${number(totalEvents)} indexed events`,
+                line: 'Your local hourly activity across Yearn vaults.',
+                note: `Indexed events by type · ${localHours.timeZone}`,
+                localHours,
+                activityByType: localHours.counts.map((count, hour) => ({
+                  label: formatActivityHour(hour),
+                  count,
+                  byType: localHours.byType?.[hour]
+                }))
+              }
+            : {
+                ...common,
+                id: 'hours',
+                title: 'Your activity by time of day',
+                value: localHours
+                  ? formatActivityHour(localHours.counts.indexOf(Math.max(...localHours.counts)))
+                  : 'Unavailable',
+                line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
+                chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
+                chartKind: 'bars' as const,
+                note: localHours
+                  ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.`
+                  : '',
+                localHours
+              }
         ]
       : []),
     ...(holdings

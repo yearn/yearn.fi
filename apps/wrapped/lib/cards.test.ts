@@ -1,4 +1,4 @@
-import { buildCards } from '@wrapped/lib/cards'
+import { buildCards, isHourlyActivityCard } from '@wrapped/lib/cards'
 import { chartGeometry } from '@wrapped/lib/chart'
 import { demo, demoLocalActivityHours } from '@wrapped/lib/demo'
 import { renderCard } from '@wrapped/lib/export'
@@ -60,7 +60,6 @@ describe('Wrapped stories', () => {
       'loyalty',
       'rhythm-breakdown',
       'hours',
-      'hours-breakdown',
       'highlights',
       'summary'
     ])
@@ -135,10 +134,10 @@ describe('Wrapped stories', () => {
     expect(parseWrapped({ ...demo, activity: { ...demo.activity, localHours } }).activity.localHours).toEqual(
       localHours
     )
-    const cards = buildCards(demo, undefined, true, localHours)
-    const breakdown = cards.find((card) => card.id === 'hours-breakdown')
-    const hours = cards.find((card) => card.id === 'hours')
-    expect(breakdown?.activityByType?.map(({ label, count }) => ({ label, value: count }))).toEqual(hours?.chart)
+    const hourlyCards = buildCards(demo, undefined, true, localHours).filter(({ id }) => isHourlyActivityCard(id))
+    expect(hourlyCards.map(({ id }) => id)).toEqual(['hours-breakdown'])
+    const [breakdown] = hourlyCards
+    expect(breakdown?.activityByType?.map(({ count }) => count)).toEqual(localHours.counts)
     expect(breakdown?.activityByType?.map(({ byType }) => byType)).toEqual(localHours.byType)
 
     const byType = localHours.byType!.map((hour, index) => (index === 0 ? { ...hour, stakes: hour.stakes + 1 } : hour))
