@@ -77,7 +77,7 @@ function Entry({ onConnect }: { onConnect: () => void }) {
             </span>
           ))}
         </div>
-        <p className="intro">A visual overview of your year using Yearn vaults.</p>
+        <p className="intro">A visual overview of your year using Yearn Vaults.</p>
         <div className="entry-panel">
           <WalletLookup />
           <div className="entry-divider">
