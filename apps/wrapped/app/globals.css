@@ -156,6 +156,9 @@ h1 {
   height: auto;
   transform: translate(-50%, -50%);
 }
+:root[data-theme]:not([data-theme="light"]) .entry-planet-mark {
+  filter: brightness(0) invert(1);
+}
 @keyframes entry-planet-spin {
   to {
     transform: rotate(1turn);
