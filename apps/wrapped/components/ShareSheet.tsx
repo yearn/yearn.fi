@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 export function ShareSheet({
   filePromise,
   cardId,
+  profileHref,
   bundle,
   onClose
 }: {
   filePromise: Promise<File>
   cardId: string
+  profileHref: string
   bundle: boolean
   onClose: () => void
 }) {
@@ -51,7 +53,7 @@ export function ShareSheet({
       <div className="share-actions">
         {!bundle && (
           <>
-            <a href={xShareUrl(link)} target="_blank" rel="noreferrer">
+            <a href={xShareUrl(new URL(profileHref, link.origin))} target="_blank" rel="noreferrer">
               Post on X ↗
             </a>
             <a href={fc.href} target="_blank" rel="noreferrer">

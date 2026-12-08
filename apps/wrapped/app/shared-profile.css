@@ -1,0 +1,140 @@
+.shared-profile {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 24px;
+  max-width: 1280px;
+  min-height: calc(100svh - var(--header-height));
+  margin-inline: auto;
+  padding: 32px clamp(16px, 4vw, 48px) 56px;
+}
+
+.shared-profile-panel {
+  --profile-gutter: clamp(16px, 3vw, 40px);
+  inline-size: 100%;
+  min-inline-size: 0;
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.shared-profile-loading::after {
+  content: "";
+  block-size: 54px;
+}
+
+.shared-profile-heading {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-block-size: clamp(13rem, 28vw, 22rem);
+  padding: var(--profile-gutter);
+}
+
+.shared-profile-heading > div {
+  max-inline-size: 62%;
+}
+
+.shared-profile-year {
+  font:
+    0.75rem / 1.5 AeonikMono,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.shared-profile-heading h1 {
+  margin-block: 8px;
+  font-size: clamp(1.75rem, 5vw, 4rem);
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.shared-profile-persona {
+  font-size: clamp(1.125rem, 2vw, 1.5rem);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.shared-profile-art {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: -1;
+  inline-size: clamp(16rem, 52vw, 36rem);
+  max-inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top right;
+  mask-image: linear-gradient(to right, transparent, #000 25%);
+}
+
+.shared-profile-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(10.5rem, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0 var(--profile-gutter) var(--profile-gutter);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--profile-gutter);
+  scrollbar-color: #ffffff91 #113c9a;
+}
+
+.shared-profile-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-block-size: 150px;
+  background: #1646ab;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  scroll-snap-align: start;
+}
+
+.shared-profile-stat:nth-child(even) {
+  background: #102f7b;
+}
+
+.shared-profile-stat dt {
+  font-size: 0.875rem;
+  color: #e4edff;
+}
+
+.shared-profile-stat dd {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.shared-profile-stat strong {
+  font-size: clamp(1.5rem, 2.8vw, 2.125rem);
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.shared-profile-vault {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.shared-profile-vault img {
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.shared-profile-story {
+  justify-self: center;
+  max-inline-size: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.shared-profile-story:hover {
+  background: #0849d0;
+}
