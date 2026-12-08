@@ -102,6 +102,9 @@ describe('Wrapped personalities', () => {
         earlyVaults: [{ ...demo.vaults[0]!, launchedAt: Date.UTC(2026, 0, 1) / 1000, day: 15, depositedAfter: 0.5 }]
       }
     }
+    expect(
+      buildCards(demo, undefined, false, undefined, [], [], saved).find(({ id }) => id === 'snapshot-early')
+    ).toMatchObject({ line: '50% of depositors discovered it after you.', earlyVault: { rank: 'Top 50%' } })
     expect(buildCards(demo, undefined, false, undefined, [], [], saved).at(-2)?.note).toBe(
       'You got into a vault in its first days, before half of its depositors.'
     )

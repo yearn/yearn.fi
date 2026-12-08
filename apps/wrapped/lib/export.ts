@@ -215,10 +215,18 @@ export async function renderCard(
   ctx.fillStyle = text
   ctx.font = `700 ${Math.min(106, 1500 / Math.max(card.value.length, 1))}px Aeonik`
   ctx.fillText(card.value, 600, 380, 1056)
+  const earlyRank = card.earlyVault?.rank
+  if (earlyRank) {
+    ctx.fillStyle = accent
+    ctx.font = '700 108px Aeonik'
+    ctx.fillText(earlyRank, 600, 645, 960)
+    ctx.fillStyle = text
+    ctx.font = '24px Aeonik'
+    ctx.fillText('of depositors', 600, 680, 960)
+  }
   ctx.font = '32px Aeonik'
-  const captionY = card.loyalty ? 875 : 460
-  const caption = card.earlyVault?.percent != null ? `${card.earlyVault.percent}% ${card.line}` : card.line
-  textLines(ctx, caption, 960).forEach((line, index) => {
+  const captionY = card.loyalty ? 875 : earlyRank ? 715 : 460
+  textLines(ctx, card.line, 960).forEach((line, index) => {
     ctx.fillText(line, 600, captionY + index * 42)
   })
   if (card.loyalty) {

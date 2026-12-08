@@ -1071,7 +1071,6 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  background: var(--color-surface-secondary);
   border-radius: 50%;
 }
 .marquee-logo > img {
@@ -1092,7 +1091,7 @@
   position: absolute;
   width: 18px;
   height: 18px;
-  right: -3px;
+  inset-inline-start: -3px;
   bottom: -3px;
   border: 2px solid var(--color-surface);
   background: var(--color-surface);
