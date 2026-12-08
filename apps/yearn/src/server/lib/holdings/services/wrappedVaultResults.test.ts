@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { TPositionTimelineIndex } from '@/server/lib/holdings/services/holdings'
-import { heldPpsPerformance } from '@/server/lib/holdings/services/wrappedVaultResults'
+import { getWrappedEarnings, heldPpsPerformance } from '@/server/lib/holdings/services/wrappedVaultResults'
 
 const start = Date.UTC(2026, 0, 1) / 1_000
 const day = 86_400
@@ -34,4 +34,82 @@ describe('Wrapped vault PPS', () => {
       )
     ).toBeNull()
   })
+})
+
+it('values frozen realized gains at exit and open gains at each chart date without fetching', async () => {
+  const wallet = '0x2222222222222222222222222222222222222222'
+  const asset = '0x3333333333333333333333333333333333333333'
+  const key = '1:' + vault.address
+  const exit = start + 3600
+  const [opening, first, end] = sampleTimes as [number, number, number]
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Frozen earnings should not fetch'))
+  const input: Parameters<typeof getWrappedEarnings>[0] = {
+    userAddress: wallet,
+    vaults: [vault],
+    index: new Map([[key, { timestamps: [opening, exit], balances: [10n, 6n] }]]),
+    metadata: new Map([
+      [
+        key,
+        {
+          chainId: 1,
+          address: vault.address,
+          decimals: 0,
+          token: { address: asset, decimals: 0, symbol: 'USDC' },
+          version: 'v3',
+          category: 'stable'
+        }
+      ]
+    ]),
+    ppsData: new Map([
+      [
+        key,
+        new Map([
+          [opening, 1],
+          [start, 1.5],
+          [start + day, 2]
+        ])
+      ]
+    ]),
+    frozenPrices: new Map([
+      [
+        'ethereum:' + asset,
+        new Map([
+          [first, 3],
+          [end, 4]
+        ])
+      ]
+    ]),
+    events: [
+      {
+        id: 'exit',
+        kind: 'withdrawal',
+        chainId: 1,
+        vaultAddress: vault.address,
+        familyVaultAddress: vault.address,
+        isStakingVault: false,
+        blockNumber: 1,
+        blockTimestamp: exit,
+        logIndex: 0,
+        transactionHash: 'exit',
+        transactionFrom: wallet,
+        owner: wallet,
+        sender: wallet,
+        shares: 4n,
+        assets: 6n,
+        scopes: { address: true, tx: true }
+      }
+    ],
+    timestamps: [first, end],
+    start,
+    end
+  }
+  try {
+    const earnings = await getWrappedEarnings(input)
+    expect(earnings.totalUsd).toBe(30)
+    expect(earnings.covered).toBe(1)
+    expect(earnings.history?.vaults[0]?.values).toEqual([0, 15, 30])
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    fetch.mockRestore()
+  }
 })

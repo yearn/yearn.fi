@@ -2,6 +2,14 @@ import { getVaultUserHistoryVaults } from '@pages/vaults/utils/vaultUserHistoryV
 import { formatUnits } from 'viem'
 import { getBundleGrowthIdentity, loadBundleGrowthContext } from '@/server/lib/holdings/services/bundleGrowthContext'
 import { normalizeTokenDecimals } from '@/server/lib/holdings/services/pnlShared'
+import {
+  fetchHistoricalPricesForTokenTimestamps,
+  getChainPrefix,
+  getHistoricalPriceFetchFailedBatches,
+  getPriceAtTimestamp,
+  normalizeToUtcDayEnd,
+  type THistoricalPriceRequest
+} from '@/server/lib/holdings/services/prices'
 import { selectProtocolReturnFamilySeriesCandidates } from '@/server/lib/holdings/services/protocolReturnFamilySeries'
 import { holdingsConfig } from '../config'
 import type { VaultMetadata } from '../types'
@@ -44,13 +52,6 @@ import {
 import { mergeAddressScopedRawPnlEventsWithTransactionActivity, projectBundleGrowthEvents } from './pnlEvents'
 import { lowerCaseAddress, toVaultKey, ZERO } from './pnlShared'
 import type { TRawPnlEvent } from './pnlTypes'
-import {
-  fetchHistoricalPricesForTokenTimestamps,
-  getChainPrefix,
-  getHistoricalPriceFetchFailedBatches,
-  getPriceAtTimestamp,
-  type THistoricalPriceRequest
-} from './prices'
 import {
   getSettledAddressScopedContext,
   getSettledPpsContext,
@@ -681,7 +682,8 @@ function mergePriceRequests(...requestGroups: TSimpleReceiptPriceRequest[][]): T
 
 function selectPriceDataForRequests(
   priceData: Map<string, Map<number, number>>,
-  requests: TSimpleReceiptPriceRequest[]
+  requests: TSimpleReceiptPriceRequest[],
+  normalizeTimestamp = (timestamp: number) => timestamp
 ): Map<string, Map<number, number>> {
   return new Map(
     requests.map((request) => {
@@ -689,7 +691,7 @@ function selectPriceDataForRequests(
       const sourcePrices = priceData.get(requestKey)
       const selectedPrices = new Map(
         request.timestamps.flatMap((timestamp) => {
-          const price = sourcePrices?.get(timestamp)
+          const price = sourcePrices?.get(normalizeTimestamp(timestamp))
           return price === undefined ? [] : ([[timestamp, price]] as const)
         })
       )
@@ -2400,8 +2402,17 @@ export async function getAnnualVaultEarnings(args: {
   timestamps: number[]
   start: number
   end: number
+  frozenPrices?: Map<string, Map<number, number>>
 }) {
-  const raw = await enrichSimpleHistoryRawEvents({ events: args.events, maxTimestamp: args.end })
+  const { frozenPrices } = args
+  // The frozen archive already contains transaction context and UTC closing prices.
+  const readPrices = (requests: TSimpleReceiptPriceRequest[]) =>
+    frozenPrices
+      ? selectPriceDataForRequests(frozenPrices, requests, normalizeToUtcDayEnd)
+      : fetchReceiptPrices(requests).then(({ priceData }) => priceData)
+  const raw = frozenPrices
+    ? args.events
+    : await enrichSimpleHistoryRawEvents({ events: args.events, maxTimestamp: args.end })
   const projected = args.bundleMembers ? projectBundleGrowthEvents(raw, args.bundleMembers, args.userAddress) : raw
   const events = projected.filter(({ blockTimestamp }) => blockTimestamp >= args.start && blockTimestamp <= args.end)
   const exitRequests = expandNestedVaultAssetPriceRequests(
@@ -2413,7 +2424,7 @@ export async function getAnnualVaultEarnings(args: {
     const asset = resolveNestedVaultTerminalAsset({ chainId, vaultAddress: address, vaultMetadata: args.metadata })
     return asset ? [{ chainId, address: asset.address, timestamps: [args.end] }] : []
   })
-  const { priceData } = await fetchReceiptPrices(mergePriceRequests(exitRequests, closingRequests))
+  const priceData = await readPrices(mergePriceRequests(exitRequests, closingRequests))
   const exitPriceData = deriveNestedVaultAssetPriceData({
     priceData: selectPriceDataForRequests(priceData, exitRequests),
     priceRequests: exitRequests,
@@ -2493,7 +2504,7 @@ export async function getAnnualVaultEarnings(args: {
   const priceRequests = positions.flatMap(({ chainId, asset, shares }) =>
     asset ? [{ chainId, address: asset.address, timestamps: snapshots.filter((_, i) => shares[i]! > 0n) }] : []
   )
-  const { priceData: dailyPrices } = await fetchReceiptPrices(mergePriceRequests(priceRequests))
+  const dailyPrices = await readPrices(mergePriceRequests(priceRequests))
   const eventsByVault = Map.groupBy(sortEvents(events), (event) => toVaultKey(event.chainId, event.familyVaultAddress))
   const dates = [args.start - 1, ...snapshots, args.end].map(timestampToDateString)
   const vaults = positions.map(({ key, chainId, address, asset, shares }) => {
