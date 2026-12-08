@@ -1,5 +1,5 @@
-import { demo } from '@wrapped/lib/demo'
 import { loadBundleStoryData, loadStoryData, preloadVaultImages } from '@wrapped/lib/storyData'
+import { demo } from '@wrapped/test/fixtures/recap'
 import type { TLivePerformance, TVaultIdentity } from '@yearn/wrapped-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

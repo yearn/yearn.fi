@@ -14,19 +14,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ addr
     const recap = stored ? story?.payload : await fetchRecap(address, request.signal, undefined, true)
     if (!recap) throw Error('No Yearn history found for this address')
     checkRecapHistory(recap)
-    const summary = buildCards(
-      recap,
-      undefined,
-      false,
-      undefined,
-      [],
-      story?.identities,
-      story?.snapshotStory,
-      undefined,
-      { forPublicImage: true }
-    ).find((card) => card.id === 'summary')
+    const summary = buildCards(recap, undefined, undefined, [], story?.identities, story?.snapshotStory, undefined, {
+      forPublicImage: true
+    }).find((card) => card.id === 'summary')
     if (!summary) throw new Error('Missing summary')
-    const png = await sharp(Buffer.from(summaryPosterSvg(summary, false, 'og')))
+    const png = await sharp(Buffer.from(summaryPosterSvg(summary, 'og')))
       .png()
       .toBuffer()
     return new Response(new Uint8Array(png), {

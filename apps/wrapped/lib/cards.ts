@@ -60,7 +60,6 @@ const prettyDate = (date: string): string =>
 export function buildCards(
   payload: TWrapped,
   name?: string,
-  isDemo = false,
   localHours = payload.activity.localHours,
   balance: TLivePerformance['balance'] = [],
   identities: TVaultIdentity[] = [],
@@ -160,8 +159,10 @@ export function buildCards(
       ...common,
       id: 'identity',
       title: 'Your year in yVaults',
-      value: payload.addresses ? name || 'Your wallet bundle' : `Hello ${name?.trim() || shortAddress(payload.address)}`,
-      line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story.`,
+      value: payload.addresses
+        ? name || 'Your wallet bundle'
+        : `Hello ${name?.trim() || shortAddress(payload.address)}`,
+      line: 'Every portfolio has a story.',
       note: ''
     },
     {

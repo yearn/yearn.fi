@@ -8,8 +8,8 @@ import '@wrapped/app/story-visuals.css'
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
-  const { address, demo } = await searchParams
-  if (demo === '1' || typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) return genericMetadata
+  const { address } = await searchParams
+  if (typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) return genericMetadata
   const image = {
     url: '/api/og/' + address.toLowerCase(),
     width: 1200,
@@ -29,7 +29,6 @@ export default async function Page({ searchParams }: PageProps) {
     <WrappedApp
       address={typeof params.address === 'string' ? params.address : undefined}
       name={typeof params.name === 'string' ? params.name.slice(0, 255) : undefined}
-      isDemo={params.demo === '1'}
       storedRecaps={usesStoredRecaps()}
     />
   )

@@ -1,8 +1,8 @@
 import { buildCards, isHourlyActivityCard } from '@wrapped/lib/cards'
 import { chartGeometry } from '@wrapped/lib/chart'
-import { demo, demoLocalActivityHours } from '@wrapped/lib/demo'
 import { renderCard } from '@wrapped/lib/export'
 import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
+import { demo, demoLocalActivityHours } from '@wrapped/test/fixtures/recap'
 import { parseWrapped, type TRecapPresentation, type TSnapshotStory } from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
 
@@ -30,7 +30,7 @@ const snapshotWith = (comparisons: TRecapPresentation['comparisons'], dust = fal
 })
 
 const summary = (snapshot?: TSnapshotStory, forPublicImage = false, payload = demo) =>
-  buildCards(payload, undefined, false, undefined, [], [], snapshot, undefined, { forPublicImage }).at(-1)!
+  buildCards(payload, undefined, undefined, [], [], snapshot, undefined, { forPublicImage }).at(-1)!
 
 describe('Wrapped summary', () => {
   it('uses the earnings summary for wallets with saved comparisons', () => {
@@ -52,7 +52,7 @@ describe('Wrapped summary', () => {
     expect(summary(undefined, true)).toMatchObject({ value: '3', line: 'vaults held' })
     const publicCards = [summary(undefined, true), summary(undefined, true, governanceOnly)]
     publicCards.forEach((card) => {
-      expect(summaryPosterSvg(card, false, 'og')).not.toContain('$')
+      expect(summaryPosterSvg(card, 'og')).not.toContain('$')
     })
   })
 })
@@ -74,7 +74,7 @@ describe('Wrapped personalities', () => {
   ])('shows the saved %s personality without a comparison', (name, art) => {
     const snapshot = snapshotWith({}, true)
     const saved = { ...snapshot, presentation: { ...snapshot.presentation, utcPersona: name } }
-    const cards = buildCards(demo, undefined, false, undefined, [], [], saved)
+    const cards = buildCards(demo, undefined, undefined, [], [], saved)
     expect(cards.at(-2)).toMatchObject({
       id: 'persona',
       value: name,
@@ -103,9 +103,9 @@ describe('Wrapped personalities', () => {
       }
     }
     expect(
-      buildCards(demo, undefined, false, undefined, [], [], saved).find(({ id }) => id === 'snapshot-early')
+      buildCards(demo, undefined, undefined, [], [], saved).find(({ id }) => id === 'snapshot-early')
     ).toMatchObject({ line: '50% of depositors discovered it after you.', earlyVault: { rank: 'Top 50%' } })
-    expect(buildCards(demo, undefined, false, undefined, [], [], saved).at(-2)?.note).toBe(
+    expect(buildCards(demo, undefined, undefined, [], [], saved).at(-2)?.note).toBe(
       'You got into a vault in its first days, before half of its depositors.'
     )
   })
@@ -240,7 +240,7 @@ describe('Wrapped stories', () => {
       { date: '2026-11-15', value: null },
       { date: demo.period.end, value }
     ]
-    const card = buildCards(demo, undefined, false, undefined, points).find(({ id }) => id === 'balance-flows')
+    const card = buildCards(demo, undefined, undefined, points).find(({ id }) => id === 'balance-flows')
     expect(card?.value).toBe(headline)
     expect(card?.chart).toEqual(points.map(({ date, value }) => ({ label: date, value })))
   })
@@ -249,14 +249,14 @@ describe('Wrapped stories', () => {
       timeZone: 'Asia/Kathmandu',
       counts: Array.from({ length: 24 }, (_, hour) => (hour === 9 ? 22 : 0))
     }
-    const hours = buildCards(demo, undefined, true, localHours).find((card) => card.id === 'hours')
+    const hours = buildCards(demo, undefined, localHours).find((card) => card.id === 'hours')
     expect(hours?.value).toBe('09:00')
     expect(hours?.chart?.[9]).toEqual({ label: '09:00', value: 22 })
     expect(hours?.note).toContain(localHours.timeZone)
     expect(buildCards(demo).find((card) => card.id === 'hours')?.chart).toBeUndefined()
   })
   it('rejects identity exports even when called directly', async () => {
-    await expect(renderCard(buildCards(demo).find(({ id }) => id === 'identity')!, true)).rejects.toThrow(
+    await expect(renderCard(buildCards(demo).find(({ id }) => id === 'identity')!)).rejects.toThrow(
       'Identity cards cannot be exported.'
     )
   })
@@ -265,7 +265,7 @@ describe('Wrapped stories', () => {
     expect(parseWrapped({ ...demo, activity: { ...demo.activity, localHours } }).activity.localHours).toEqual(
       localHours
     )
-    const hourlyCards = buildCards(demo, undefined, true, localHours).filter(({ id }) => isHourlyActivityCard(id))
+    const hourlyCards = buildCards(demo, undefined, localHours).filter(({ id }) => isHourlyActivityCard(id))
     expect(hourlyCards.map(({ id }) => id)).toEqual(['hours-breakdown'])
     const [breakdown] = hourlyCards
     expect(breakdown?.activityByType?.map(({ count }) => count)).toEqual(localHours.counts)

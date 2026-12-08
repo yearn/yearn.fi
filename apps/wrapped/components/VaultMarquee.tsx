@@ -1,7 +1,6 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { useLayoutEffect, useRef } from 'react'
 import { Hero } from '@wrapped/components/ScreenPrimitives'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { percent } from '@wrapped/lib/experiments'
@@ -14,12 +13,12 @@ import {
   type TWrapped,
   vaultIdentitiesSchema
 } from '@yearn/wrapped-contract'
+import { useLayoutEffect, useRef } from 'react'
 
 export function VaultMarquee({
   payload,
   performance,
   loading = false,
-  isDemo = false,
   preparedIdentities,
   images,
   showHeading = true
@@ -27,14 +26,13 @@ export function VaultMarquee({
   payload: TWrapped
   performance?: TLivePerformance
   loading?: boolean
-  isDemo?: boolean
   preparedIdentities?: TVaultIdentity[]
   images?: TStoryImages
   showHeading?: boolean
 }) {
   const identities = useQuery({
     queryKey: ['wrapped-vault-identities', payload.address.toLowerCase()],
-    enabled: !isDemo && !preparedIdentities,
+    enabled: !preparedIdentities,
     queryFn: async ({ signal }) => {
       const response = await fetch(`/api/vault-identities?address=${encodeURIComponent(payload.address)}`, {
         signal,

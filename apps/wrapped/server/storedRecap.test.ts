@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { POST as bundleRecap, GET as recap } from '@wrapped/app/api/recap/route'
 import { buildCards } from '@wrapped/lib/cards'
-import { demo } from '@wrapped/lib/demo'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const wallet = '0x12' + 'a'.repeat(38)
@@ -121,7 +121,7 @@ describe('stored wallet shards', () => {
       identities: [],
       snapshotStory
     })
-    const hold = buildCards(body.payload, undefined, false, undefined, [], body.identities, body.snapshotStory).find(
+    const hold = buildCards(body.payload, undefined, undefined, [], body.identities, body.snapshotStory).find(
       ({ id }) => id === 'loyalty'
     )
     expect(hold).toMatchObject({
@@ -347,7 +347,6 @@ describe('stored wallet shards', () => {
     const holdCard = buildCards(
       body.payload,
       undefined,
-      false,
       undefined,
       [],
       body.identities,

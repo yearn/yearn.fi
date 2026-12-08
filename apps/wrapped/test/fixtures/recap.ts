@@ -183,15 +183,6 @@ export const demo: TWrapped = {
   }
 }
 
-export const demoVaultBalances = demo.highlights!.chainBalances.map(({ date, values }) => ({
-  date,
-  vaults: demo.vaults.map(({ chainId, address }, index) => ({
-    chainId,
-    address,
-    usd: values.find((chain) => chain.chainId === chainId)!.usd! * [0.76, 1, 0.24][index]!
-  }))
-}))
-
 export function demoLocalActivityHours() {
   const clock = localHourClock(Intl.DateTimeFormat().resolvedOptions().timeZone)
   if (!clock) return undefined

@@ -1,6 +1,6 @@
 import { GET } from '@wrapped/app/api/recap/route'
-import { demo } from '@wrapped/lib/demo'
 import { fetchRecap } from '@wrapped/server/recap'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 afterEach(() => vi.unstubAllGlobals())

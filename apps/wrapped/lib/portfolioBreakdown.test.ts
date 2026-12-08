@@ -1,6 +1,6 @@
-import { demo } from '@wrapped/lib/demo'
 import { buildPortfolioBreakdown, contributionArea } from '@wrapped/lib/portfolioBreakdown'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { describe, expect, it } from 'vitest'
 
 const fixture = {
@@ -75,8 +75,7 @@ describe('portfolio breakdown', () => {
       'Unavailable'
     )
   })
-  it('shows fictional data only in the demo', () => {
+  it('does not synthesize contribution data when vault data is missing', () => {
     expect(buildPortfolioBreakdown(fixture)).toBeNull()
-    expect(buildPortfolioBreakdown(demo, undefined, true)?.series).toHaveLength(3)
   })
 })

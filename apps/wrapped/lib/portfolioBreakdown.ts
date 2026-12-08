@@ -15,7 +15,7 @@ import {
 const timestamp = (date: string) => Date.parse(date) / 1000
 const STARTING_INDEX = 100
 
-export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVaultData, isDemo = false) {
+export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVaultData) {
   const { baselineDate, isComplete, partial } = payload.return
   const points = partial?.points ?? payload.return.points
   if ((!isComplete && !partial) || !baselineDate || points.filter((point) => point.value !== null).length < 2)
@@ -42,20 +42,6 @@ export function buildPortfolioBreakdown(payload: TWrapped, vaultData?: TStoryVau
       }
     ]
   })
-  if (isDemo) {
-    const shares = [0.6, 0.28, 0.12]
-    payload.vaults.forEach((vault, index) => {
-      familySeries.push({
-        chainId: vault.chainId,
-        vaultAddress: vault.address,
-        label: vault.label,
-        dataPoints: totalPoints.map(({ date, value }) => ({
-          timestamp: timestamp(date),
-          value: value === null ? null : (value - STARTING_INDEX) * (shares[index] ?? 0)
-        }))
-      })
-    })
-  }
   if (!familySeries.some((family) => family.dataPoints.at(-1)?.value != null)) return null
 
   const chart = buildPortfolioGrowthContributionChart({

@@ -140,11 +140,7 @@ function drawActivityBreakdown(
   }
 }
 
-export async function renderCard(
-  card: TCard,
-  isDemo: boolean,
-  breakdown: TStackedTimeline | null = null
-): Promise<Blob> {
+export async function renderCard(card: TCard, breakdown: TStackedTimeline | null = null): Promise<Blob> {
   if (card.id === 'identity') throw new Error('Identity cards cannot be exported.')
   await document.fonts.ready
   const canvas = document.createElement('canvas')
@@ -166,10 +162,6 @@ export async function renderCard(
     ctx.drawImage(art, 0, 0, 1200, 1500)
     ctx.drawImage(logo, 96, 120, 360, 47)
     ctx.fillStyle = '#fff'
-    if (isDemo) {
-      ctx.font = '700 34px Aeonik'
-      ctx.fillText('Demo', 96, 932)
-    }
     ctx.font = '700 126px Aeonik'
     ctx.fillText(card.value, 96, 1075, 1008)
     ctx.font = '46px Aeonik'
@@ -184,7 +176,7 @@ export async function renderCard(
   if (card.id === 'summary') {
     canvas.height = 900
     const poster = new Image()
-    poster.src = summaryPoster(card, isDemo)
+    poster.src = summaryPoster(card)
     await poster.decode()
     ctx.drawImage(poster, 0, 0)
     return png()
@@ -326,6 +318,6 @@ export async function renderCard(
     ctx.fillText(line, 600, 975 + index * 32)
   })
   ctx.font = '20px AeonikMono'
-  ctx.fillText(isDemo ? 'FICTIONAL DEMO · 2026' : 'YEAR IN REVIEW · 2026', 600, 1150)
+  ctx.fillText('YEAR IN REVIEW · 2026', 600, 1150)
   return png()
 }

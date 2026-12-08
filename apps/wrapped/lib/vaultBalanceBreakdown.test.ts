@@ -1,5 +1,5 @@
-import { demo } from '@wrapped/lib/demo'
 import { buildVaultBalanceBreakdown, vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { getPortfolioGrowthVaultKey } from '@yearn/wrapped-contract/growth-contributions'
 import { describe, expect, it } from 'vitest'
 

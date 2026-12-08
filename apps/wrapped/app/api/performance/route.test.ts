@@ -1,5 +1,5 @@
 import { GET } from '@wrapped/app/api/performance/route'
-import { demo } from '@wrapped/lib/demo'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@wrapped/server/recap', () => ({

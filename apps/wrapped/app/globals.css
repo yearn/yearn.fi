@@ -458,25 +458,6 @@ h1 {
   color: var(--color-text-secondary);
   padding: 6px;
 }
-.demo-link {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2;
-  display: inline-flex;
-  gap: 18px;
-  align-items: center;
-  font-size: 14px;
-  color: var(--color-text-secondary);
-  padding: 14px 18px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  box-shadow: 0 8px 28px var(--wrapped-shadow);
-}
-.demo-link:hover {
-  color: var(--color-text-primary);
-}
 .story {
   height: calc(100svh - var(--header-height));
   min-height: 0;
@@ -951,13 +932,6 @@ h1 {
   }
 }
 @media (max-width: 600px) {
-  .demo-link {
-    position: absolute;
-    bottom: 16px;
-    right: 20px;
-    padding: 10px 12px;
-    font-size: 12px;
-  }
   .landing {
     padding: 10px 20px 68px;
   }
@@ -1074,10 +1048,6 @@ h1 {
     min-height: 0;
     margin-top: 9px;
     font-size: 11px;
-  }
-  .demo-link {
-    bottom: 10px;
-    right: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

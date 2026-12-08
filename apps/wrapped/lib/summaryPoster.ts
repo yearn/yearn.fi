@@ -2,7 +2,7 @@ import type { TCard } from '@wrapped/lib/cards'
 
 const escapeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-export function summaryPosterSvg(card: TCard, isDemo: boolean, format: 'slide' | 'og' | 'mobile' = 'slide'): string {
+export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' = 'slide'): string {
   const height = format === 'og' ? 630 : 900
   const width = (1200 * 600) / height
   const cellWidth = (width - 90) / Math.max(card.facts.length, 1)
@@ -30,7 +30,7 @@ export function summaryPosterSvg(card: TCard, isDemo: boolean, format: 'slide' |
     </g>
 
       <text x="45" y="72" font-size="36" font-weight="700" letter-spacing="-2">${escapeText(card.title)}</text>
-      <text x="${width - 45}" y="70" text-anchor="end" font-size="22">${isDemo ? 'Demo · ' : ''}${escapeText(card.note)}</text>`
+      <text x="${width - 45}" y="70" text-anchor="end" font-size="22">${escapeText(card.note)}</text>`
     )}
     ${region(
       'YMid',
@@ -41,6 +41,6 @@ export function summaryPosterSvg(card: TCard, isDemo: boolean, format: 'slide' |
   </svg>`
 }
 
-export function summaryPoster(card: TCard, isDemo: boolean, format: 'slide' | 'mobile' = 'slide'): string {
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(summaryPosterSvg(card, isDemo, format))
+export function summaryPoster(card: TCard, format: 'slide' | 'mobile' = 'slide'): string {
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(summaryPosterSvg(card, format))
 }

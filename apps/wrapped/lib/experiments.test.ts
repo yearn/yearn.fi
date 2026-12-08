@@ -1,5 +1,5 @@
-import { demo } from '@wrapped/lib/demo'
 import { experimentScenario, explorePortfolio } from '@wrapped/lib/experiments'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { parseWrapped } from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
 

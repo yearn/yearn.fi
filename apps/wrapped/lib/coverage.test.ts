@@ -1,6 +1,6 @@
+import { demo } from '@wrapped/test/fixtures/recap'
 import { describe, expect, it } from 'vitest'
 import { storyCoverage } from './coverage'
-import { demo } from './demo'
 
 describe('story coverage', () => {
   it('names the vault, effect and affected dates while keeping known zeros covered', () => {

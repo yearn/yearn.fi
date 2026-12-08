@@ -1,6 +1,6 @@
 # Yearn Wrapped
 
-A read-only 2026 wallet recap in Next.js, React and TypeScript. Connect a wallet or enter an address/ENS name, navigate a conditional story deck with vertical scroll gestures, right-side progress dots, arrow keys or swipes, and save/copy/share individual cards as PNGs. The explicit demo uses fictional data; failed wallet requests never fall back to it.
+A read-only 2026 wallet recap in Next.js, React and TypeScript. Connect a wallet or enter an address/ENS name, navigate a conditional story deck with vertical scroll gestures, right-side progress dots, arrow keys or swipes, and save/copy/share individual cards as PNGs.
 
 ## Run
 

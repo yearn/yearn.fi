@@ -21,14 +21,12 @@ import { useRef } from 'react'
 export function StoryVisualSlide({
   card,
   payload,
-  isDemo,
   vaultData,
   breakdown,
   balanceBreakdown = null
 }: {
   card: TCard
   payload: TWrapped
-  isDemo: boolean
   vaultData?: TStoryVaultData
   breakdown: TPortfolioBreakdown | null
   balanceBreakdown?: TStackedTimeline | null
@@ -45,9 +43,9 @@ export function StoryVisualSlide({
           </h1>
         </header>
         <picture className="summary-poster">
-          <source media="(max-width: 600px)" srcSet={summaryPoster(card, isDemo, 'mobile')} />
+          <source media="(max-width: 600px)" srcSet={summaryPoster(card, 'mobile')} />
           <img
-            src={summaryPoster(card, isDemo)}
+            src={summaryPoster(card)}
             alt={[
               card.title,
               card.note,
@@ -76,7 +74,6 @@ export function StoryVisualSlide({
               unoptimized
             />
             <div className="persona-poster-copy">
-              {isDemo && <p className="persona-poster-label">Demo</p>}
               <h2>{card.value}</h2>
               <p>{card.line}</p>
               <p className="persona-poster-reason">{card.note}</p>
@@ -260,7 +257,6 @@ export function StoryVisualSlide({
             performance={vaultData?.performance}
             preparedIdentities={vaultData?.identities}
             images={vaultData?.images}
-            isDemo={isDemo}
             showHeading={false}
           />
         ) : hourly ? (

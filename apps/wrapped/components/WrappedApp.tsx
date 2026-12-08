@@ -15,7 +15,6 @@ import {
   shortAddress
 } from '@wrapped/lib/cards'
 import { storyCoverage } from '@wrapped/lib/coverage'
-import { demo, demoLocalActivityHours, demoVaultBalances } from '@wrapped/lib/demo'
 import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
@@ -98,9 +97,6 @@ function Entry({ onConnect }: { onConnect: () => void }) {
           </p>
         </div>
       </section>
-      <Link className="demo-link" href="/?demo=1">
-        Take a look at a demo <span aria-hidden="true">→</span>
-      </Link>
     </main>
   )
 }
@@ -127,26 +123,10 @@ function TypedGreeting({ text }: { text: string }) {
   )
 }
 
-function Story({
-  payload,
-  name,
-  isDemo,
-  vaultData
-}: {
-  payload: TWrapped
-  name?: string
-  isDemo: boolean
-  vaultData?: TStoryVaultData
-}) {
-  const localHours = useMemo(() => (isDemo ? demoLocalActivityHours() : payload.activity.localHours), [isDemo, payload])
+function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string; vaultData?: TStoryVaultData }) {
   const vaultBalance = useMemo(
-    () =>
-      buildVaultBalanceBreakdown(
-        isDemo ? demoVaultBalances : payload.highlights?.vaultBalances,
-        payload.vaults,
-        vaultData?.identities
-      ),
-    [isDemo, payload, vaultData]
+    () => buildVaultBalanceBreakdown(payload.highlights?.vaultBalances, payload.vaults, vaultData?.identities),
+    [payload, vaultData]
   )
   const coverage = useMemo(() => storyCoverage(payload, vaultData), [payload, vaultData])
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
@@ -154,14 +134,13 @@ function Story({
   const cards = buildCards(
     payload,
     name,
-    isDemo,
-    localHours,
+    payload.activity.localHours,
     hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
     vaultData?.identities,
     vaultData?.snapshotStory,
     vaultData?.bundleFacts
   )
-  const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
+  const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData), [payload, vaultData])
   const cardParam = useSearchParams().get('card')
   const requestedCard = cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
   const requestedHourly = requestedCard !== null && isHourlyActivityCard(requestedCard)
@@ -245,7 +224,7 @@ function Story({
           ? balanceBreakdown
           : shareCard.chainBreakdown
     setShareFile(
-      renderCard(shareCard, isDemo, layers).then(
+      renderCard(shareCard, layers).then(
         (blob) => new File([blob], `yearn-wrapped-2026-${shareCard.id}.png`, { type: 'image/png' })
       )
     )
@@ -376,7 +355,6 @@ function Story({
               <StoryVisualSlide
                 card={card}
                 payload={payload}
-                isDemo={isDemo}
                 vaultData={vaultData}
                 breakdown={breakdown}
                 balanceBreakdown={balanceBreakdown}
@@ -536,7 +514,6 @@ function Recap({ target, name, storedRecaps }: { target: string | Address[]; nam
       payload={query.data.payload}
       vaultData={query.data.vaultData}
       name={name}
-      isDemo={false}
     />
   )
 }
@@ -544,12 +521,10 @@ function Recap({ target, name, storedRecaps }: { target: string | Address[]; nam
 export function WrappedApp({
   address,
   name,
-  isDemo,
   storedRecaps
 }: {
   address?: string
   name?: string
-  isDemo: boolean
   storedRecaps: boolean
 }) {
   const hash = useSyncExternalStore(
@@ -558,14 +533,12 @@ export function WrappedApp({
     () => ''
   )
   const shared = new URLSearchParams(hash.slice(1)).get('bundle')
-  const bundle = shared && !isDemo ? parseBundleShare(shared) : null
+  const bundle = shared ? parseBundleShare(shared) : null
   const { address: connected } = useAccount()
   const { openWalletDrawer } = useWalletDrawer()
   const router = useRouter()
   const connect = () => (connected ? router.push(`/?address=${connected}`) : openWalletDrawer())
-  const viewedWallet = isDemo
-    ? 'Demo'
-    : (bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined))
+  const viewedWallet = bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined)
   const changeWallet = () => {
     if (bundle) clearBundleHash()
     router.push('/')
@@ -574,13 +547,11 @@ export function WrappedApp({
     <div className="wrapped-shell">
       <WrappedHeader
         viewedWallet={viewedWallet}
-        walletTitle={isDemo ? undefined : (bundle?.name ?? address)}
+        walletTitle={bundle?.name ?? address}
         onConnect={connect}
         onHome={changeWallet}
       />
-      {isDemo ? (
-        <Story payload={demo} isDemo />
-      ) : bundle ? (
+      {bundle ? (
         <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} />
       ) : address ? (
         <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} />
