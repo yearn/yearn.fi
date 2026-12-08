@@ -4,10 +4,12 @@ import { bundleReplayMarketSchema } from '@wrapped/server/bundleReplayInputs'
 import { replayStoredBundle } from '@wrapped/server/replayStoredBundle'
 import { loadStoredStories, loadStoredStory, type TStoredStory } from '@wrapped/server/storedRecap'
 import {
+  bestVaultByPps,
   type TLivePerformance,
   type TVaultIdentity,
   type TWrapped,
   type TWrappedGovernance,
+  type TWrappedHighlights,
   type TWrappedVaultResults,
   wrappedBundleStorySchema
 } from '@yearn/wrapped-contract'
@@ -21,6 +23,7 @@ function mergeVaultResults(
   vaults: TWrapped['vaults'],
   identities: Map<string, TVaultIdentity>,
   families: TLivePerformance['families'],
+  vaultBalances: TWrappedHighlights['vaultBalances'],
   replayedEarnings?: TWrappedVaultResults['earnings']
 ): TWrappedVaultResults {
   const histories = (replayedEarnings ? [] : records).map(({ payload }) => {
@@ -58,7 +61,7 @@ function mergeVaultResults(
           }
         ]
   )
-  const bestPps = pps.toSorted((a, b) => b.pct - a.pct)[0]
+  const bestPps = bestVaultByPps(pps, vaultBalances)
   const omissions = (covered: { chainId: number; address: string }[]) =>
     vaults
       .filter((vault) => !covered.some((entry) => keyOf(entry) === keyOf(vault)))
@@ -69,7 +72,7 @@ function mergeVaultResults(
       }))
   return {
     vaultCount: vaults.length,
-    pps: { covered: pps.length, excluded: omissions(pps), winner: bestPps ?? null },
+    pps: { covered: pps.length, excluded: omissions(pps), winner: bestPps },
     earnings: replayedEarnings
       ? {
           ...replayedEarnings,
@@ -213,7 +216,14 @@ export async function loadStoredBundle(addresses: string[], request: Request, ti
       activity: replay.activity,
       highlights: {
         governance: mergeGovernance(records),
-        vaultResults: mergeVaultResults(records, replay.vaults, seen, replay.families, replay.earnings),
+        vaultResults: mergeVaultResults(
+          records,
+          replay.vaults,
+          seen,
+          replay.families,
+          replay.vaultBalances,
+          replay.earnings
+        ),
         vaultBalances: replay.vaultBalances,
         depositChains: [],
         chainBalances: [],

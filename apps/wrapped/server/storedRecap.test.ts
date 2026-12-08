@@ -130,6 +130,7 @@ describe('stored wallet shards', () => {
       line: 'You held longer than 86% of active Yearn users.',
       loyalty: { vault: lifetimeVault, days: lifetimeHold.days, period: undefined }
     })
+    expect(body.payload.highlights.vaultResults.pps.winner).toEqual(demo.highlights?.vaultResults?.pps.winner)
     expect(body.payload.activity.localHours.counts[4]).toBe(1)
     expect(Object.keys(body).sort()).toEqual(['identities', 'payload', 'performance', 'snapshotStory'])
     expect(fetcher.mock.calls.map(([url]) => url.pathname)).toEqual([
@@ -156,7 +157,7 @@ describe('stored wallet shards', () => {
     ])
   })
 
-  it('reads the requested gzip member from a packed local snapshot', async () => {
+  it('replaces a dust Best Vault winner when reading the requested local gzip member', async () => {
     const root = await mkdtemp(join(tmpdir(), 'wrapped-shards-'))
     try {
       vi.stubEnv('WRAPPED_SNAPSHOT_DIR', root)
@@ -167,7 +168,50 @@ describe('stored wallet shards', () => {
       const folder = join(root, 'pages', '12')
       await mkdir(folder, { recursive: true })
       const sibling = gzipSync(JSON.stringify({ address: 'neighbor' }))
-      const member = gzipSync(JSON.stringify(record))
+      const highlights = demo.highlights!
+      const dust = highlights.vaultResults!.pps.winner!
+      const { chainId, address, label } = demo.vaults[2]!
+      const points = [
+        { date: '2026-08-01', value: 100 },
+        { date: '2026-10-30', value: 103.25 }
+      ]
+      const candidate = {
+        chainId,
+        address,
+        label,
+        returnPct: 3.25,
+        drawdown: null,
+        contributionPp: null,
+        baselineDate: points[0]!.date,
+        endDate: points[1]!.date,
+        points
+      }
+      const vaultBalances = [
+        {
+          date: points[0]!.date,
+          vaults: [
+            { chainId: dust.chainId, address: dust.address, usd: 0.01 },
+            { chainId, address, usd: 0.1 }
+          ]
+        },
+        {
+          date: through,
+          vaults: [
+            { chainId: dust.chainId, address: dust.address, usd: 0.02 },
+            { chainId, address, usd: 0 }
+          ]
+        }
+      ]
+      const member = gzipSync(
+        JSON.stringify({
+          ...record,
+          recap: {
+            ...record.recap,
+            payload: { ...record.recap.payload, highlights: { ...highlights, vaultBalances } }
+          },
+          performance: { ...performance, families: [candidate] }
+        })
+      )
       await Promise.all([
         writeFile(join(root, 'manifest.json'), JSON.stringify({ through, pageFormat: 'gzip-shards-v1' })),
         writeFile(join(folder, 'index.json'), JSON.stringify({ [wallet]: [sibling.length, member.length] })),
@@ -175,7 +219,12 @@ describe('stored wallet shards', () => {
       ])
       const response = await recap(request('application/json'))
       expect(response.status).toBe(200)
-      expect((await response.json()).payload.address).toBe(wallet)
+      const body = await response.json()
+      expect(body.payload.address).toBe(wallet)
+      expect(body.payload.vaults).toEqual(demo.vaults)
+      expect(body.payload.highlights.vaultResults.earnings).toEqual(highlights.vaultResults?.earnings)
+      const card = buildCards(body.payload).find(({ id }) => id === 'best-pps')
+      expect(card?.resultVault).toEqual({ chainId, address, label, pct: 3.25, points })
       expect(fetcher).not.toHaveBeenCalled()
     } finally {
       await rm(root, { recursive: true, force: true })

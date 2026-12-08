@@ -166,13 +166,15 @@ async function buildWrapped(
     const timestamps = generateDailyTimestampsFromRange(START, end).map((ts) =>
       Math.min(end, toSettledDayTimestamp(ts))
     )
+    const balances = getSettledVaultBalances(context, index, timestamps).catch(() => undefined)
     const [vaultBalances, vaultResults] = await Promise.all([
-      getSettledVaultBalances(context, index, timestamps).catch(() => undefined),
+      balances,
       getWrappedVaultResults({
         context,
         index,
         vaults,
         timestamps,
+        balances,
         start: START,
         end,
         events: events.filter((event) => event.blockTimestamp >= START),
