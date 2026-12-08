@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import { SummaryShare } from '@wrapped/components/SummaryShare'
 import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import {
@@ -151,19 +152,26 @@ function Story({
   const coverage = useMemo(() => storyCoverage(payload, vaultData), [payload, vaultData])
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
   const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
-  const cards = buildCards(
-    payload,
-    name,
-    isDemo,
-    localHours,
-    hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
-    vaultData?.identities,
-    vaultData?.snapshotStory,
-    vaultData?.bundleFacts
+  const cards = useMemo(
+    () =>
+      buildCards(
+        payload,
+        name,
+        isDemo,
+        localHours,
+        hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
+        vaultData?.identities,
+        vaultData?.snapshotStory,
+        vaultData?.bundleFacts
+      ),
+    [payload, name, isDemo, localHours, hasVaultBalance, vaultBalance, vaultData]
   )
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
-  const cardParam = useSearchParams().get('card')
-  const requestedCard = cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
+  const searchParams = useSearchParams()
+  const cardParam = searchParams.get('card')
+  const sharedLayout = cardParam === 'summary' ? searchParams.get('poster') : null
+  const requestedCard =
+    cardParam === 'summary-overview' ? 'summary' : cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
   const requestedHourly = requestedCard !== null && isHourlyActivityCard(requestedCard)
   const [active, setActive] = useState(() =>
     Math.max(
@@ -172,7 +180,9 @@ function Story({
     )
   )
   const [shareFile, setShareFile] = useState<Promise<File> | null>(null)
-  const exporting = shareFile !== null
+  const [builderOpen, setBuilderOpen] = useState(sharedLayout !== null)
+  const [posterLayout, setPosterLayout] = useState(sharedLayout)
+  const exporting = shareFile !== null || builderOpen
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
   const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
@@ -195,7 +205,7 @@ function Story({
     const root = story.current
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('.coverage')) return
+      if (event.target instanceof Element && event.target.closest('.coverage, .share-builder')) return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
       if (canScrollWithin(event.target instanceof Element ? event.target : null, root, delta)) {
@@ -238,6 +248,11 @@ function Story({
   const bundle = Boolean(payload.addresses?.length)
   const shareCard = bundle || card.id === 'identity' ? cards[cards.length - 1]! : card
   const openShare = () => {
+    if (shareCard.id === 'summary') {
+      setActive(cards.length - 1)
+      setBuilderOpen(true)
+      return
+    }
     const layers =
       shareCard.id === 'return-breakdown'
         ? breakdown
@@ -372,7 +387,20 @@ function Story({
             data-card={card.id}
             aria-label={`Card ${active + 1} of ${cards.length}`}
           >
-            {visual ? (
+            {card.id === 'summary' ? (
+              <SummaryShare
+                cards={cards}
+                payload={payload}
+                identities={vaultData?.identities}
+                name={name}
+                isDemo={isDemo}
+                sharedLayout={posterLayout}
+                onLayoutChange={setPosterLayout}
+                open={builderOpen}
+                onOpen={() => setBuilderOpen(true)}
+                onClose={() => setBuilderOpen(false)}
+              />
+            ) : visual ? (
               <StoryVisualSlide
                 card={card}
                 payload={payload}
@@ -443,9 +471,11 @@ function Story({
             </button>
           ))}
         </nav>
-        <button className="share-trigger" type="button" aria-haspopup="dialog" onClick={openShare}>
-          {bundle ? 'Share summary' : 'Share'}
-        </button>
+        {card.id !== 'summary' && (
+          <button className="share-trigger" type="button" aria-haspopup="dialog" onClick={openShare}>
+            {bundle ? 'Share summary' : 'Share'}
+          </button>
+        )}
       </footer>
       {shareFile && (
         <ShareSheet filePromise={shareFile} cardId={shareCard.id} bundle={bundle} onClose={() => setShareFile(null)} />

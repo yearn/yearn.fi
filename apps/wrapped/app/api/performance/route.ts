@@ -74,7 +74,7 @@ export async function GET(request: Request): Promise<Response> {
         .map(({ date, value, coverage }) => ({ date, value: coverage === 'unavailable' ? null : value, coverage })) ??
       []
     if (balance.some(({ coverage, value }) => coverage !== 'complete' || value === null))
-      issues.push('Some dates have incomplete valuation coverage. Partial balances include only valued positions.')
+      issues.push('On some dates, balances include only positions with available valuations.')
     const snapshots = dates.flatMap((date, i) => {
       const result = read(i + 2, `Snapshot ${date}`, (v) => performanceBreakdownInput.parse(v))
       if (!result || result.date !== date) {

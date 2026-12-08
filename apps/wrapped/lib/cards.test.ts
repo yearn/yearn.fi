@@ -33,6 +33,22 @@ const summary = (snapshot?: TSnapshotStory, forPublicImage = false, payload = de
   buildCards(payload, undefined, false, undefined, [], [], snapshot, undefined, { forPublicImage }).at(-1)!
 
 describe('Wrapped summary', () => {
+  it('provides the overview metrics in the single final summary slide', () => {
+    const cards = buildCards(demo)
+    const finalCard = cards.at(-1)
+    expect(cards.filter(({ id }) => id.startsWith('summary'))).toEqual([finalCard])
+    expect(finalCard).toMatchObject({
+      id: 'summary',
+      value: '$184.75',
+      line: 'in vault earnings',
+      facts: [
+        { label: 'Vaults held', value: '3' },
+        { label: 'Portfolio return', value: '+7.42%' },
+        { label: 'Longest hold', value: '320 days' }
+      ]
+    })
+  })
+
   it('uses the earnings summary for wallets with saved comparisons', () => {
     const snapshot = snapshotWith({
       growth: { kind: 'rank', metric: 'return_pct', value: 12.34, beaten: 98, population: 100, share: 0.02 }
@@ -141,7 +157,7 @@ describe('Wrapped personalities', () => {
     const snapshot = snapshotWith({}, true)
     const saved = { ...snapshot, presentation: { ...snapshot.presentation, utcPersona: name } }
     const cards = buildCards(demo, undefined, false, undefined, [], [], saved)
-    expect(cards.at(-2)).toMatchObject({
+    expect(cards.find(({ id }) => id === 'persona')).toMatchObject({
       id: 'persona',
       value: name,
       personaArt: `/personas/${art}.svg`,
@@ -155,7 +171,9 @@ describe('Wrapped personalities', () => {
     [40, '40+']
   ])('explains an Active Allocator with %s deposits and withdrawals', (count, label) => {
     const payload = { ...demo, activity: { ...demo.activity, deposits: count, withdrawals: 0 } }
-    expect(buildCards(payload).at(-2)?.note).toBe(`You made ${label} deposits and withdrawals this year.`)
+    expect(buildCards(payload).find(({ id }) => id === 'persona')?.note).toBe(
+      `You made ${label} deposits and withdrawals this year.`
+    )
   })
 
   it('describes an early deposit that beat exactly half of depositors', () => {
@@ -174,7 +192,7 @@ describe('Wrapped personalities', () => {
       line: '50% of depositors discovered it after you.',
       earlyVault: { percent: 50, rank: 'Top 50%' }
     })
-    expect(buildCards(demo, undefined, false, undefined, [], [], saved).at(-2)?.note).toBe(
+    expect(buildCards(demo, undefined, false, undefined, [], [], saved).find(({ id }) => id === 'persona')?.note).toBe(
       'You got into a vault in its first days, before half of its depositors.'
     )
   })
@@ -185,7 +203,7 @@ describe('Wrapped personalities', () => {
       vaults: demo.vaults.map((vault) => ({ ...vault, stillHolding: false })),
       activity: { ...demo.activity, monthly: [], deposits: 0, withdrawals: 0, transfers: 1 }
     }
-    expect(buildCards(payload).at(-2)).toMatchObject({
+    expect(buildCards(payload).find(({ id }) => id === 'persona')).toMatchObject({
       value: 'In & Out',
       line: 'On your terms.',
       note: 'You had vault activity this year and no vault shares recorded at the cutoff.'
@@ -195,15 +213,18 @@ describe('Wrapped personalities', () => {
   it('classifies live and pooled activity and has a fallback for sparse histories', () => {
     const payload = { ...demo, activity: { ...demo.activity, deposits: 20 } }
     const bundle = { ...payload, addresses: [demo.address, '0x' + 'b'.repeat(40)] }
-    expect(buildCards(payload).at(-2)?.value).toBe('Active Allocator')
-    expect(buildCards(bundle).at(-2)?.value).toBe('Active Allocator')
+    expect(buildCards(payload).find(({ id }) => id === 'persona')?.value).toBe('Active Allocator')
+    expect(buildCards(bundle).find(({ id }) => id === 'persona')?.value).toBe('Active Allocator')
     const sparse = {
       ...demo,
       firstActivity: null,
       vaults: [],
       activity: { ...demo.activity, deposits: 0, withdrawals: 0, transfers: 0, monthly: [] }
     }
-    expect(buildCards(sparse).at(-2)).toMatchObject({ id: 'persona', value: 'Yearn Explorer' })
+    expect(buildCards(sparse).find(({ id }) => id === 'persona')).toMatchObject({
+      id: 'persona',
+      value: 'Yearn Explorer'
+    })
   })
 })
 

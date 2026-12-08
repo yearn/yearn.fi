@@ -125,7 +125,7 @@ export function formatContribution(value: unknown): string {
 
 export function formatStackValue(value: unknown, unit: 'usd' | 'index', partial = false): string {
   if (unit === 'index') return formatContribution(value)
-  return typeof value === 'number' ? `${dollars(value)}${partial ? ' (partial)' : ''}` : 'Unavailable'
+  return typeof value === 'number' ? `${partial ? 'Known ' : ''}${dollars(value)}` : 'Unavailable'
 }
 
 export function contributionArea(

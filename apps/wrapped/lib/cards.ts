@@ -127,7 +127,9 @@ export function buildCards(
     value: closingBalance?.value == null ? 'Unavailable' : dollars(closingBalance.value),
     line: `Yearn vault balance in USD as of ${prettyDate(payload.period.end)}.`,
     chart: balance.map(({ date, ...point }) => ({ label: date, ...point })),
-    note: balance.some(({ coverage }) => coverage === 'partial') ? 'Dashed line shows partial balances.' : '',
+    note: balance.some(({ coverage }) => coverage === 'partial')
+      ? 'The dashed line shows balances for vaults with available data.'
+      : '',
     chartKind: 'line' as const
   }
   const governance = highlights?.governance

@@ -1,21 +1,24 @@
 import { WrappedApp } from '@wrapped/components/WrappedApp'
+import { shortAddress } from '@wrapped/lib/cards'
 import { genericMetadata } from '@wrapped/lib/shareMetadata'
 import { usesStoredRecaps } from '@wrapped/server/storedRecap'
 import type { Metadata } from 'next'
 import '@wrapped/app/screen.css'
 import '@wrapped/app/story-visuals.css'
+import '@wrapped/app/share-builder.css'
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const { address, demo } = await searchParams
   if (demo === '1' || typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) return genericMetadata
+  const wallet = address.toLowerCase()
   const image = {
-    url: '/api/og/' + address.toLowerCase(),
+    url: `/api/og/${wallet}?v=2`,
     width: 1200,
     height: 630,
     type: 'image/png',
-    alt: 'Yearn Wrapped wallet summary'
+    alt: `Yearn Wrapped overview for ${shortAddress(wallet)}`
   }
   return {
     openGraph: { ...genericMetadata.openGraph, images: [image] },
