@@ -537,24 +537,74 @@
 
 .governance-panel {
   min-height: 0;
-  overflow: auto;
-  border: 1px solid var(--border, #dedede);
-  border-radius: 16px;
-  padding: clamp(1rem, 2vw, 2rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  width: min(100%, 720px);
+  justify-self: center;
 }
-.governance-panel table {
-  width: 100%;
-  border-collapse: collapse;
+.governance-vote-cards {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) fit-content(30%) fit-content(25%);
+  gap: 5px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.governance-vote-cards li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: 3px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.governance-vote-cards a {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  font-weight: 700;
+}
+.governance-vote-details {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.governance-panel :is(th, td) {
-  padding: 0.65em;
+.governance-vote-details > strong {
+  grid-column: 3;
   text-align: right;
-  white-space: nowrap;
-  border-bottom: 1px solid #dedede;
+  color: var(--color-text-primary);
 }
-.governance-panel tr > :nth-child(-n + 2) {
-  text-align: left;
+.governance-vote-details > :last-child {
+  grid-column: 4;
+}
+@media (width > 600px) and (height > 800px) {
+  .governance-vote-cards {
+    row-gap: 6px;
+  }
+  .governance-vote-cards li {
+    padding: 8px 14px;
+  }
+  .governance-vote-cards a {
+    font-size: 16px;
+  }
+  .governance-vote-details {
+    font-size: 13px;
+  }
+}
+@media (width > 600px) and (height <= 800px) {
+  .governance-vote-cards {
+    row-gap: 4px;
+  }
+  .governance-vote-cards li {
+    padding-block: 4px;
+  }
 }
 .governance-reward {
   text-align: center;
@@ -596,10 +646,6 @@
 }
 .governance-reward-claim a {
   text-decoration: underline;
-}
-.governance-panel td:has(a) {
-  white-space: normal;
-  text-align: left;
 }
 .monthly-detail-stats.governance-balance-legend {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
