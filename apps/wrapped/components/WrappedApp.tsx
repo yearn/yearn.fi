@@ -27,7 +27,7 @@ import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Address } from 'viem'
 import { useAccount, useDisconnect } from 'wagmi'
 
@@ -303,7 +303,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           </section>
         </>
       )}
-      <div className="story-stage">
+      <div className="story-stage" style={{ '--story-dot-count': cards.length } as CSSProperties}>
         <section
           key={slideKey}
           className="slide-area"

@@ -569,6 +569,7 @@ h1 {
   margin: 6px 0;
 }
 .story-stage {
+  --story-dot-step: 28px;
   position: relative;
   display: flex;
   flex: 1;
@@ -741,7 +742,7 @@ h1 {
   place-items: center;
   flex-shrink: 0;
   width: 24px;
-  height: 28px;
+  height: var(--story-dot-step);
   padding: 0;
   border: 0;
   background: transparent;
@@ -926,10 +927,11 @@ h1 {
     gap: 8px;
   }
   .slide-area {
+    /* Use the available height on tablets while keeping tall portraits proportional. */
+    --slide-height: min(100cqh, calc(100cqw + 12rem));
     flex: none;
     width: min(calc(100% - 40px), 150cqh);
-    /* Use the available height on tablets while keeping tall portraits proportional. */
-    height: min(100cqh, calc(100cqw + 12rem));
+    height: var(--slide-height);
     margin-right: 0;
     container-type: inline-size;
   }

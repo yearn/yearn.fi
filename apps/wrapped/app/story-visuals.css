@@ -314,25 +314,8 @@
     gap: 16px;
     container-type: inline-size;
   }
-  .slide-visual .screen-content[data-view="brief"],
-  .slide-visual .screen-content[data-view="balance"],
-  .slide-visual .screen-content[data-view="activity"] {
-    justify-content: center;
-  }
   .slide-visual .screen-content:is([data-view="brief"], [data-view="balance"]) > .performance-timeline {
     --timeline-inset: 12px;
-    flex: 0 1 auto;
-  }
-  .slide-visual .performance-timeline svg {
-    flex: 0 1 auto;
-    height: calc(100cqw - 2 * var(--timeline-inset));
-  }
-  .slide-visual .screen-content[data-view="activity"] > .monthly-activity-chart {
-    flex: 0 1 auto;
-  }
-  .slide-visual .monthly-chart-body {
-    flex: 0 1 auto;
-    height: calc(100cqw - 30px);
   }
   .slide-visual .screen-content[data-view="vaults"] {
     justify-content: flex-start;
@@ -652,11 +635,42 @@
   grid-template-rows: auto;
 }
 
-/* Let short landscape viewports scroll the slide before its plot collapses. */
+@property --story-chart-footer {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 144px;
+}
 @media (width > 600px) {
-  .slide-visual:has(.performance-timeline, .monthly-activity-chart) {
+  .slide-area {
+    --dot-rows-height: min(calc(var(--story-dot-count) * var(--story-dot-step)), calc(100cqh - 8px));
+    /* The slide and dot rail share a center. Reserve enough room below the divider for the legend. */
+    --story-chart-footer: max(
+      120px,
+      calc((var(--slide-height) - var(--dot-rows-height)) / 2 + 1.5 * var(--story-dot-step))
+    );
+  }
+  /* Let short landscape viewports scroll the slide before its plot collapses. */
+  .slide-visual:has(.timeline-polished, .monthly-activity-chart) {
     min-height: 26rem;
   }
+}
+.slide.slide-visual:has(.timeline-polished, .monthly-activity-chart) {
+  padding-bottom: 0;
+}
+.slide-visual :is(.screen-content, .vault-result-card) > :is(.timeline-polished, .monthly-activity-chart),
+.slide-visual .vault-result-card:has(.timeline-polished) {
+  flex: 1;
+}
+.slide-visual .screen-content :is(.performance-timeline.timeline-polished, .monthly-activity-chart) {
+  padding-bottom: 0;
+}
+.slide-visual .timeline-polished > svg,
+.slide-visual .monthly-activity-chart > .monthly-chart-body {
+  flex: 1;
+}
+.slide-visual :is(.timeline-polished, .monthly-activity-chart) > .monthly-activity-details {
+  min-block-size: var(--story-chart-footer);
+  align-content: start;
 }
 
 .slide.slide-visual:is([data-card="loyalty"], [data-card="snapshot-early"]) {
