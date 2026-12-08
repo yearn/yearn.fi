@@ -881,6 +881,31 @@
   height: var(--story-nav-button-size);
   padding: 0 16px;
 }
+.story-share-icon {
+  display: none;
+}
+@media (max-width: 600px) {
+  .story {
+    /* Reserve the 29px dot row plus a 5px gap below the controls. */
+    --story-nav-bottom-offset: 34px;
+  }
+  .story-controls,
+  .coverage-toggle {
+    bottom: var(--story-nav-bottom);
+  }
+  .story-controls .share-trigger {
+    display: grid;
+    place-items: center;
+    width: var(--story-nav-button-size);
+    padding: 0;
+  }
+  .story-share-label {
+    display: none;
+  }
+  .story-share-icon {
+    display: block;
+  }
+}
 
 .slide-visual .snapshot-fact-card {
   align-items: center;

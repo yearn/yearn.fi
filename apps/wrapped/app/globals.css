@@ -983,9 +983,10 @@ h1 {
     touch-action: pan-y pinch-zoom;
   }
   .dots {
-    position: static;
+    position: fixed;
+    inset: auto max(10px, env(safe-area-inset-right)) var(--story-controls-bottom) max(10px, env(safe-area-inset-left));
+    z-index: 3;
     transform: none;
-    flex: none;
     flex-direction: row;
     justify-content: center;
     overflow: visible;

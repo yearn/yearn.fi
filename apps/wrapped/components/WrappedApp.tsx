@@ -333,13 +333,12 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
             const mobile = window.matchMedia('(max-width: 600px)').matches
             const dx = finger.clientX - start.x
             const dy = finger.clientY - start.y
-            if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            if (!mobile && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
               const target = event.target instanceof Element ? event.target : null
-              const legend = target?.closest('.timeline-vault-legend ul')
-              if (mobile ? legend && legend.scrollWidth > legend.clientWidth : target?.closest('.vault-marquee')) return
+              if (target?.closest('.vault-marquee')) return
               if (dx < 0) next()
               else previous()
-            } else if (!mobile && Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.5) {
+            } else if (Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.5) {
               if (dy < 0 && !start.canScrollDown) next()
               else if (dy > 0 && !start.canScrollUp) previous()
             }
@@ -421,8 +420,28 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
             </button>
           ))}
         </nav>
-        <button className="share-trigger" type="button" aria-haspopup="dialog" onClick={openShare}>
-          {bundle ? 'Share summary' : 'Share'}
+        <button
+          className="share-trigger"
+          type="button"
+          aria-label={bundle ? 'Share summary' : 'Share'}
+          aria-haspopup="dialog"
+          onClick={openShare}
+        >
+          <span className="story-share-label">{bundle ? 'Share summary' : 'Share'}</span>
+          <svg
+            className="story-share-icon"
+            viewBox="0 0 24 24"
+            width="22"
+            height="22"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 15V3m-4 4 4-4 4 4M7 10H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
+          </svg>
         </button>
       </footer>
       {shareFile && (
