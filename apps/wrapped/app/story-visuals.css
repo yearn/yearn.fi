@@ -140,19 +140,12 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  box-shadow:
-    0 6px 24px #172d4d0d,
-    0 1px 4px #172d4d08;
 }
 .vault-result-card > .performance-timeline.timeline-polished {
   --timeline-inset: var(--result-inset);
   min-height: 0;
-  border: 0;
   border-radius: 0;
   background: transparent;
-  box-shadow: none;
 }
 .vault-result-summary {
   display: flex;
@@ -271,7 +264,7 @@
   }
   .slide-visual .performance-timeline svg {
     flex: 0 1 auto;
-    height: calc(100cqw - 2 * var(--timeline-inset) - 2px);
+    height: calc(100cqw - 2 * var(--timeline-inset));
   }
   .slide-visual .screen-content[data-view="activity"] > .monthly-activity-chart {
     flex: 0 1 auto;

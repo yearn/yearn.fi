@@ -1194,17 +1194,8 @@
   --timeline-blue: var(--color-primary);
   position: relative;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 0;
-  box-shadow:
-    0 8px 28px #172d4d14,
-    0 2px 6px #172d4d0a;
-}
-:root:not([data-theme="light"]) .performance-timeline {
-  box-shadow:
-    0 10px 30px #0004,
-    0 2px 8px #0003;
 }
 .governance-snapshot:focus-visible + svg {
   outline: 2px solid var(--color-primary);
@@ -1239,7 +1230,6 @@
   transform: translateX(-50%);
   width: 188px;
   padding: 12px;
-  border: 1px solid var(--color-border);
   border-radius: 10px;
   background: var(--color-surface);
   box-shadow: 0 6px 22px #0002;
@@ -1353,9 +1343,6 @@
   padding: var(--timeline-inset);
   gap: 16px;
   border-radius: 14px;
-  box-shadow:
-    0 6px 24px #172d4d0d,
-    0 1px 4px #172d4d08;
 }
 .timeline-dates {
   display: flex;
@@ -1377,11 +1364,6 @@
 .timeline-polished .timeline-tooltip {
   top: calc(var(--timeline-inset) + 28px);
   left: clamp(calc(var(--timeline-inset) + 94px), var(--timeline-position), calc(100% - var(--timeline-inset) - 94px));
-}
-:root:not([data-theme="light"]) .timeline-polished {
-  box-shadow:
-    0 6px 24px #0003,
-    0 1px 4px #0002;
 }
 @media (max-width: 600px) {
   .performance-timeline.timeline-polished {
@@ -1420,11 +1402,7 @@
   padding: 24px;
   gap: 18px;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
   border-radius: 14px;
-  box-shadow:
-    0 6px 24px #172d4d0d,
-    0 1px 4px #172d4d08;
 }
 .monthly-activity-chart[data-frequency="hourly"] {
   --activity-bar-step: 32.5ms;
@@ -1763,7 +1741,6 @@
   }
   .timeline-vault-legend li button {
     padding: 5px 8px;
-    border: 1px solid var(--color-border);
     background: var(--color-surface);
   }
 }
@@ -1782,11 +1759,6 @@
   justify-content: flex-start;
   gap: 24px;
   padding-block: 16px;
-}
-:root:not([data-theme="light"]) .monthly-activity-chart {
-  box-shadow:
-    0 6px 24px #0003,
-    0 1px 4px #0002;
 }
 @keyframes monthly-bar-build {
   from {
@@ -1922,9 +1894,9 @@
   min-height: 28px;
   margin: 6px auto 0;
   padding: 3px 10px;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: 6px;
-  background: var(--color-surface);
+  background: var(--color-surface-secondary);
   color: var(--color-primary);
   font-size: 11px;
   line-height: 1.2;
@@ -1941,7 +1913,7 @@
   margin: 0;
 }
 .chart-legend-toggle:hover {
-  background: var(--color-surface-secondary);
+  background: var(--color-surface-tertiary);
 }
 
 /* Both views occupy the same two rows, including while the other view is hidden. */
