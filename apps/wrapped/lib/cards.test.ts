@@ -57,6 +57,52 @@ describe('Wrapped summary', () => {
   })
 })
 
+describe('Wrapped longest hold', () => {
+  it('uses the next eligible annual streak when a legacy lifetime winner is dust', () => {
+    const [dust, eligible] = [demo.vaults[0]!, demo.vaults[1]!]
+    const snapshot = snapshotWith({
+      loyalty: {
+        kind: 'rank',
+        metric: 'longest_hold_days_lifetime',
+        value: 800,
+        beaten: 90,
+        population: 100,
+        share: 0.1
+      }
+    })
+    snapshot.presentation.longestHold = { days: 800, label: dust.label }
+    snapshot.story.longestHoldVault = dust
+    const payload = {
+      ...demo,
+      vaults: [dust, eligible],
+      highlights: {
+        ...demo.highlights!,
+        vaultBalances: [
+          {
+            date: demo.period.start,
+            vaults: [
+              { chainId: dust.chainId, address: dust.address, usd: 0.099 },
+              { chainId: eligible.chainId, address: eligible.address, usd: 0.1 }
+            ]
+          },
+          { date: demo.period.end, vaults: [{ chainId: eligible.chainId, address: eligible.address, usd: 0.01 }] }
+        ]
+      }
+    }
+    const card = buildCards(payload, undefined, false, undefined, [], [], snapshot).find(({ id }) => id === 'loyalty')
+    expect(card).toMatchObject({
+      title: 'Your longest hold in 2026',
+      loyalty: { days: eligible.longestStreakDays, vault: { address: eligible.address } },
+      line: 'Just hanging out, compounding.'
+    })
+  })
+
+  it('respects a saved snapshot with no qualifying hold even when annual streaks are available', () => {
+    const cards = buildCards(demo, undefined, false, undefined, [], [], snapshotWith({}, true))
+    expect(cards.some(({ id }) => id === 'loyalty')).toBe(false)
+  })
+})
+
 describe('Wrapped personalities', () => {
   it.each([
     ['Active Allocator', 'active-allocator'],

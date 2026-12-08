@@ -11,15 +11,16 @@ import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrap
 import { walletPersona } from '@wrapped/lib/persona'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
-import type {
-  TBalanceCoverage,
-  TBundleRecapFacts,
-  TLivePerformance,
-  TLocalActivityHours,
-  TSnapshotStory,
-  TVaultIdentity,
-  TWrapped,
-  TWrappedVaultResults
+import {
+  type TBalanceCoverage,
+  type TBundleRecapFacts,
+  type TLivePerformance,
+  type TLocalActivityHours,
+  type TSnapshotStory,
+  type TVaultIdentity,
+  type TWrapped,
+  type TWrappedVaultResults,
+  vaultDustFilter
 } from '@yearn/wrapped-contract'
 
 export type TCard = {
@@ -38,7 +39,7 @@ export type TCard = {
   resultVault?:
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
-  loyalty?: { days: number; period?: number; vault: TVaultIdentity }
+  loyalty?: { days: number; period?: number; vault: TVaultIdentity; lifetimeDays?: number }
   earlyVault?: { vault: TVaultIdentity; percent: number | null }
   annualizedPct?: number
   earningsUsd?: number
@@ -67,17 +68,22 @@ export function buildCards(
   bundleFacts?: TBundleRecapFacts,
   { forPublicImage = false }: { forPublicImage?: boolean } = {}
 ): TCard[] {
-  const savedLoyalty = snapshotLoyalty(snapshot)
+  const { highlights } = payload
+  const eligibleHold = vaultDustFilter(highlights?.vaultBalances)
+  const savedLoyalty = snapshotLoyalty(snapshot, eligibleHold)
   const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
-  const annualHold = lifetimeHold ? undefined : longestHold(payload.vaults)
-  const longest = lifetimeHold ?? annualHold
+  // Light snapshots omit balance observations and use the eligibility decided at export time.
+  const canUseAnnualHold = !snapshot?.insights.dust || Boolean(highlights?.vaultBalances?.length)
+  const annualHold = canUseAnnualHold ? longestHold(payload.vaults.filter(eligibleHold)) : undefined
+  const annualDays = Math.floor(annualHold?.longestStreakDays ?? 0)
+  const longest = annualHold ?? lifetimeHold
   const longestVault =
     longest &&
     (identities.find(
       (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
     ) ??
       vaultIdentity(longest, null))
-  const hold = lifetimeHold?.days ?? Math.floor(annualHold?.longestStreakDays ?? 0)
+  const hold = lifetimeHold?.days ?? annualDays
   const holdComparison = bundleFacts?.longestHold ? bundleFacts.comparisons.loyalty : savedLoyalty?.rank
   const holdLine =
     lifetimeHold &&
@@ -86,7 +92,6 @@ export function buildCards(
     holdComparison.value === hold
       ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
       : 'Just hanging out, compounding.'
-  const { highlights } = payload
   const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
   const ppsWinner = results?.pps.winner
@@ -256,13 +261,14 @@ export function buildCards(
           {
             ...common,
             id: 'loyalty',
-            title: lifetimeHold ? 'Your longest-ever hold:' : 'Your longest hold:',
+            title: annualHold ? `Your longest hold in ${payload.period.year}` : 'Your longest-ever hold:',
             value: longestVault.name,
             line: holdLine,
             loyalty: {
               vault: longestVault,
-              days: hold,
-              period: lifetimeHold ? undefined : periodDays(payload.period)
+              days: annualHold ? annualDays : hold,
+              period: annualHold ? periodDays(payload.period) : undefined,
+              lifetimeDays: annualHold ? lifetimeHold?.days : undefined
             }
           }
         ]

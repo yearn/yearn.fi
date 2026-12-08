@@ -144,14 +144,7 @@ const highlights = z.object({
 })
 export type TWrappedHighlights = z.infer<typeof highlights>
 
-type TPpsVault = NonNullable<TWrappedVaultResults['pps']['winner']>
-const bestVaultMinimumUsd = 0.1
-
-export function bestVaultByPps(
-  candidates: readonly TPpsVault[],
-  balances: TWrappedHighlights['vaultBalances'],
-  savedWinner?: TPpsVault
-): TPpsVault | null {
+export function vaultDustFilter(balances: TWrappedHighlights['vaultBalances']) {
   const keyOf = ({ chainId, address }: { chainId: number; address: string }) => `${chainId}:${address.toLowerCase()}`
   const peaks = new Map<string, number>()
   balances?.forEach(({ vaults }) => {
@@ -162,7 +155,17 @@ export function bestVaultByPps(
     })
   })
   // Keep vaults without any measured USD balance. A measured zero is still dust.
-  const eligible = (vault: TPpsVault) => (peaks.get(keyOf(vault)) ?? Infinity) >= bestVaultMinimumUsd
+  return (vault: { chainId: number; address: string }) => (peaks.get(keyOf(vault)) ?? Infinity) >= 0.1
+}
+
+type TPpsVault = NonNullable<TWrappedVaultResults['pps']['winner']>
+
+export function bestVaultByPps(
+  candidates: readonly TPpsVault[],
+  balances: TWrappedHighlights['vaultBalances'],
+  savedWinner?: TPpsVault
+): TPpsVault | null {
+  const eligible = vaultDustFilter(balances)
   if (savedWinner && eligible(savedWinner)) return savedWinner
   return candidates.reduce<TPpsVault | null>(
     (best, vault) => (eligible(vault) && (best === null || vault.pct > best.pct) ? vault : best),

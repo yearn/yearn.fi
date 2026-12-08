@@ -125,10 +125,10 @@ describe('stored wallet shards', () => {
       ({ id }) => id === 'loyalty'
     )
     expect(hold).toMatchObject({
-      title: 'Your longest-ever hold:',
-      value: lifetimeHold.label,
+      title: 'Your longest hold in 2026',
+      value: 'USDC',
       line: 'You held longer than 86% of active Yearn users.',
-      loyalty: { vault: lifetimeVault, days: lifetimeHold.days, period: undefined }
+      loyalty: { vault: { address: demo.vaults[0]!.address }, days: 320, period: 320, lifetimeDays: lifetimeHold.days }
     })
     expect(body.payload.highlights.vaultResults.pps.winner).toEqual(demo.highlights?.vaultResults?.pps.winner)
     expect(body.payload.activity.localHours.counts[4]).toBe(1)
@@ -259,10 +259,20 @@ describe('stored wallet shards', () => {
       {
         ...record,
         ...snapshotStory,
+        recap: {
+          ...record.recap,
+          payload: {
+            ...record.recap.payload,
+            highlights: {
+              ...record.recap.payload.highlights!,
+              vaultBalances: [{ date: through, vaults: [{ chainId: 1, address: demo.vaults[0]!.address, usd: 0.01 }] }]
+            }
+          }
+        },
         presentation: {
           ...snapshotStory.presentation,
-          comparisons: { vaults, growth, loyalty: rank('longest_hold_days_lifetime', 300, 70), rhythm },
-          longestHold: { days: 300, label: 'Another vault' }
+          comparisons: { vaults, growth, loyalty: rank('longest_hold_days_lifetime', 900, 99), rhythm },
+          longestHold: { days: 900, label: 'Dust vault' }
         },
         story: {
           ...snapshotStory.story,
@@ -404,9 +414,9 @@ describe('stored wallet shards', () => {
       body.bundleFacts
     ).find(({ id }) => id === 'loyalty')
     expect(holdCard).toMatchObject({
-      value: hold.label,
+      value: 'USD',
       line: 'You held longer than 89% of active Yearn users.',
-      loyalty: { vault: lifetimeVault, days: hold.days, period: undefined }
+      loyalty: { vault: { address: vault }, days, period: days, lifetimeDays: hold.days }
     })
     expect(body.payload.return.pct).toBeCloseTo(10)
     expect(fetcher.mock.calls.map(([url]) => url.pathname).sort()).toEqual([

@@ -1,6 +1,6 @@
 import { isDormantStory, snapshotLoyalty } from '@wrapped/lib/highlights'
 import type { TStoredStory } from '@wrapped/server/storedRecap'
-import type { TBundleRecapFacts, TRecapRankMetric, TWrapped } from '@yearn/wrapped-contract'
+import { type TBundleRecapFacts, type TRecapRankMetric, type TWrapped, vaultDustFilter } from '@yearn/wrapped-contract'
 
 export function bundleRecapFacts(records: TStoredStory[], walletCount: number): TBundleRecapFacts | undefined {
   const members = records.flatMap((record) =>
@@ -22,7 +22,10 @@ export function bundleRecapFacts(records: TStoredStory[], walletCount: number): 
       .toSorted((a, b) => b.beaten / b.population - a.beaten / a.population || b.value - a.value)[0]
 
   const loyalty = members
-    .flatMap(({ snapshotStory }) => snapshotLoyalty(snapshotStory) ?? [])
+    .flatMap(
+      ({ payload, snapshotStory }) =>
+        snapshotLoyalty(snapshotStory, vaultDustFilter(payload.highlights?.vaultBalances)) ?? []
+    )
     .toSorted((a, b) => {
       const aBeaten = a.rank ? a.rank.beaten / a.rank.population : -1
       const bBeaten = b.rank ? b.rank.beaten / b.rank.population : -1

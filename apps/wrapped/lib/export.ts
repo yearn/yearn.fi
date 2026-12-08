@@ -216,7 +216,8 @@ export async function renderCard(
   ctx.font = `700 ${Math.min(106, 1500 / Math.max(card.value.length, 1))}px Aeonik`
   ctx.fillText(card.value, 600, 380, 1056)
   ctx.font = '32px Aeonik'
-  const captionY = card.loyalty ? 875 : 460
+  const lifetimeDays = card.loyalty?.lifetimeDays
+  const captionY = card.loyalty ? 875 + (lifetimeDays !== undefined ? 100 : 0) : 460
   const caption = card.earlyVault?.percent != null ? `${card.earlyVault.percent}% ${card.line}` : card.line
   textLines(ctx, caption, 960).forEach((line, index) => {
     ctx.fillText(line, 600, captionY + index * 42)
@@ -240,6 +241,10 @@ export async function renderCard(
     ctx.fillText(days.toLocaleString('en-US'), 600, 699)
     ctx.font = '24px Aeonik'
     ctx.fillText(period ? `of ${period} days elapsed` : 'consecutive days', 600, 737, 220)
+    if (lifetimeDays !== undefined) {
+      ctx.font = '700 42px Aeonik'
+      ctx.fillText(`${lifetimeDays.toLocaleString('en-US')} consecutive days`, 600, 905, 960)
+    }
   } else if (breakdown) {
     drawVaultBreakdown(ctx, card, breakdown, accent, text)
   } else if (card.activityByType?.length) {

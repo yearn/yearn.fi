@@ -136,8 +136,16 @@ export function StoryVisualSlide({
             </span>
           </h1>
         </header>
-        <LoyaltySlide {...card.loyalty} />
-        <p className="loyalty-subtitle">{card.line}</p>
+        <LoyaltySlide days={card.loyalty.days} period={card.loyalty.period} />
+        <div className="loyalty-details">
+          {card.loyalty.lifetimeDays !== undefined && (
+            <p className="loyalty-lifetime">
+              <span className="sr-only">Longest-ever hold </span>
+              {card.loyalty.lifetimeDays.toLocaleString('en-US')} consecutive days
+            </p>
+          )}
+          <p className="loyalty-subtitle">{card.line}</p>
+        </div>
       </>
     )
   if (card.id === 'highlights')

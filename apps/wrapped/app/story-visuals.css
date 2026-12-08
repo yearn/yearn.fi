@@ -535,6 +535,16 @@
   width: 100%;
   height: 100%;
 }
+.loyalty-details {
+  display: grid;
+  gap: clamp(8px, 1.8svh, 18px);
+}
+.loyalty-lifetime {
+  font-size: clamp(24px, 4vw, 40px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-text-primary);
+}
 .loyalty-subtitle {
   font-size: clamp(16px, 2.1vw, 28px);
   color: var(--color-text-secondary);
