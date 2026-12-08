@@ -72,3 +72,7 @@ Use an independent app root at `apps/wrapped`. Automatic Git deployment is disab
 Source reference: `jorphex/yHelper/yearn-wrapped` at `11f65daa98658bfa1bf7e0672e045577dd6f0560`. The source checkout is untouched. Private preview URLs belong in review conversations, never GitHub or pull request descriptions.
 
 The header theme toggle uses yearn.fi’s shared theme colors and saved `yearn-theme` preference. It follows the device theme until a preference is saved; PNG exports use the selected palette.
+
+Wrapped's wallet bundle picker reads and saves the same browser storage format as Yearn Portfolio. Browser storage is
+origin-specific. When the apps use different origins, use **Import a bundle link** with a share link from Yearn
+Portfolio or Wrapped to transfer the bundle.

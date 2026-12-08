@@ -284,8 +284,9 @@ h1 {
   white-space: nowrap;
 }
 .bundle-picker {
-  width: min(calc(100% - 32px), 420px);
+  width: min(calc(100% - 24px), 448px);
   max-height: calc(100svh - 32px);
+  overflow-y: auto;
   margin: auto;
   padding: 20px;
   border: 0;
@@ -308,67 +309,104 @@ h1 {
   font-size: 22px;
 }
 .bundle-picker-heading button {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   font-size: 19px;
 }
-.bundle-picker ul {
+.bundle-editor,
+.bundle-picker-wallets {
+  display: grid;
+  gap: 12px;
+}
+.bundle-picker-field {
   display: grid;
   gap: 6px;
-  margin: 0 0 16px;
+  min-width: 0;
+}
+.bundle-picker-field label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.bundle-picker-row,
+.bundle-picker-actions,
+.bundle-picker-wallets li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bundle-picker-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.bundle-picker-wallets {
+  border-block: 1px solid var(--color-border);
+  padding-block: 12px;
+}
+.bundle-picker-wallets ul {
+  max-height: 180px;
+  overflow: auto;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.bundle-picker li button {
-  display: flex;
+.bundle-picker-wallets li {
   justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--color-app);
-  text-align: left;
+  padding-inline-start: 12px;
+  border-bottom: 1px solid var(--color-border);
 }
-.bundle-picker li button strong {
+.bundle-picker-wallets li span {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.bundle-picker li button span {
-  color: var(--color-text-secondary);
-  white-space: nowrap;
+.bundle-picker-wallets li button {
+  width: 44px;
+  flex-shrink: 0;
 }
-.bundle-picker form {
-  display: grid;
-  gap: 8px;
+.bundle-picker-create {
+  justify-self: start;
 }
 .bundle-picker-hint {
   margin: 0;
   color: var(--color-text-secondary);
+  font-size: 13px;
   line-height: 1.4;
 }
-.bundle-picker-hint a {
-  color: var(--color-primary);
-  text-decoration: underline;
-}
-.bundle-picker :is(input, textarea) {
+.bundle-picker :is(input, select) {
   width: 100%;
+  min-width: 0;
+  min-height: 44px;
   padding: 9px 12px;
-  border: 0;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-app);
   color: inherit;
   font: inherit;
   font-size: 16px;
 }
-.bundle-picker textarea {
-  resize: vertical;
+.bundle-editor button {
+  min-height: 44px;
+  flex-shrink: 0;
 }
-.bundle-picker form button {
-  margin-top: 4px;
+.bundle-editor button:not(.primary) {
+  padding-inline: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-app);
+  font-size: 14px;
+}
+.bundle-editor button:not(.primary):hover:not(:disabled) {
+  background: var(--color-surface-secondary);
+}
+.bundle-editor button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bundle-picker [role="status"] {
+  margin: 0;
+  color: var(--color-text-secondary);
 }
 .bundle-picker [role="alert"] {
   margin: 0;
