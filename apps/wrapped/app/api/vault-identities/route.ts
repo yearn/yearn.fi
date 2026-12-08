@@ -15,7 +15,7 @@ export async function GET(request: Request): Promise<Response> {
       const story = await loadStoredStory(address, request)
       return story
         ? Response.json({ vaults: story.identities }, { headers })
-        : Response.json({ error: 'No indexed Yearn history found for this address.' }, { status: 404, headers })
+        : Response.json({ error: 'No Yearn history found for this address.' }, { status: 404, headers })
     }
     const recap = await fetchRecap(address, request.signal)
     return Response.json(await loadVaultIdentities(recap.vaults, request.signal), { headers })

@@ -31,7 +31,7 @@ export async function fetchRecap(
     const status = [400, 404, 429, 503].includes(response.status) ? response.status : 502
     throw new RecapError(
       status === 404
-        ? 'No indexed Yearn history found for this address.'
+        ? 'No Yearn history found for this address.'
         : 'Yearn history is temporarily unavailable. Please try again.',
       status
     )

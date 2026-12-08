@@ -202,7 +202,7 @@ export function PerformanceTimeline({
               : tokenSymbol
                 ? `${tokenSymbol} balance over time. Hover, tap or use arrow keys to inspect balances.`
                 : vaultMetric === 'pps'
-                  ? 'Vault price per share indexed to 100, during held periods'
+                  ? 'Vault price per share rebased to 100, during held periods'
                   : isEarnings
                     ? 'Cumulative vault earnings in USD. Hover or tap to inspect earnings. Use arrow keys when focused.'
                     : interactive

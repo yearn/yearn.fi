@@ -31,7 +31,7 @@ export function StoryChart({ points, kind }: { points: TChartPoint[]; kind: 'bar
       <figcaption>
         <span>{geometry.first}</span>
         <span>
-          {kind === 'line' ? `Index · ${geometry.min.toFixed(1)}–${geometry.max.toFixed(1)}` : 'Indexed events · UTC'}
+          {kind === 'line' ? `Index · ${geometry.min.toFixed(1)}–${geometry.max.toFixed(1)}` : 'Events · UTC'}
         </span>
         <span>{geometry.last}</span>
       </figcaption>

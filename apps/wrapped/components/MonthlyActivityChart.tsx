@@ -21,11 +21,11 @@ export function MonthlyActivityChart({
       bars={months.map(({ month, count, byType, partial }) => ({
         key: month,
         label: monthName(month, 'short'),
-        description: `${monthName(month, 'long')} ${month.slice(0, 4)}, ${count} indexed events${partial ? ', month to date' : ''}`,
+        description: `${monthName(month, 'long')} ${month.slice(0, 4)}, ${count} events${partial ? ', month to date' : ''}`,
         count,
         byType
       }))}
-      label={showBreakdown ? 'Monthly indexed events by type' : 'Monthly indexed events, not unique transactions'}
+      label={showBreakdown ? 'Monthly events by type' : 'Monthly events, not unique transactions'}
       caption="Monthly activity"
       showBreakdown={showBreakdown}
       details={(active) => {
@@ -46,7 +46,7 @@ export function MonthlyActivityChart({
           coverage: selected ? (selected.partial ? 'Month to date' : 'Full calendar month') : undefined,
           stats: [
             {
-              label: 'Indexed events',
+              label: 'Events',
               color: showBreakdown ? undefined : activityTypes[0].color,
               value: formatNumber(selectedCount)
             },

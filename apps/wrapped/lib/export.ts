@@ -283,8 +283,8 @@ export async function renderCard(
     ctx.fillText(
       card.chartKind === 'bars'
         ? card.localHours
-          ? 'Indexed events · Local time'
-          : 'Indexed events · UTC'
+          ? 'Events · Local time'
+          : 'Events · UTC'
         : isBalanceCard(card.id)
           ? 'Balance · USD'
           : `Index · ${geometry.min.toFixed(1)}–${geometry.max.toFixed(1)}`,

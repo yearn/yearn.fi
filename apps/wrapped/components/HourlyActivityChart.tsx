@@ -29,11 +29,11 @@ export function HourlyActivityChart({
       bars={counts.map((count, hour) => ({
         key: String(hour),
         label: formatActivityHour(hour),
-        description: `${hourRange(hour)} local time, ${count} indexed events`,
+        description: `${hourRange(hour)} local time, ${count} events`,
         count,
         byType: byType?.[hour]
       }))}
-      label={showBreakdown ? 'Indexed events by local hour and type' : 'Indexed events by local hour'}
+      label={showBreakdown ? 'Events by local hour and type' : 'Events by local hour'}
       caption="Hourly activity"
       frequency="hourly"
       showBreakdown={showBreakdown}
@@ -50,7 +50,7 @@ export function HourlyActivityChart({
           coverage: showBreakdown ? (byType ? zoneLabel : 'Activity types unavailable') : undefined,
           stats: [
             {
-              label: 'Indexed events',
+              label: 'Events',
               color: showBreakdown ? undefined : activityTypes[0].color,
               value: formatNumber(count)
             },
