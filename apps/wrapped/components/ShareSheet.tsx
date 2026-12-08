@@ -1,4 +1,5 @@
 'use client'
+import { xShareUrl } from '@wrapped/lib/shareLayout'
 import { useEffect, useRef, useState } from 'react'
 
 const actionIcons = {
@@ -98,10 +99,7 @@ export function ShareSheet({
   }, [filePromise])
   const link = new URL(window.location.href)
   link.searchParams.set('card', cardId)
-  const x = new URL('https://x.com/intent/post')
   const fc = new URL('https://warpcast.com/~/compose')
-  x.searchParams.set('text', 'My Yearn Wrapped')
-  x.searchParams.set('url', link.href)
   fc.searchParams.set('text', 'My Yearn Wrapped')
   fc.searchParams.append('embeds[]', link.href)
   const native = file && { files: [file], title: 'Yearn Wrapped', ...(bundle ? {} : { url: link.href }) }

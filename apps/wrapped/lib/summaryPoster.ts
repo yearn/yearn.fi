@@ -8,7 +8,7 @@ export async function fetchSummaryArtwork(path: string, signal?: AbortSignal): P
   return response.text()
 }
 
-export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' = 'slide', artwork?: string): string {
+export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' = 'slide', artwork?: string, walletLabel?: string): string {
   const height = format === 'og' ? 630 : 900
   const width = (1200 * 600) / height
   const cellWidth = (width - 90) / Math.max(card.facts.length, 1)
@@ -38,6 +38,7 @@ export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' 
     ${region(
       'YMin',
       `<text x="45" y="72" font-size="36" font-weight="700" letter-spacing="-2">${escapeText(card.title)}</text>
+      ${format === 'og' && walletLabel ? `<text x="45" y="119" font-size="26" fill-opacity=".88">${escapeText(walletLabel)}</text>` : ''}
       <text x="${width - 45}" y="70" text-anchor="end" font-size="22"
         paint-order="stroke" stroke="#0657F9" stroke-width="3" stroke-linejoin="round">${escapeText(card.note)}</text>`
     )}

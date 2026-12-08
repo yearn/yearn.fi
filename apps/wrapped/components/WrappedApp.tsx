@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
+import { SummaryShare } from '@wrapped/components/SummaryShare'
 import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import {
@@ -140,8 +141,11 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     vaultData?.bundleFacts
   )
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData), [payload, vaultData])
-  const cardParam = useSearchParams().get('card')
-  const requestedCard = cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
+  const searchParams = useSearchParams()
+  const cardParam = searchParams.get('card')
+  const sharedLayout = cardParam === 'summary' ? searchParams.get('poster') : null
+  const requestedCard =
+    cardParam === 'summary-overview' ? 'summary' : cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
   const requestedHourly = requestedCard !== null && isHourlyActivityCard(requestedCard)
   const [active, setActive] = useState(() =>
     Math.max(
@@ -150,7 +154,9 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     )
   )
   const [shareFile, setShareFile] = useState<Promise<File> | null>(null)
-  const exporting = shareFile !== null
+  const [builderOpen, setBuilderOpen] = useState(sharedLayout !== null)
+  const [posterLayout, setPosterLayout] = useState(sharedLayout)
+  const exporting = shareFile !== null || builderOpen
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
   const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
@@ -173,7 +179,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     const root = story.current
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('.coverage')) return
+      if (event.target instanceof Element && event.target.closest('.coverage, .share-builder')) return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
       if (canScrollWithin(event.target instanceof Element ? event.target : null, root, delta)) {
@@ -214,10 +220,14 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     return () => document.removeEventListener('keydown', handler)
   }, [cards.length])
   const bundle = Boolean(payload.addresses?.length)
-  const isLastSlide = active === cards.length - 1
   const shareCard = bundle || card.id === 'identity' ? cards[cards.length - 1]! : card
-  const shareLabel = bundle || isLastSlide ? 'Share summary' : 'Share'
+  const shareLabel = bundle ? 'Share summary' : 'Share'
   const openShare = () => {
+    if (shareCard.id === 'summary') {
+      setActive(cards.length - 1)
+      setBuilderOpen(true)
+      return
+    }
     const layers =
       shareCard.id === 'return-breakdown'
         ? breakdown
@@ -351,7 +361,20 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
             data-card={card.id}
             aria-label={`Card ${active + 1} of ${cards.length}`}
           >
-            {visual ? (
+            {card.id === 'summary' ? (
+              <SummaryShare
+                cards={cards}
+                payload={payload}
+                identities={vaultData?.identities}
+                name={name}
+                isDemo={false}
+                sharedLayout={posterLayout}
+                onLayoutChange={setPosterLayout}
+                open={builderOpen}
+                onOpen={() => setBuilderOpen(true)}
+                onClose={() => setBuilderOpen(false)}
+              />
+            ) : visual ? (
               <StoryVisualSlide
                 card={card}
                 payload={payload}
@@ -424,8 +447,9 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
               </button>
             ))}
         </nav>
+        {card.id !== 'summary' && (
         <button
-          className={isLastSlide ? 'share-trigger share-trigger-final' : 'share-trigger'}
+          className="share-trigger"
           type="button"
           aria-label={shareLabel}
           aria-haspopup="dialog"
@@ -447,6 +471,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
             <path d="M12 15V3m-4 4 4-4 4 4M7 10H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
           </svg>
         </button>
+        )}
       </footer>
       {shareFile && (
         <ShareSheet filePromise={shareFile} cardId={shareCard.id} bundle={bundle} onClose={() => setShareFile(null)} />

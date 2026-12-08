@@ -1,0 +1,107 @@
+import { buildCards } from '@wrapped/lib/cards'
+import { demo } from '@wrapped/test/fixtures/recap'
+import { shareStats } from '@wrapped/lib/shareStats'
+import { describe, expect, it } from 'vitest'
+
+describe('Wrapped share stats', () => {
+  it('keeps the headline stats first and offers both vault winners at their recap precision', () => {
+    expect(shareStats(buildCards(demo), demo, [], true)).toEqual([
+      { id: 'portfolio-return', label: 'Portfolio return', value: '+7.42%' },
+      { id: 'vault-earnings', label: 'Vault earnings', value: '$184.75' },
+      { id: 'longest-hold', label: 'Longest hold', value: '320 days' },
+      {
+        id: 'best-vault-return',
+        label: 'Best vault by return',
+        value: '+11.80%',
+        detail: 'WETH',
+        vault: { logo: '/landing-orbit/eth.png', symbol: 'WETH' }
+      },
+      {
+        id: 'top-vault-earnings',
+        label: 'Best vault by USD earnings',
+        value: '$105.24',
+        detail: 'USDC',
+        vault: { logo: '/landing-orbit/usdc.png', symbol: 'USDC' }
+      }
+    ])
+  })
+
+  it('uses the matching vault identity for its display name and logo', () => {
+    const { chainId, address } = demo.highlights!.vaultResults!.pps.winner!
+    const matching = {
+      chainId,
+      address,
+      name: 'Wrapped Ether',
+      assetSymbol: 'WETH',
+      logo: '/matching.png',
+      chainLogo: '/base.png'
+    }
+    const stats = shareStats(buildCards(demo), demo, [{ ...matching, chainId: 1, logo: '/other.png' }, matching])
+    expect(stats.find(({ id }) => id === 'best-vault-return')).toMatchObject({
+      detail: 'Wrapped Ether',
+      vault: { logo: '/matching.png', symbol: 'WETH' }
+    })
+  })
+
+  it('describes coverage limits on the poster', () => {
+    const results = demo.highlights!.vaultResults!
+    const payload = {
+      ...demo,
+      highlights: {
+        ...demo.highlights!,
+        vaultResults: { ...results, earnings: { ...results.earnings, covered: 1 } }
+      },
+      return: {
+        ...demo.return,
+        pct: null,
+        isComplete: false,
+        partial: { pct: 4.33, points: demo.return.points }
+      }
+    }
+    const stats = shareStats(buildCards(payload), payload)
+    expect(stats).toContainEqual({ id: 'portfolio-return', label: 'Return on covered vaults', value: '+4.33%' })
+    expect(stats).toContainEqual({ id: 'vault-earnings', label: 'Known vault earnings', value: '$184.75' })
+  })
+
+  it('uses vault count when earnings are unavailable', () => {
+    const payload = { ...demo, highlights: { ...demo.highlights!, vaultResults: undefined } }
+    const stats = shareStats(buildCards(payload), payload)
+    expect(stats.map(({ id }) => id)).toEqual(['portfolio-return', 'longest-hold', 'vaults-held'])
+    expect(stats).toContainEqual({ id: 'vaults-held', label: 'Vaults held', value: '3' })
+  })
+
+  it('omits the USD earnings option when no vault has a dollar earnings result', () => {
+    const results = demo.highlights!.vaultResults!
+    const payload = {
+      ...demo,
+      highlights: {
+        ...demo.highlights!,
+        vaultResults: { ...results, earnings: { ...results.earnings, winner: null } }
+      }
+    }
+    const stats = shareStats(buildCards(payload), payload)
+    expect(stats).toContainEqual({
+      id: 'best-vault-return',
+      label: 'Best vault by return',
+      value: '+11.80%',
+      detail: 'WETH',
+      vault: { logo: null, symbol: 'WETH' }
+    })
+    expect(stats.some(({ id }) => id === 'top-vault-earnings')).toBe(false)
+  })
+
+  it('uses governance activity for governance-only recaps', () => {
+    const governance = { symbols: ['stYFI'], snapshots: [], rewards: 2, rewardSharePriceUsd: 10, ballots: [] }
+    const payload = {
+      ...demo,
+      vaults: [],
+      activity: { ...demo.activity, monthly: [] },
+      highlights: { ...demo.highlights!, governance }
+    }
+    expect(shareStats(buildCards(payload), payload).map(({ id }) => id)).toEqual([
+      'governance-positions',
+      'governance-rewards',
+      'governance-votes'
+    ])
+  })
+})

@@ -1,0 +1,311 @@
+.slide.slide-visual[data-card="summary"] {
+  --story-heading-lines: 1;
+  padding-top: clamp(12px, 3svh, 32px);
+}
+
+.bento-summary {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: clamp(8px, 2svh, 16px);
+  min-width: 0;
+  min-height: 0;
+}
+
+.bento-summary-canvas {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: min(100%, 480px);
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+}
+
+.bento-share-trigger {
+  width: min(100%, 320px);
+  min-height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--color-primary);
+  color: white;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+dialog.share-builder {
+  inset: 0;
+  width: min(calc(100% - 24px), 880px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 24px 72px #0005;
+}
+
+dialog.share-builder[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  animation: bento-dialog-in 180ms ease-out both;
+}
+
+.share-builder::backdrop {
+  background: #060e1db3;
+}
+
+.share-builder-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px clamp(14px, 3vw, 24px);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.share-builder-header h2 {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+
+.share-builder-close {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  color: var(--color-text-primary);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.share-builder-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 3vw, 28px);
+  min-height: 0;
+  padding: 16px clamp(14px, 3vw, 24px) 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-builder-preview {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  margin: 0;
+  background: var(--color-surface);
+}
+
+.share-builder-preview :is(img, .bento-image-placeholder) {
+  display: block;
+  width: min(100%, 360px, 52dvh);
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+
+.bento-image-placeholder {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+}
+
+.share-builder-preview img {
+  background: var(--color-primary);
+}
+
+.bento-summary-canvas[aria-busy="true"],
+.share-builder-preview[aria-busy="true"] img {
+  filter: blur(5px);
+  clip-path: inset(0);
+}
+
+.share-builder-controls {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.share-builder-section {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.share-builder-section :is(legend, h3) {
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.share-builder-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.share-builder-toggles label {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.share-builder-toggles input {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.share-builder-stat-toggles {
+  display: grid;
+}
+
+.share-builder-stat-toggles label + label {
+  border-top: 1px solid var(--color-border);
+}
+
+.share-builder-stat-toggles label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-builder-stat-detail {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.share-builder-stat-toggles strong {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+.share-builder-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px clamp(14px, 3vw, 24px);
+  border-top: 1px solid var(--color-border);
+}
+
+.share-builder-actions :is(button, a) {
+  display: inline-flex;
+  min-height: 44px;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.share-builder-x-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: currentColor;
+  mask: url("/x-logo.svg") center / contain no-repeat;
+}
+
+.share-builder-actions .share-builder-primary {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: white;
+}
+
+.share-builder-actions [aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.share-builder-manual-link {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.share-builder-manual-link input {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+:is(.bento-share-trigger, .share-builder-close, .share-builder-actions :is(button, a)):hover:not(:disabled) {
+  filter: brightness(0.91);
+}
+
+@keyframes bento-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .share-builder-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 0;
+  }
+
+  .share-builder-preview {
+    padding-block: 12px;
+  }
+
+  .share-builder-preview :is(img, .bento-image-placeholder) {
+    width: min(100%, 266px, 36dvh);
+  }
+
+  .share-builder-actions :is(button, a) {
+    flex: 1;
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 420px) {
+  .share-builder-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .share-builder-actions .share-builder-primary {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.share-builder[open] {
+    animation: none;
+  }
+}

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { buildCards } from '@wrapped/lib/cards'
+import { buildCards, shortAddress } from '@wrapped/lib/cards'
 import { checkRecapHistory } from '@wrapped/lib/storyData'
 import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
 import { fetchRecap } from '@wrapped/server/recap'
@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ addr
     const artwork = summary.summaryPersona
       ? await readFile(join(process.cwd(), 'public', summary.summaryPersona.art), 'utf8').catch(() => undefined)
       : undefined
-    const png = await sharp(Buffer.from(summaryPosterSvg(summary, 'og', artwork)))
+    const png = await sharp(Buffer.from(summaryPosterSvg(summary, 'og', artwork, shortAddress(recap.address))))
       .png()
       .toBuffer()
     return new Response(new Uint8Array(png), {
