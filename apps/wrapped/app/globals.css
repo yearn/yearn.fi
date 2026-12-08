@@ -56,6 +56,9 @@ body {
   color: var(--color-text-primary);
   font-family: Aeonik, Arial, sans-serif;
 }
+:root[data-theme]:not([data-theme="light"]) body {
+  background-color: #1a1a1a;
+}
 button,
 input {
   font: inherit;
@@ -83,8 +86,13 @@ a {
   background: transparent;
 }
 .wrapped-shell {
+  --wrapped-background-glow: radial-gradient(ellipse at 80% 25%, var(--wrapped-glow) 0%, transparent 48%);
   min-height: 100svh;
-  background: radial-gradient(ellipse at 80% 25%, var(--wrapped-glow) 0%, transparent 48%);
+  background-image: var(--wrapped-background-glow);
+}
+:root[data-theme]:not([data-theme="light"]) .wrapped-shell {
+  background-image: url("/wrapped-gradient-noise.svg"), var(--wrapped-background-glow);
+  background-repeat: repeat, no-repeat;
 }
 .landing {
   min-height: calc(100svh - var(--header-height));
