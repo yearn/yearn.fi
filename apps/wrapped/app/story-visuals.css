@@ -902,6 +902,7 @@
 
 .early-vault-comparison {
   display: grid;
+  row-gap: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .early-vault-comparison {
