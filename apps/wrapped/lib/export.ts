@@ -152,15 +152,42 @@ export async function renderCard(
   canvas.height = 1200
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Image export is unavailable in this browser.')
+  const png = () =>
+    new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create image.'))), 'image/png')
+    )
+  if (card.personaArt) {
+    canvas.height = 1500
+    const art = new Image()
+    const logo = new Image()
+    art.src = card.personaArt
+    logo.src = '/yearn-wrapped-lockup.svg'
+    await Promise.all([art.decode(), logo.decode()])
+    ctx.drawImage(art, 0, 0, 1200, 1500)
+    ctx.drawImage(logo, 96, 120, 360, 47)
+    ctx.fillStyle = '#fff'
+    if (isDemo) {
+      ctx.font = '700 34px Aeonik'
+      ctx.fillText('Demo', 96, 932)
+    }
+    ctx.font = '700 126px Aeonik'
+    ctx.fillText(card.value, 96, 1075, 1008)
+    ctx.font = '46px Aeonik'
+    ctx.fillText(card.line, 96, 1175, 1008)
+    ctx.fillStyle = '#dceaff'
+    ctx.font = '40px Aeonik'
+    textLines(ctx, card.note, 1008).forEach((line, index) => {
+      ctx.fillText(line, 96, 1260 + index * 46)
+    })
+    return png()
+  }
   if (card.id === 'summary') {
     canvas.height = 900
     const poster = new Image()
     poster.src = summaryPoster(card, isDemo)
     await poster.decode()
     ctx.drawImage(poster, 0, 0)
-    return new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create image.'))), 'image/png')
-    )
+    return png()
   }
   const styles = getComputedStyle(document.documentElement)
   const isLight = document.documentElement.dataset.theme === 'light'
@@ -292,7 +319,5 @@ export async function renderCard(
   })
   ctx.font = '20px AeonikMono'
   ctx.fillText(isDemo ? 'FICTIONAL DEMO · 2026' : 'YEAR IN REVIEW · 2026', 600, 1150)
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not create image.'))), 'image/png')
-  )
+  return png()
 }

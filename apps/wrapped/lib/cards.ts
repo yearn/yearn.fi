@@ -1,6 +1,14 @@
 import { chainHoldings } from '@wrapped/lib/chainHoldings'
-import { dollars, governanceRewardUsd, isDormantStory, longestHold, snapshotLoyalty } from '@wrapped/lib/highlights'
+import {
+  dollars,
+  governanceRewardUsd,
+  isDormantStory,
+  longestHold,
+  periodDays,
+  snapshotLoyalty
+} from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
+import { walletPersona } from '@wrapped/lib/persona'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type {
@@ -34,6 +42,7 @@ export type TCard = {
   earlyVault?: { vault: TVaultIdentity; percent: number | null }
   annualizedPct?: number
   earningsUsd?: number
+  personaArt?: string
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
@@ -55,7 +64,8 @@ export function buildCards(
   balance: TLivePerformance['balance'] = [],
   identities: TVaultIdentity[] = [],
   snapshot?: TSnapshotStory,
-  bundleFacts?: TBundleRecapFacts
+  bundleFacts?: TBundleRecapFacts,
+  { forPublicImage = false }: { forPublicImage?: boolean } = {}
 ): TCard[] {
   const savedLoyalty = snapshotLoyalty(snapshot)
   const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
@@ -252,9 +262,7 @@ export function buildCards(
             loyalty: {
               vault: longestVault,
               days: hold,
-              period: lifetimeHold
-                ? undefined
-                : Math.max(1, 1 + (Date.parse(payload.period.end) - Date.parse(payload.period.start)) / 86_400_000)
+              period: lifetimeHold ? undefined : periodDays(payload.period)
             }
           }
         ]
@@ -342,7 +350,7 @@ export function buildCards(
   ]
   const governanceOnly = governance && !totalEvents && !payload.vaults.length
   const vaultCount = payload.vaults.length
-  const hasEarnings = !governanceOnly && earningsUsd !== null
+  const hasEarnings = !governanceOnly && !forPublicImage && earningsUsd !== null
   const summary: TCard = {
     ...common,
     id: 'summary',
@@ -358,7 +366,7 @@ export function buildCards(
           : 'vaults held',
     facts: governanceOnly
       ? [
-          ...(rewardUsd === null ? [] : [{ label: 'Governance rewards', value: dollars(rewardUsd) }]),
+          ...(rewardUsd === null || forPublicImage ? [] : [{ label: 'Governance rewards', value: dollars(rewardUsd) }]),
           ...(governance.ballots === null ? [] : [{ label: 'Ballots cast', value: String(governance.ballots.length) }])
         ]
       : [
@@ -376,7 +384,17 @@ export function buildCards(
           ...(hold > 0 ? [{ label: 'Longest hold', value: hold + (hold === 1 ? ' day' : ' days') }] : [])
         ]
   }
-  if (governanceOnly) return [cards[0]!, ...governanceSlides, summary]
+  const persona = walletPersona(payload, identities, snapshot, bundleFacts?.earlyVault)
+  const personaCard: TCard = {
+    ...common,
+    id: 'persona',
+    title: 'Your Yearn personality',
+    value: persona.name,
+    line: persona.line,
+    note: persona.reason,
+    personaArt: persona.art
+  }
+  if (governanceOnly) return [cards[0]!, ...governanceSlides, personaCard, summary]
   const year = bundleFacts?.yearnYear ?? (dormant ? facts?.yearnYear : null)
   const snapshotCards = year?.activeWallets
     ? [
@@ -390,5 +408,5 @@ export function buildCards(
         }
       ]
     : []
-  return [cards[0]!, ...snapshotCards, ...cards.slice(1), summary]
+  return [cards[0]!, ...snapshotCards, ...cards.slice(1), personaCard, summary]
 }

@@ -562,6 +562,70 @@
   line-height: 1;
 }
 
+.slide.slide-visual[data-card="persona"] {
+  container-type: size;
+  grid-template-rows: minmax(0, 1fr);
+  padding-block: 0;
+}
+.persona-poster {
+  position: relative;
+  place-self: center;
+  container-type: inline-size;
+  isolation: isolate;
+  width: min(100cqw, 80cqh);
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: #0657f9;
+  color: #fff;
+  text-align: left;
+}
+.persona-poster-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.persona-poster-brand {
+  position: absolute;
+  top: 8%;
+  left: 8%;
+  width: 30%;
+  height: auto;
+}
+.persona-poster-copy {
+  position: absolute;
+  inset-inline: 8%;
+  bottom: 9%;
+  display: grid;
+  gap: clamp(7px, 2cqw, 14px);
+}
+.persona-poster-copy h1,
+.persona-poster-copy p {
+  margin: 0;
+  color: inherit;
+}
+.persona-poster-copy h1 {
+  font-size: clamp(26px, 10.5cqw, 72px);
+  line-height: 1;
+  letter-spacing: -0.055em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.persona-poster-copy p {
+  font-size: clamp(14px, 3.8cqw, 25px);
+  line-height: 1.2;
+}
+.persona-poster-copy .persona-poster-reason {
+  color: #dceaff;
+  font-size: clamp(12px, 3.4cqw, 21px);
+  line-height: 1.3;
+}
+.persona-poster-copy .persona-poster-label {
+  font-size: clamp(11px, 2.8cqw, 17px);
+  font-weight: 700;
+}
+
 .summary-typemark {
   display: inline-block;
   /* The lowercase letters occupy 130 of the SVG’s 221 vertical units. */

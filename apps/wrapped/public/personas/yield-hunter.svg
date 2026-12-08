@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1500">
+  <rect width="1200" height="1500" fill="#0657F9"/>
+  <g fill="#BCD9FF">
+    <path fill-opacity=".08" d="M230 754 L347 695 460 649 542 603 619 556 680 532 735 526 804 530 852 520 910 529 998 496 1064 511 1141 469 1220 479 V558 L1102 569 1003 603 911 594 748 625 603 634 514 675 390 708 Z"/>
+    <path fill-opacity=".052" d="M347 695 L619 556 684 570 735 526 804 530 748 625 603 634 514 675 Z"/>
+    <path fill-opacity=".048" d="M804 530 L852 520 910 529 998 496 1064 511 1220 479 V529 L1100 552 1003 583 911 574 871 551 Z"/>
+  </g>
+  <g fill="none" stroke="#FFF" stroke-opacity=".20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M230 754 L347 695 460 649 542 603 619 556 680 532 735 526 804 530 852 520 910 529 998 496 1064 511 1141 469 1220 479" stroke-width="2.5"/>
+    <path d="M619 556 L684 570 735 526 M804 530 L871 551 911 574 M998 496 L1003 583 1064 511" stroke-width="1.7"/>
+  </g>
+  <g fill="#BCD9FF" fill-opacity=".47">
+    <path d="M535 342 Q536 346 540 347 Q536 348 535 352 Q534 348 530 347 Q534 346 535 342 Z M672 224 Q673 228 677 229 Q673 230 672 234 Q671 230 667 229 Q671 228 672 224 Z M776 127 Q777 133 783 134 Q777 135 776 141 Q775 135 769 134 Q775 133 776 127 Z M905 108 Q906 111 909 112 Q906 113 905 116 Q904 113 901 112 Q904 111 905 108 Z M1122 119 Q1123 124 1128 125 Q1123 126 1122 131 Q1121 126 1116 125 Q1121 124 1122 119 Z M1106 293 Q1107 297 1111 298 Q1107 299 1106 303 Q1105 299 1101 298 Q1105 297 1106 293 Z M555 451 Q556 454 559 455 Q556 456 555 459 Q554 456 551 455 Q554 454 555 451 Z"/>
+    <circle cx="595" cy="279" r="2.3"/>
+    <circle cx="717" cy="180" r="2.6"/>
+    <circle cx="832" cy="200" r="2.1"/>
+    <circle cx="964" cy="318" r="2.3"/>
+    <circle cx="1079" cy="227" r="2.1"/>
+    <circle cx="1151" cy="333" r="2.2"/>
+  </g>
+  <g fill="none" stroke="#FFF" stroke-width="3.5" stroke-opacity=".28"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M765 357 V394 L680 532 M765 394 L772 550 M765 394 L852 521"/>
+    <g transform="translate(756 344) rotate(-33)">
+      <path fill="#659FFF" d="M-106 -8 H-129 V8 H-106 Z"/>
+      <path fill="#BCD9FF" d="M-106 -12 L112 -20 V20 L-106 12 Z"/>
+      <path d="M92 -19 V19"/>
+      <ellipse cx="112" rx="7" ry="20" fill="#82B3FF"/>
+      <path d="M126 0 H270" stroke-dasharray=".1 12.9"/>
+      <g transform="translate(315) rotate(33)">
+        <circle r="44" stroke="#BCD9FF"/>
+        <path fill="#FFF" stroke="none" d="
+          M0 -33 Q4 -4 33 0 Q4 4 0 33 Q-4 4 -33 0 Q-4 -4 0 -33 Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

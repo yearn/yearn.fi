@@ -9,12 +9,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ addr
   const { address } = await params
   if (!/^0x[a-fA-F0-9]{40}$/.test(address)) return new Response(null, { status: 400 })
   try {
-    const recap = usesStoredRecaps()
-      ? (await loadStoredStory(address, request))?.payload
-      : await fetchRecap(address, request.signal, undefined, true)
+    const stored = usesStoredRecaps()
+    const story = stored ? await loadStoredStory(address, request) : undefined
+    const recap = stored ? story?.payload : await fetchRecap(address, request.signal, undefined, true)
     if (!recap) throw Error('No indexed Yearn history found for this address')
     checkRecapHistory(recap)
-    const summary = buildCards(recap).find((card) => card.id === 'summary')
+    const summary = buildCards(
+      recap,
+      undefined,
+      false,
+      undefined,
+      [],
+      story?.identities,
+      story?.snapshotStory,
+      undefined,
+      { forPublicImage: true }
+    ).find((card) => card.id === 'summary')
     if (!summary) throw new Error('Missing summary')
     const png = await sharp(Buffer.from(summaryPosterSvg(summary, false, 'og')))
       .png()

@@ -1,5 +1,8 @@
 import type { TRecapStory, TSnapshotStory, TWrapped } from '@yearn/wrapped-contract'
 
+export const periodDays = ({ start, end }: TWrapped['period']) =>
+  Math.max(1, 1 + (Date.parse(end) - Date.parse(start)) / 86_400_000)
+
 export function longestHold(vaults: TWrapped['vaults']) {
   return vaults.filter((vault) => vault.isComplete).toSorted((a, b) => b.longestStreakDays - a.longestStreakDays)[0]
 }

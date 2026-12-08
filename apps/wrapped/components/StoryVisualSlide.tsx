@@ -15,6 +15,7 @@ import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfol
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import { summaryPoster } from '@wrapped/lib/summaryPoster'
 import type { TWrapped } from '@yearn/wrapped-contract'
+import Image from 'next/image'
 import { useRef } from 'react'
 
 export function StoryVisualSlide({
@@ -56,6 +57,26 @@ export function StoryVisualSlide({
           />
         </picture>
       </>
+    )
+  if (card.personaArt)
+    return (
+      <div className="persona-poster">
+        <Image className="persona-poster-art" src={card.personaArt} alt="" width={1200} height={1500} unoptimized />
+        <Image
+          className="persona-poster-brand"
+          src="/yearn-wrapped-lockup.svg"
+          alt="Yearn Wrapped"
+          width={828}
+          height={107}
+          unoptimized
+        />
+        <div className="persona-poster-copy">
+          {isDemo && <p className="persona-poster-label">Demo</p>}
+          <h1>{card.value}</h1>
+          <p>{card.line}</p>
+          <p className="persona-poster-reason">{card.note}</p>
+        </div>
+      </div>
     )
   if (card.earlyVault)
     return (

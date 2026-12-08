@@ -2,8 +2,138 @@ import { buildCards, isHourlyActivityCard } from '@wrapped/lib/cards'
 import { chartGeometry } from '@wrapped/lib/chart'
 import { demo, demoLocalActivityHours } from '@wrapped/lib/demo'
 import { renderCard } from '@wrapped/lib/export'
-import { parseWrapped } from '@yearn/wrapped-contract'
+import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
+import { parseWrapped, type TRecapPresentation, type TSnapshotStory } from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
+
+const snapshotWith = (comparisons: TRecapPresentation['comparisons'], dust = false): TSnapshotStory => ({
+  insights: { population: 1000, dust, comparisonEligible: !dust, lines: [] },
+  presentation: {
+    comparisons,
+    utcPersona: 'Yearn Explorer',
+    longestHold: null,
+    yearsRunning: 0,
+    monthStreak: 0,
+    heldFullPeriod: false,
+    neverWithdrew: false,
+    retiredVault: null
+  },
+  story: {
+    ownMoves: 5,
+    firstDeposit: null,
+    earlyVaults: [],
+    retiredVaults: [],
+    longestHoldVault: null,
+    missed: null,
+    yearnYear: null
+  }
+})
+
+const summary = (snapshot?: TSnapshotStory, forPublicImage = false, payload = demo) =>
+  buildCards(payload, undefined, false, undefined, [], [], snapshot, undefined, { forPublicImage }).at(-1)!
+
+describe('Wrapped summary', () => {
+  it('uses the earnings summary for wallets with saved comparisons', () => {
+    const snapshot = snapshotWith({
+      growth: { kind: 'rank', metric: 'return_pct', value: 12.34, beaten: 98, population: 100, share: 0.02 }
+    })
+    expect(summary(snapshot)).toEqual(summary())
+    expect(summary(snapshot)).toMatchObject({ value: '$184.75', line: 'in vault earnings' })
+  })
+
+  it('uses a dollar-free summary for public previews', () => {
+    const governance = { symbols: ['stYFI'], snapshots: [], rewards: 2, rewardSharePriceUsd: 10, ballots: [] }
+    const governanceOnly = {
+      ...demo,
+      vaults: [],
+      activity: { ...demo.activity, monthly: [] },
+      highlights: { ...demo.highlights!, governance }
+    }
+    expect(summary(undefined, true)).toMatchObject({ value: '3', line: 'vaults held' })
+    const publicCards = [summary(undefined, true), summary(undefined, true, governanceOnly)]
+    publicCards.forEach((card) => {
+      expect(summaryPosterSvg(card, false, 'og')).not.toContain('$')
+    })
+  })
+})
+
+describe('Wrapped personalities', () => {
+  it.each([
+    ['Active Allocator', 'active-allocator'],
+    ['Yield Hunter', 'yield-hunter'],
+    ['Early Adopter', 'early-adopter'],
+    ['Chain Hopper', 'chain-hopper'],
+    ['Vault Collector', 'vault-collector'],
+    ['Steady Stacker', 'steady-stacker'],
+    ['In & Out', 'in-n-out'],
+    ['Diamond Hands', 'diamond-hands'],
+    ['Stable Farmer', 'stable-farmer'],
+    ['Yearn OG', 'yearn-og'],
+    ['Set & Forget', 'set-and-forget'],
+    ['Yearn Explorer', 'explorer']
+  ])('shows the saved %s personality without a comparison', (name, art) => {
+    const snapshot = snapshotWith({}, true)
+    const saved = { ...snapshot, presentation: { ...snapshot.presentation, utcPersona: name } }
+    const cards = buildCards(demo, undefined, false, undefined, [], [], saved)
+    expect(cards.at(-2)).toMatchObject({
+      id: 'persona',
+      value: name,
+      personaArt: `/personas/${art}.svg`,
+      note: expect.any(String)
+    })
+    expect(cards.at(-1)?.id).toBe('summary')
+  })
+
+  it.each([
+    [22, '22'],
+    [40, '40+']
+  ])('explains an Active Allocator with %s deposits and withdrawals', (count, label) => {
+    const payload = { ...demo, activity: { ...demo.activity, deposits: count, withdrawals: 0 } }
+    expect(buildCards(payload).at(-2)?.note).toBe(`You made ${label} deposits and withdrawals this year.`)
+  })
+
+  it('describes an early deposit that beat exactly half of depositors', () => {
+    const snapshot = snapshotWith({})
+    const saved: TSnapshotStory = {
+      ...snapshot,
+      presentation: { ...snapshot.presentation, utcPersona: 'Early Adopter' },
+      story: {
+        ...snapshot.story,
+        earlyVaults: [{ ...demo.vaults[0]!, launchedAt: Date.UTC(2026, 0, 1) / 1000, day: 15, depositedAfter: 0.5 }]
+      }
+    }
+    expect(buildCards(demo, undefined, false, undefined, [], [], saved).at(-2)?.note).toBe(
+      'You got into a vault in its first days, before half of its depositors.'
+    )
+  })
+
+  it('describes an In & Out wallet that only transferred shares', () => {
+    const payload = {
+      ...demo,
+      vaults: demo.vaults.map((vault) => ({ ...vault, stillHolding: false })),
+      activity: { ...demo.activity, monthly: [], deposits: 0, withdrawals: 0, transfers: 1 }
+    }
+    expect(buildCards(payload).at(-2)).toMatchObject({
+      value: 'In & Out',
+      line: 'On your terms.',
+      note: 'You had vault activity this year and no vault shares recorded at the cutoff.'
+    })
+  })
+
+  it('classifies live and pooled activity and has a fallback for sparse histories', () => {
+    const payload = { ...demo, activity: { ...demo.activity, deposits: 20 } }
+    const bundle = { ...payload, addresses: [demo.address, '0x' + 'b'.repeat(40)] }
+    expect(buildCards(payload).at(-2)?.value).toBe('Active Allocator')
+    expect(buildCards(bundle).at(-2)?.value).toBe('Active Allocator')
+    const sparse = {
+      ...demo,
+      firstActivity: null,
+      vaults: [],
+      activity: { ...demo.activity, deposits: 0, withdrawals: 0, transfers: 0, monthly: [] }
+    }
+    expect(buildCards(sparse).at(-2)).toMatchObject({ id: 'persona', value: 'Yearn Explorer' })
+  })
+})
 
 describe('Wrapped stories', () => {
   it('shows the governance section for holders, including governance-only wallets', () => {
@@ -15,16 +145,13 @@ describe('Wrapped stories', () => {
     }
     const payload = { ...demo, highlights: { ...demo.highlights!, governance } }
     const section = ['governance-balances', 'governance-rewards', 'governance-votes']
-    expect(
-      buildCards(payload)
-        .slice(-4, -1)
-        .map((card) => card.id)
-    ).toEqual(section)
+    const cards = buildCards(payload)
+    expect(cards.filter(({ id }) => id.startsWith('governance-')).map(({ id }) => id)).toEqual(section)
     expect(
       buildCards({ ...payload, vaults: [], activity: { ...demo.activity, monthly: [] } }).map((card) => card.id)
-    ).toEqual(['identity', ...section, 'summary'])
-    expect(buildCards(payload).at(-3)?.value).toBe('Unavailable')
-    expect(buildCards(payload).at(-2)?.value).toBe('0')
+    ).toEqual(['identity', ...section, 'persona', 'summary'])
+    expect(cards.find(({ id }) => id === 'governance-rewards')?.value).toBe('Unavailable')
+    expect(cards.find(({ id }) => id === 'governance-votes')?.value).toBe('0')
   })
   it('prices governance reward shares in dollars at the cutoff', () => {
     const governance = { symbols: [], snapshots: [], rewards: 10, rewardSharePriceUsd: 1.1234, ballots: [] }
@@ -61,6 +188,7 @@ describe('Wrapped stories', () => {
       'rhythm-breakdown',
       'hours',
       'highlights',
+      'persona',
       'summary'
     ])
     expect(cards.find((card) => card.id === 'highlights')?.value).toBe('2 chains')
