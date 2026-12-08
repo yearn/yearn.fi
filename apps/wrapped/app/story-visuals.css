@@ -1,6 +1,7 @@
 .slide.slide-visual {
   --story-heading-size: clamp(28px, 5.8cqw, 66px);
   --story-heading-lines: 1;
+  --vault-result-row-inset: clamp(8px, 2svh, 18px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
@@ -35,7 +36,7 @@
   color: var(--wrapped-heading);
   text-align: center;
 }
-.story-visual-title:has(> .story-comparison) {
+.story-visual-title:has(> :is(.story-comparison, .portfolio-return-title)) {
   flex-direction: column;
   gap: 8px;
   height: auto;
@@ -150,26 +151,58 @@
 .vault-result-summary {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 16px;
-  padding: clamp(8px, 2svh, 18px) var(--result-inset);
+  padding: var(--vault-result-row-inset) var(--result-inset);
 }
 .vault-result-identity {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: clamp(8px, 1.4vw, 18px);
-  font-size: clamp(18px, 3vw, 36px);
+  gap: 14px;
+  font-size: 40px;
   line-height: 1.05;
   overflow-wrap: anywhere;
 }
-.vault-result-identity .marquee-logo {
-  flex-shrink: 0;
-  zoom: 0.75;
+.slide-visual .vault-result-identity .marquee-logo {
+  width: 60px;
+  height: 60px;
+  border-radius: 0;
+  background: transparent;
+}
+.slide-visual .vault-result-identity .marquee-logo > .marquee-asset {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.slide-visual .vault-result-identity .marquee-logo > .marquee-chain {
+  width: 28px;
+  height: 28px;
+  inset-inline-start: -10px;
 }
 .vault-result-metrics {
   display: flex;
+  align-self: center;
   align-items: center;
+}
+.portfolio-return-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  width: 100%;
+}
+.slide-visual .story-visual-title .portfolio-return-title h1 {
+  width: auto;
+}
+.portfolio-return-metrics {
+  align-self: baseline;
+  align-items: baseline;
+}
+.portfolio-return-metrics .vault-result-metric {
+  justify-items: center;
+  text-align: center;
 }
 .vault-result-metric + .vault-result-metric {
   margin-inline-start: 12px;
@@ -181,8 +214,11 @@
     --result-inset: 12px;
     flex: 0 1 auto;
   }
-  .vault-result-summary:has(.vault-result-metric + .vault-result-metric) {
+  .vault-result-summary {
     flex-wrap: wrap;
+  }
+  .vault-result-summary .vault-result-identity {
+    flex-basis: 100%;
   }
 }
 .vault-result-metric {
@@ -197,14 +233,12 @@
   letter-spacing: -0.05em;
   color: var(--color-primary);
 }
-.vault-result-metric > span,
-.vault-result-note {
+.portfolio-return-metrics .vault-result-metric strong {
+  font-size: var(--story-heading-size);
+}
+.vault-result-metric > span {
   font-size: clamp(11px, 1.2vw, 14px);
   color: var(--color-text-secondary);
-}
-.vault-result-note {
-  margin: 0;
-  text-align: center;
 }
 .vault-result-empty {
   margin: auto;
@@ -504,45 +538,40 @@
   }
 }
 
-.slide.slide-visual[data-card="loyalty"] {
-  grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
-  justify-items: center;
-  align-items: start;
-  padding-block: 0;
-  gap: clamp(12px, 2.5svh, 27px);
+.slide.slide-visual:is([data-card="loyalty"], [data-card="snapshot-early"]) {
+  --vault-highlight-copy: clamp(16px, 2.1vw, 28px);
+  --vault-highlight-stat: clamp(36px, min(13cqw, 13svh), 100px);
+  grid-template-rows: auto auto minmax(0, 1fr);
   text-align: center;
 }
-.slide[data-card="loyalty"] .story-visual-title {
-  flex-direction: column;
-  padding-top: clamp(32px, 7svh, 64px);
-  gap: 8px;
-  height: auto;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.loyalty-vault {
-  display: flex;
-  align-items: center;
+.vault-highlight-identity {
   justify-content: center;
-  gap: 0.2em;
+  margin-top: var(--vault-result-row-inset);
 }
-.loyalty-vault .marquee-logo {
-  width: 0.9em;
-  height: 0.9em;
-  flex: 0 0 0.9em;
+.vault-highlight-content {
+  display: grid;
+  /* Align the headline metric with the earnings reveal while leaving room for the vault row. */
+  grid-template-rows: clamp(12px, calc(50% - clamp(110px, 11.25vw, 172px)), 112px) auto minmax(0, 0.7fr) auto minmax(
+      0,
+      0.6fr
+    );
+  align-items: center;
+  justify-items: center;
+  min-height: 0;
+  font-size: var(--vault-highlight-copy);
+  line-height: 1.2;
 }
-.slide[data-card="loyalty"] .loyalty-vault .marquee-logo > .marquee-asset {
-  width: 100%;
-  height: 100%;
+.vault-highlight-stat {
+  grid-row: 2;
 }
-.loyalty-subtitle {
-  font-size: clamp(16px, 2.1vw, 28px);
+.vault-highlight-caption {
+  grid-row: 4;
+  margin: 0;
   color: var(--color-text-secondary);
 }
 .loyalty-ring {
   --diameter: min(92vw, clamp(145px, 30svh, 310px));
   width: var(--diameter);
-  height: var(--diameter);
   display: grid;
   place-items: center;
 }
@@ -557,19 +586,21 @@
   display: grid;
   position: relative;
 }
-.loyalty-ring strong {
-  font-size: clamp(38px, 7vw, 76px);
+.loyalty-ring strong,
+.early-vault-comparison strong {
+  color: var(--color-primary);
+  font-size: var(--vault-highlight-stat);
   line-height: 1;
 }
 
-.slide.slide-visual[data-card="persona"] {
+.persona-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
   container-type: size;
-  grid-template-rows: minmax(0, 1fr);
-  padding-block: 0;
 }
 .persona-poster {
   position: relative;
-  place-self: center;
   container-type: inline-size;
   isolation: isolate;
   width: min(100cqw, 80cqh);
@@ -584,13 +615,15 @@
   inset: 0;
   z-index: -1;
   width: 100%;
-  height: 100%;
 }
 .persona-poster-brand {
   position: absolute;
   top: 8%;
+  text-wrap: balance;
   left: 8%;
   width: 30%;
+  grid-row: 2;
+  position: relative;
   height: auto;
 }
 .persona-poster-copy {
@@ -600,12 +633,15 @@
   display: grid;
   gap: clamp(7px, 2cqw, 14px);
 }
-.persona-poster-copy h1,
+.persona-poster-copy h2,
+  position: absolute;
+  aspect-ratio: 1;
+  height: auto;
 .persona-poster-copy p {
   margin: 0;
   color: inherit;
 }
-.persona-poster-copy h1 {
+.persona-poster-copy h2 {
   font-size: clamp(26px, 10.5cqw, 72px);
   line-height: 1;
   letter-spacing: -0.055em;
@@ -792,59 +828,8 @@
   margin: 0;
 }
 
-.slide.slide-visual[data-card="snapshot-early"] {
-  --story-heading-size: clamp(30px, 5.8cqw, 64px);
-  grid-template-rows: auto auto;
-  align-content: center;
-  min-height: min-content;
-  gap: clamp(22px, 5svh, 48px);
-  padding-block: 16px;
-  text-align: center;
-}
-.slide[data-card="snapshot-early"] .story-visual-title {
-  height: auto;
-}
-.slide-visual .early-vault-card {
-  align-items: center;
-  gap: clamp(14px, 3svh, 28px);
-}
-.early-vault-token {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  font-size: clamp(18px, 3cqw, 28px);
-  font-weight: 700;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-.early-vault-token .marquee-logo {
-  --early-logo-size: clamp(52px, 10svh, 88px);
-  width: var(--early-logo-size);
-  height: var(--early-logo-size);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--wrapped-accent) 12%, transparent);
-}
-.early-vault-token .marquee-logo > .marquee-asset {
-  width: 100%;
-  height: 100%;
-}
 .early-vault-comparison {
   display: grid;
-  gap: 8px;
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: clamp(16px, 2.7cqw, 24px);
-  text-wrap: balance;
-}
-.early-vault-comparison strong {
-  color: var(--wrapped-accent);
-  font-size: clamp(60px, min(19cqw, 17svh), 144px);
-  line-height: 0.92;
-  letter-spacing: -0.025em;
-}
-.early-vault-comparison strong span {
-  margin-inline-start: 0.06em;
-  font-size: 0.65em;
 }
 @media (prefers-reduced-motion: no-preference) {
   .early-vault-comparison {

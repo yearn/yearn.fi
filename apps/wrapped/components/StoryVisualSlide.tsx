@@ -60,44 +60,52 @@ export function StoryVisualSlide({
     )
   if (card.personaArt)
     return (
-      <div className="persona-poster">
-        <Image className="persona-poster-art" src={card.personaArt} alt="" width={1200} height={1500} unoptimized />
-        <Image
-          className="persona-poster-brand"
-          src="/yearn-wrapped-lockup.svg"
-          alt="Yearn Wrapped"
-          width={828}
-          height={107}
-          unoptimized
-        />
-        <div className="persona-poster-copy">
-          {isDemo && <p className="persona-poster-label">Demo</p>}
-          <h1>{card.value}</h1>
-          <p>{card.line}</p>
-          <p className="persona-poster-reason">{card.note}</p>
+      <>
+        <header className="story-visual-title">
+          <h1>{card.title}</h1>
+        </header>
+        <div className="persona-stage">
+          <div className="persona-poster">
+            <Image className="persona-poster-art" src={card.personaArt} alt="" width={1200} height={1500} unoptimized />
+            <Image
+              className="persona-poster-brand"
+              src="/yearn-wrapped-lockup.svg"
+              alt="Yearn Wrapped"
+              width={828}
+              height={107}
+              unoptimized
+            />
+            <div className="persona-poster-copy">
+              {isDemo && <p className="persona-poster-label">Demo</p>}
+              <h2>{card.value}</h2>
+              <p>{card.line}</p>
+              <p className="persona-poster-reason">{card.note}</p>
+            </div>
+          </div>
         </div>
-      </div>
+      </>
     )
-  if (card.earlyVault)
+  const vaultHighlight = card.loyalty ?? card.earlyVault
+  if (vaultHighlight)
     return (
       <>
         <header className="story-visual-title">
           <h1>{card.title}</h1>
         </header>
-        <div className="screen-content early-vault-card">
-          <div className="early-vault-token">
-            <VaultAssetLogo vault={card.earlyVault.vault} images={vaultData?.images} showChain={false} />
-            <span>{card.value}</span>
-          </div>
-          {card.earlyVault.percent !== null && (
-            <p className="early-vault-comparison">
-              <strong>
-                {card.earlyVault.percent}
-                <span>%</span>
-              </strong>{' '}
-              {card.line}
-            </p>
-          )}
+        <div className="vault-result-identity vault-highlight-identity">
+          <VaultAssetLogo vault={vaultHighlight.vault} images={vaultData?.images} />
+          <strong>{card.value}</strong>
+        </div>
+        <div className="vault-highlight-content">
+          {card.loyalty ? (
+            <LoyaltySlide {...card.loyalty} />
+          ) : card.earlyVault?.rank ? (
+            <div className="vault-highlight-stat early-vault-comparison">
+              <strong>{card.earlyVault.rank}</strong>
+              <span>of depositors</span>
+            </div>
+          ) : null}
+          {card.line && <p className="vault-highlight-caption">{card.line}</p>}
         </div>
       </>
     )
@@ -124,22 +132,6 @@ export function StoryVisualSlide({
     )
   if (card.id === 'best-pps' || card.id === 'top-earnings' || card.id === 'total-earnings')
     return <VaultResultSlide card={card} vaultData={vaultData} />
-  if (card.loyalty)
-    return (
-      <>
-        <header className="story-visual-title">
-          <h1>
-            {card.title}
-            <span className="loyalty-vault">
-              <VaultAssetLogo vault={card.loyalty.vault} images={vaultData?.images} showChain={false} />
-              {card.value}
-            </span>
-          </h1>
-        </header>
-        <LoyaltySlide {...card.loyalty} />
-        <p className="loyalty-subtitle">{card.line}</p>
-      </>
-    )
   if (card.id === 'highlights')
     return (
       <>
@@ -175,25 +167,47 @@ export function StoryVisualSlide({
   return (
     <>
       <header className="story-visual-title">
-        <h1 className={view === 'brief' ? 'portfolio-return-heading' : undefined}>
-          {view === 'brief' ? (
-            <>
-              <span className="portfolio-return-label">Your Portfolio Return:</span>{' '}
-              <TimelineCounter revealRef={revealRef} unit="percent" value={partialReturn?.pct ?? payload.return.pct} />
-            </>
-          ) : view === 'balance' ? (
-            <>
-              Your Portfolio Balance:{' '}
-              <TimelineCounter revealRef={revealRef} unit="usd" value={closingBalance?.value ?? null} />
-            </>
-          ) : view === 'vaults' ? (
-            card.title
-          ) : hourly ? (
-            'Your activity by time of day.'
-          ) : (
-            'Your activity by month.'
-          )}
-        </h1>
+        {view === 'brief' ? (
+          <div className="portfolio-return-title">
+            <h1>Your portfolio return:</h1>
+            <div className="vault-result-metrics portfolio-return-metrics">
+              <div className="vault-result-metric">
+                <strong>
+                  <TimelineCounter
+                    revealRef={revealRef}
+                    unit="percent"
+                    value={partialReturn?.pct ?? payload.return.pct}
+                  />
+                </strong>
+                <span>Absolute return</span>
+              </div>
+              <div
+                className="vault-result-metric"
+                title="Growth Index return compounded over 365 days from the portfolio baseline"
+              >
+                <strong>
+                  <TimelineCounter revealRef={revealRef} unit="percent" value={card.annualizedPct ?? null} />
+                </strong>
+                <span>Annualized</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <h1>
+            {view === 'balance' ? (
+              <>
+                Your Portfolio Balance:{' '}
+                <TimelineCounter revealRef={revealRef} unit="usd" value={closingBalance?.value ?? null} />
+              </>
+            ) : view === 'vaults' ? (
+              card.title
+            ) : hourly ? (
+              'Your activity by time of day.'
+            ) : (
+              'Your activity by month.'
+            )}
+          </h1>
+        )}
         {card.id === 'vaults' && vaultComparison?.kind === 'rank' && vaultComparison.metric === 'vault_count' && (
           <p className="story-comparison">
             You held more vaults than {Math.floor((vaultComparison.beaten * 100) / vaultComparison.population)}% of

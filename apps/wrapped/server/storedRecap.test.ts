@@ -125,7 +125,7 @@ describe('stored wallet shards', () => {
       ({ id }) => id === 'loyalty'
     )
     expect(hold).toMatchObject({
-      title: 'Your longest-ever hold:',
+      title: 'Your longest hold:',
       value: lifetimeHold.label,
       line: 'You held longer than 86% of active Yearn users.',
       loyalty: { vault: lifetimeVault, days: lifetimeHold.days, period: undefined }
