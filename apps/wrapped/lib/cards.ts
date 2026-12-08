@@ -45,6 +45,7 @@ export type TCard = {
   earningsUsd?: number
   personaArt?: string
   personaTraits?: [TWalletPersona, ...TWalletPersona[]]
+  summaryPersona?: TWalletPersona
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
@@ -355,6 +356,7 @@ export function buildCards(
     id: 'summary',
     title: 'yearn wrapped',
     note: payload.period.end.slice(0, 4),
+    summaryPersona: persona,
     value: governanceOnly ? String(governance.symbols.length) : hasEarnings ? dollars(earningsUsd) : String(vaultCount),
     line: governanceOnly
       ? 'governance positions'

@@ -2,6 +2,7 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: { '/api/og/*': ['./public/personas/*.svg'] },
   transpilePackages: ['@yearn/wallet-ui', '@yearn/wrapped-contract', '@yearn/site-header'],
   turbopack: {
     resolveAlias: { '@safe-global/safe-apps-sdk': '../../node_modules/@safe-global/safe-apps-sdk/dist/esm' }

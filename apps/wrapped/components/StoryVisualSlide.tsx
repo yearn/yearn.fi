@@ -1,5 +1,6 @@
 'use client'
 
+import { useQuery } from '@tanstack/react-query'
 import { GovernanceSlide } from '@wrapped/components/GovernanceSlide'
 import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
 import { LoyaltySlide } from '@wrapped/components/LoyaltySlide'
@@ -14,10 +15,44 @@ import { isActivityCard, isBalanceCard, isHourlyActivityCard, isReturnCard, type
 import { explorePortfolio } from '@wrapped/lib/experiments'
 import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
-import { summaryPoster } from '@wrapped/lib/summaryPoster'
+import { fetchSummaryArtwork, summaryPoster } from '@wrapped/lib/summaryPoster'
 import { normalizeSavedWallet } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import { useRef } from 'react'
+
+function SummarySlide({ card }: { card: TCard }) {
+  const artPath = card.summaryPersona?.art
+  const { data: artwork } = useQuery({
+    queryKey: ['wrapped-summary-art', artPath],
+    queryFn: ({ signal }) => fetchSummaryArtwork(artPath!, signal),
+    enabled: Boolean(artPath),
+    staleTime: Infinity,
+    retry: false
+  })
+  return (
+    <>
+      <header className="story-visual-title">
+        <h1>
+          Your year with {/* biome-ignore lint/performance/noImgElement: serve the static SVG wordmark directly. */}
+          <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
+        </h1>
+      </header>
+      <picture className="summary-poster">
+        <source media="(max-width: 600px)" srcSet={summaryPoster(card, 'mobile', artwork)} />
+        <img
+          src={summaryPoster(card, 'slide', artwork)}
+          alt={[
+            card.title,
+            card.note,
+            ...(artwork && card.summaryPersona ? [`Primary trait: ${card.summaryPersona.name}`] : []),
+            card.value + ' ' + card.line,
+            ...card.facts.map((fact) => fact.label + ' ' + fact.value)
+          ].join('. ')}
+        />
+      </picture>
+    </>
+  )
+}
 
 export function StoryVisualSlide({
   card,
@@ -36,29 +71,7 @@ export function StoryVisualSlide({
 }) {
   const revealRef = useRef<SVGRectElement>(null)
   const bundleFacts = vaultData?.bundleFacts
-  if (card.id === 'summary')
-    return (
-      <>
-        <header className="story-visual-title">
-          <h1>
-            Your year with {/* biome-ignore lint/performance/noImgElement: serve the static SVG wordmark directly. */}
-            <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
-          </h1>
-        </header>
-        <picture className="summary-poster">
-          <source media="(max-width: 600px)" srcSet={summaryPoster(card, 'mobile')} />
-          <img
-            src={summaryPoster(card)}
-            alt={[
-              card.title,
-              card.note,
-              card.value + ' ' + card.line,
-              ...card.facts.map((fact) => fact.label + ' ' + fact.value)
-            ].join('. ')}
-          />
-        </picture>
-      </>
-    )
+  if (card.id === 'summary') return <SummarySlide card={card} />
   if (card.personaTraits) return <PersonaSlide title={card.title} traits={card.personaTraits} />
   const vaultHighlight = card.loyalty ?? card.earlyVault
   if (vaultHighlight)

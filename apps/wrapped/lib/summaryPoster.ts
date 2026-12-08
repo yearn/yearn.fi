@@ -2,7 +2,13 @@ import type { TCard } from '@wrapped/lib/cards'
 
 const escapeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' = 'slide'): string {
+export async function fetchSummaryArtwork(path: string, signal?: AbortSignal): Promise<string> {
+  const response = await fetch(path, { signal })
+  if (!response.ok) throw new Error('Could not load primary trait artwork')
+  return response.text()
+}
+
+export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' = 'slide', artwork?: string): string {
   const height = format === 'og' ? 630 : 900
   const width = (1200 * 600) / height
   const cellWidth = (width - 90) / Math.max(card.facts.length, 1)
@@ -20,27 +26,31 @@ export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' 
     mobile
       ? `<svg width="100%" height="100%" viewBox="0 0 ${width} 600" preserveAspectRatio="xMid${align} meet">${content}</svg>`
       : content
+  // Extend the art viewport to the left so its height controls the scale, even on tall mobile cards.
+  const traitArt =
+    artwork?.replace(
+      /^<svg\b[^>]*>/,
+      '<svg x="-100%" y="0" width="200%" height="100%" viewBox="0 0 1200 1500" preserveAspectRatio="xMaxYMin meet" fill="black">'
+    ) ?? ''
   return `<svg xmlns="http://www.w3.org/2000/svg" ${frame} fill="white" font-family="Arial, Helvetica, sans-serif">
-    <rect width="100%" height="100%" fill="#0657f9"/>
+    <rect width="100%" height="100%" fill="#0657F9"/>
+    ${traitArt}
     ${region(
       'YMin',
-      `<g transform="translate(${width - 51} 120) rotate(-34)" stroke="white" fill="none" opacity=".22">
-      <ellipse rx="220" ry="80"/><ellipse rx="255" ry="109"/><ellipse rx="290" ry="138"/>
-      <circle cx="-220" cy="0" r="8" fill="white"/>
-    </g>
-
-      <text x="45" y="72" font-size="36" font-weight="700" letter-spacing="-2">${escapeText(card.title)}</text>
-      <text x="${width - 45}" y="70" text-anchor="end" font-size="22">${escapeText(card.note)}</text>`
+      `<text x="45" y="72" font-size="36" font-weight="700" letter-spacing="-2">${escapeText(card.title)}</text>
+      <text x="${width - 45}" y="70" text-anchor="end" font-size="22"
+        paint-order="stroke" stroke="#0657F9" stroke-width="3" stroke-linejoin="round">${escapeText(card.note)}</text>`
     )}
     ${region(
       'YMid',
-      `<text x="40" y="327" font-size="${Math.min(124, 1080 / card.value.length)}" font-weight="700" letter-spacing="-.055em">${escapeText(card.value)}</text>
+      `<text x="40" y="327" font-size="${Math.min(124, 1080 / card.value.length)}" font-weight="700" letter-spacing="-.055em"
+        paint-order="stroke" stroke="#0657F9" stroke-width="5" stroke-linejoin="round">${escapeText(card.value)}</text>
       <text x="46" y="373" font-size="32">${escapeText(card.line)}</text>`
     )}
     ${region('YMax', `${facts ? `<path d="M45 451H${width - 45}" stroke="white" opacity=".45"/>` : ''}${facts}`)}
   </svg>`
 }
 
-export function summaryPoster(card: TCard, format: 'slide' | 'mobile' = 'slide'): string {
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(summaryPosterSvg(card, format))
+export function summaryPoster(card: TCard, format: 'slide' | 'mobile' = 'slide', artwork?: string): string {
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(summaryPosterSvg(card, format, artwork))
 }

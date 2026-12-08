@@ -4,7 +4,7 @@ import { chartGeometry } from '@wrapped/lib/chart'
 import { activityAxisMax, activityTypes, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import { type TTimelinePoint, timelineGeometry } from '@wrapped/lib/performanceTimeline'
 import { contributionArea, formatStackValue, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
-import { summaryPoster } from '@wrapped/lib/summaryPoster'
+import { fetchSummaryArtwork, summaryPoster } from '@wrapped/lib/summaryPoster'
 import { vaultsByClosingBalance } from '@wrapped/lib/vaultBalanceBreakdown'
 
 function textLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
@@ -171,8 +171,11 @@ export async function renderCard(card: TCard, breakdown: TStackedTimeline | null
   }
   if (card.id === 'summary') {
     canvas.height = 900
+    const artwork = card.summaryPersona
+      ? await fetchSummaryArtwork(card.summaryPersona.art).catch(() => undefined)
+      : undefined
     const poster = new Image()
-    poster.src = summaryPoster(card)
+    poster.src = summaryPoster(card, 'slide', artwork)
     await poster.decode()
     ctx.drawImage(poster, 0, 0)
     return png()

@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { buildCards } from '@wrapped/lib/cards'
 import { checkRecapHistory } from '@wrapped/lib/storyData'
 import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
@@ -18,7 +20,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ addr
       forPublicImage: true
     }).find((card) => card.id === 'summary')
     if (!summary) throw new Error('Missing summary')
-    const png = await sharp(Buffer.from(summaryPosterSvg(summary, 'og')))
+    const artwork = summary.summaryPersona
+      ? await readFile(join(process.cwd(), 'public', summary.summaryPersona.art), 'utf8').catch(() => undefined)
+      : undefined
+    const png = await sharp(Buffer.from(summaryPosterSvg(summary, 'og', artwork)))
       .png()
       .toBuffer()
     return new Response(new Uint8Array(png), {

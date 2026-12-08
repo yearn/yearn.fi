@@ -37,7 +37,10 @@ describe('Wrapped summary', () => {
     const snapshot = snapshotWith({
       growth: { kind: 'rank', metric: 'return_pct', value: 12.34, beaten: 98, population: 100, share: 0.02 }
     })
-    expect(summary(snapshot)).toEqual(summary())
+    expect(summary(snapshot)).toEqual({
+      ...summary(),
+      summaryPersona: expect.objectContaining({ name: 'Yearn Explorer' })
+    })
     expect(summary(snapshot)).toMatchObject({ value: '$184.75', line: 'in vault earnings' })
   })
 
@@ -54,6 +57,17 @@ describe('Wrapped summary', () => {
     publicCards.forEach((card) => {
       expect(summaryPosterSvg(card, 'og')).not.toContain('$')
     })
+  })
+
+  it('embeds the primary artwork in each summary poster format', () => {
+    const card = summary(snapshotWith({}))
+    const artwork = '<svg viewBox="0 0 1200 1500"><path d="M744 200h100"/></svg>'
+    for (const format of ['slide', 'og', 'mobile'] as const) {
+      const svg = summaryPosterSvg(card, format, artwork)
+      expect(svg).toContain('height="100%" viewBox="0 0 1200 1500" preserveAspectRatio="xMaxYMin meet"')
+      expect(svg).toContain('<path d="M744 200h100"/>')
+      expect(svg).not.toContain('rx="220"')
+    }
   })
 })
 
