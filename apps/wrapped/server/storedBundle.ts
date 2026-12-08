@@ -16,13 +16,14 @@ const keyOf = ({ chainId, address }: { chainId: number; address: string }) => `$
 const sum = (values: (number | null | undefined)[]) =>
   values.every((value) => value != null) ? values.reduce<number>((total, value) => total + value!, 0) : null
 
-function mergeEarnings(
+function mergeVaultResults(
   records: TStoredStory[],
   vaults: TWrapped['vaults'],
   identities: Map<string, TVaultIdentity>,
-  families: TLivePerformance['families']
+  families: TLivePerformance['families'],
+  replayedEarnings?: TWrappedVaultResults['earnings']
 ): TWrappedVaultResults {
-  const histories = records.map(({ payload }) => {
+  const histories = (replayedEarnings ? [] : records).map(({ payload }) => {
     const history = payload.highlights?.vaultResults?.earnings.history
     return {
       held: new Set(payload.vaults.map(keyOf)),
@@ -69,25 +70,34 @@ function mergeEarnings(
   return {
     vaultCount: vaults.length,
     pps: { covered: pps.length, excluded: omissions(pps), winner: bestPps ?? null },
-    earnings: {
-      covered: available.length,
-      excluded: omissions(available),
-      totalUsd: available.length ? available.reduce((total, vault) => total + vault.usd, 0) : null,
-      ...(available.length
-        ? {
-            history: { dates, vaults: available.map(({ chainId, address, values }) => ({ chainId, address, values })) }
-          }
-        : {}),
-      winner: bestEarnings
-        ? {
-            chainId: bestEarnings.chainId,
-            address: bestEarnings.address,
-            label: bestEarnings.label,
-            usd: bestEarnings.usd,
-            points: dates.map((date, index) => ({ date, value: bestEarnings.values[index] ?? null }))
-          }
-        : null
-    }
+    earnings: replayedEarnings
+      ? {
+          ...replayedEarnings,
+          excluded: replayedEarnings.excluded?.map((vault) => ({ ...vault, label: label(vault) })),
+          winner: replayedEarnings.winner ? { ...replayedEarnings.winner, label: label(replayedEarnings.winner) } : null
+        }
+      : {
+          covered: available.length,
+          excluded: omissions(available),
+          totalUsd: available.length ? available.reduce((total, vault) => total + vault.usd, 0) : null,
+          ...(available.length
+            ? {
+                history: {
+                  dates,
+                  vaults: available.map(({ chainId, address, values }) => ({ chainId, address, values }))
+                }
+              }
+            : {}),
+          winner: bestEarnings
+            ? {
+                chainId: bestEarnings.chainId,
+                address: bestEarnings.address,
+                label: bestEarnings.label,
+                usd: bestEarnings.usd,
+                points: dates.map((date, index) => ({ date, value: bestEarnings.values[index] ?? null }))
+              }
+            : null
+        }
   }
 }
 
@@ -154,7 +164,7 @@ export async function loadStoredBundle(addresses: string[], request: Request, ti
   const packed = bundleReplayMarketSchema.parse(market)
   if (packed.through !== through || packed.digest !== digest) throw Error('Market inputs do not match the snapshot')
   const address = 'bundle-growth:v1:' + createHash('sha256').update(addresses.join(',')).digest('hex')
-  const replay = replayStoredBundle(
+  const replay = await replayStoredBundle(
     address,
     addresses,
     records.map(({ payload, replay }) => ({
@@ -163,7 +173,8 @@ export async function loadStoredBundle(addresses: string[], request: Request, ti
     })),
     packed.market,
     through,
-    timeZone
+    timeZone,
+    packed.earningsMethod === 'wrapped-api' && records.some(({ snapshotStory }) => !snapshotStory?.insights.dust)
   )
   const seen = new Map(
     records.flatMap(({ identities }) => identities.map((identity) => [keyOf(identity), identity] as const))
@@ -202,7 +213,7 @@ export async function loadStoredBundle(addresses: string[], request: Request, ti
       activity: replay.activity,
       highlights: {
         governance: mergeGovernance(records),
-        vaultResults: mergeEarnings(records, replay.vaults, seen, replay.families),
+        vaultResults: mergeVaultResults(records, replay.vaults, seen, replay.families, replay.earnings),
         vaultBalances: replay.vaultBalances,
         depositChains: [],
         chainBalances: [],

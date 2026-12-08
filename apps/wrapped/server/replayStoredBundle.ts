@@ -14,6 +14,7 @@ import { getChainPrefix } from '@/server/lib/holdings/services/prices'
 import { summarizeBalanceActivity } from '@/server/lib/holdings/services/wrappedBalanceActivity'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import { buildWrappedReturn } from '@/server/lib/holdings/services/wrappedReturn'
+import { getWrappedEarnings } from '@/server/lib/holdings/services/wrappedVaultResults'
 import type { VaultMetadata } from '@/server/lib/holdings/types'
 
 const day = 86_400
@@ -56,13 +57,14 @@ function mergePositions(members: TReplayMember[]) {
   return { index, incomplete: new Set([...positions].filter(([, value]) => value.incomplete).map(([key]) => key)) }
 }
 
-export function replayStoredBundle(
+export async function replayStoredBundle(
   address: string,
   addresses: string[],
   members: TReplayMember[],
   market: TBundleReplayMarket,
   through: string,
-  timeZone?: string
+  timeZone?: string,
+  calculateEarnings = false
 ) {
   const end = Date.parse(through) / 1000 + day - 1
   const timestamps = Array.from({ length: (end - start + 1) / day + 1 }, (_, i) => start - 1 + i * day)
@@ -109,13 +111,33 @@ export function replayStoredBundle(
       if (!rawById.has(event.id) || event.scopes.address) rawById.set(event.id, event)
     })
   })
-  const trackedEvents = [...rawById.values()].filter(
+  const archivedEvents = [...rawById.values()].filter(
     (event) =>
       event.blockTimestamp >= start &&
       event.blockTimestamp <= end &&
-      !event.isStakingVault &&
       accounting.has(keyOf({ chainId: event.chainId, address: event.familyVaultAddress }))
   )
+  const trackedEvents = archivedEvents.filter((event) => !event.isStakingVault)
+  if (calculateEarnings && !market.openingPps) throw Error('The snapshot is missing year-opening PPS')
+  const earningsPps = calculateEarnings ? asSeries(market.pps, 1) : new Map<string, Map<number, number>>()
+  Object.entries(market.openingPps ?? {}).forEach(([key, value]) => {
+    earningsPps.get(key)?.set(start - 1, value)
+  })
+  const earnings = calculateEarnings
+    ? getWrappedEarnings({
+        userAddress: address,
+        bundleMembers: wallets,
+        events: archivedEvents,
+        vaults,
+        metadata,
+        index,
+        ppsData: earningsPps,
+        frozenPrices: priceData,
+        timestamps: timestamps.filter((timestamp) => timestamp === end || new Date(timestamp * 1000).getUTCDay() === 0),
+        start,
+        end
+      })
+    : undefined
   const opening = vaults.flatMap<TRawPnlEvent>((vault, i) => {
     const shares = index.get(keyOf(vault))?.balances[0] ?? 0n
     if (shares <= 0n || !accounting.has(keyOf(vault))) return []
@@ -257,5 +279,5 @@ export function replayStoredBundle(
       }
     ]
   })
-  return { vaults, vaultBalances, families, portfolioReturn, activity }
+  return { vaults, vaultBalances, families, portfolioReturn, activity, earnings: await earnings }
 }

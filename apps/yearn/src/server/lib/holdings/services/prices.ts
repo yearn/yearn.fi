@@ -75,7 +75,7 @@ export function getChainPrefix(chainId: number): string {
   return chain.pricePrefix
 }
 
-function normalizeToUtcDayEnd(timestamp: number): number {
+export function normalizeToUtcDayEnd(timestamp: number): number {
   return Math.floor(timestamp / 86_400) * 86_400 + 86_399
 }
 

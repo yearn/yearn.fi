@@ -51,8 +51,10 @@ export const bundleReplayWalletSchema = z.object({
 export type TBundleReplayWallet = z.infer<typeof bundleReplayWalletSchema>
 export const bundleReplayShardSchema = envelope.extend({ wallets: z.record(z.string(), z.unknown()) })
 export const bundleReplayMarketSchema = envelope.extend({
+  earningsMethod: z.literal('wrapped-api').optional(),
   market: z.object({
     pps: series,
+    openingPps: z.record(z.string(), z.number().positive()).optional(),
     prices: series,
     vaults: z.array(
       z.object({
