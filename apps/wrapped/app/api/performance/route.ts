@@ -21,7 +21,7 @@ export async function GET(request: Request): Promise<Response> {
       const story = await loadStoredStory(address, request)
       return story
         ? Response.json(story.performance, { headers })
-        : Response.json({ error: 'No indexed Yearn history found for this address.' }, { status: 404, headers })
+        : Response.json({ error: 'No Yearn history found for this address.' }, { status: 404, headers })
     }
     const recap = await fetchRecap(address, request.signal)
     const base = process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi'

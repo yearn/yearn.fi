@@ -290,9 +290,9 @@ export function buildCards(
       ...common,
       id: 'rhythm-breakdown',
       title: 'Your activity by type',
-      value: `${number(totalEvents)} indexed events`,
+      value: `${number(totalEvents)} events`,
       line: 'Your monthly activity across Yearn vaults.',
-      note: 'Number of indexed events by type · UTC',
+      note: 'Number of events by type · UTC',
       activityByType: payload.activity.monthly.map(({ month, count, byType }) => ({
         label: monthName(month, 'short'),
         count,
@@ -306,9 +306,9 @@ export function buildCards(
                 ...common,
                 id: 'hours-breakdown',
                 title: 'Your hourly activity by type',
-                value: `${number(totalEvents)} indexed events`,
+                value: `${number(totalEvents)} events`,
                 line: 'Your local hourly activity across Yearn vaults.',
-                note: `Indexed events by type · ${localHours.timeZone}`,
+                note: `Events by type · ${localHours.timeZone}`,
                 localHours,
                 activityByType: localHours.counts.map((count, hour) => ({
                   label: formatActivityHour(hour),
@@ -326,9 +326,7 @@ export function buildCards(
                 line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
                 chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
                 chartKind: 'bars' as const,
-                note: localHours
-                  ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.`
-                  : '',
+                note: localHours ? `Events · ${localHours.timeZone}. Tied hours use the earliest local hour.` : '',
                 localHours
               }
         ]
