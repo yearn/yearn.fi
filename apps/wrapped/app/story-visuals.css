@@ -302,12 +302,9 @@
 }
 @media (width > 600px) {
   .slide-visual .vault-marquee {
+    --marquee-card-gap: 1em;
     font-size: clamp(11px, 3.4cqh, 30px);
     gap: 1em;
-  }
-  .slide-visual .marquee-group {
-    gap: 1em;
-    padding-right: 1em;
   }
   .slide-visual .marquee-card {
     width: 17em;

@@ -1015,6 +1015,7 @@
   }
 }
 .vault-marquee {
+  --marquee-card-gap: 16px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1037,9 +1038,9 @@
 }
 .marquee-group {
   display: flex;
-  gap: 16px;
+  gap: var(--marquee-card-gap);
   margin: 0;
-  padding: 0 16px 0 0;
+  padding: 0 calc(var(--marquee-card-gap) / 2);
   list-style: none;
   flex-shrink: 0;
 }
@@ -1049,7 +1050,7 @@
   }
   .marquee-lane:only-child .marquee-group {
     min-width: 100cqw;
-    justify-content: space-evenly;
+    justify-content: space-around;
   }
 }
 .marquee-card {
@@ -1112,6 +1113,9 @@
   color: var(--color-text-secondary);
   font-size: 12px;
 }
+.marquee-name small::first-letter {
+  text-transform: uppercase;
+}
 .screen-content[data-view="vaults"] > .screen-hero > strong {
   font-size: clamp(32px, 5vw, 66px);
 }
@@ -1122,11 +1126,8 @@
 }
 @media (max-width: 600px) {
   .vault-marquee {
+    --marquee-card-gap: 12px;
     gap: 12px;
-  }
-  .marquee-group {
-    gap: 12px;
-    padding-right: 12px;
   }
   .marquee-card {
     width: 240px;
