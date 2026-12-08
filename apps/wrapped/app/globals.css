@@ -582,9 +582,12 @@ h1 {
 .slide h1.long-value {
   font-size: clamp(36px, 5vw, 72px);
 }
-.slide-line {
+.slide-line,
+.slide-nav-prompt {
   font-size: clamp(19px, 2vw, 27px);
   line-height: 1.45;
+}
+.slide-line {
   margin: 23px auto;
   max-width: 780px;
   text-wrap: balance;
@@ -974,8 +977,11 @@ h1 {
   .slide h1 {
     font-size: clamp(44px, 14vw, 70px);
   }
-  .slide-line {
+  .slide-line,
+  .slide-nav-prompt {
     font-size: 20px;
+  }
+  .slide-line {
     margin: 22px auto;
   }
   .slide-note {
