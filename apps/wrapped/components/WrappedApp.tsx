@@ -354,6 +354,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
               <StoryVisualSlide
                 card={card}
                 payload={payload}
+                name={name}
                 vaultData={vaultData}
                 breakdown={breakdown}
                 balanceBreakdown={balanceBreakdown}

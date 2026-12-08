@@ -14,6 +14,7 @@ import { explorePortfolio } from '@wrapped/lib/experiments'
 import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import { summaryPoster } from '@wrapped/lib/summaryPoster'
+import { normalizeSavedWallet } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
 import { useRef } from 'react'
@@ -21,12 +22,14 @@ import { useRef } from 'react'
 export function StoryVisualSlide({
   card,
   payload,
+  name,
   vaultData,
   breakdown,
   balanceBreakdown = null
 }: {
   card: TCard
   payload: TWrapped
+  name?: string
   vaultData?: TStoryVaultData
   breakdown: TPortfolioBreakdown | null
   balanceBreakdown?: TStackedTimeline | null
@@ -119,14 +122,17 @@ export function StoryVisualSlide({
         </div>
       </>
     )
-  if (card.id.startsWith('governance-') && payload.highlights?.governance)
+  if (card.id.startsWith('governance-') && payload.highlights?.governance) {
+    const wallets = payload.addresses?.flatMap((wallet) => normalizeSavedWallet(wallet) ?? []) ?? []
     return (
       <GovernanceSlide
         card={card}
         data={payload.highlights.governance}
-        bundle={Boolean(payload.addresses?.length && payload.addresses.length > 1)}
+        bundle={wallets.length > 1 ? { name: name?.trim() || 'Wallet bundle', wallets } : undefined}
+        wallet={wallets[0] ?? payload.address}
       />
     )
+  }
   if (card.id === 'best-pps' || card.id === 'top-earnings' || card.id === 'total-earnings')
     return <VaultResultSlide card={card} vaultData={vaultData} />
   if (card.id === 'highlights')

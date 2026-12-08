@@ -1,6 +1,8 @@
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
+import { governanceBallotRows } from '@wrapped/lib/governanceBallots'
 import { dollars, governanceRewardUsd } from '@wrapped/lib/highlights'
 import { contributionArea, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { createBundleShareUrl, type TBundleSnapshot } from '@yearn/wallet-ui/portfolioBundles'
 import { type TWrappedGovernance, UPYFI_PER_YFI } from '@yearn/wrapped-contract'
 import { CONTRIBUTION_COLORS } from '@yearn/wrapped-contract/growth-contributions'
 import { type PointerEvent, useEffect, useId, useState } from 'react'
@@ -133,13 +135,25 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
   )
 }
 
-function GovernanceRewards({ data }: { data: TWrappedGovernance }) {
+function GovernanceRewards({
+  data,
+  wallet,
+  bundle
+}: {
+  data: TWrappedGovernance
+  wallet: string
+  bundle?: TBundleSnapshot
+}) {
+  const claimUrl = new URL(bundle ? createBundleShareUrl('https://yearn.fi', bundle) : 'https://yearn.fi/portfolio')
+  if (!bundle) claimUrl.searchParams.set('wallet', wallet)
+  claimUrl.searchParams.set('tab', 'claim-rewards')
   const rows = [
     { label: 'Earned during the recap year', value: governanceRewardUsd(data.rewards, data.rewardSharePriceUsd) },
     { label: 'Claimed', value: governanceRewardUsd(data.rewardBreakdown?.claimed, data.rewardSharePriceUsd) },
     {
       label: 'Yet to be claimed',
-      value: governanceRewardUsd(data.rewardBreakdown?.unclaimed, data.rewardSharePriceUsd)
+      value: governanceRewardUsd(data.rewardBreakdown?.unclaimed, data.rewardSharePriceUsd),
+      claimUrl: (data.rewardBreakdown?.unclaimed ?? 0) > 0 ? claimUrl.href : undefined
     }
   ]
   const duration = 320
@@ -169,7 +183,7 @@ function GovernanceRewards({ data }: { data: TWrappedGovernance }) {
         <p>Reward history is unavailable.</p>
       ) : (
         <dl>
-          {rows.map(({ label, value }, index) => {
+          {rows.map(({ label, value, claimUrl }, index) => {
             const time = elapsed - index * duration
             const progress = Math.min(1, Math.max(0, time / duration))
             const final = value == null ? 'Unavailable' : dollars(value)
@@ -183,6 +197,13 @@ function GovernanceRewards({ data }: { data: TWrappedGovernance }) {
                   </span>
                   <span aria-hidden="true">{value == null ? final : dollars(value * (1 - (1 - progress) ** 2))}</span>
                 </dd>
+                {claimUrl && (
+                  <dd className="governance-reward-claim">
+                    <a href={claimUrl} target="_blank" rel="noopener noreferrer">
+                      Claim now
+                    </a>
+                  </dd>
+                )}
               </div>
             )
           })}
@@ -198,7 +219,60 @@ function proposalResult(status?: string) {
   return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replaceAll('_', ' ')
 }
 
-export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWrappedGovernance; bundle: boolean }) {
+function GovernanceVotes({ ballots, isBundle }: { ballots: TWrappedGovernance['ballots']; isBundle: boolean }) {
+  if (!ballots?.length) {
+    return <p>{ballots === null ? 'Voting history is unavailable.' : 'No Yearn proposal votes during this recap.'}</p>
+  }
+  const rows = governanceBallotRows(ballots, isBundle)
+  return (
+    <table aria-label="Yearn proposal votes">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Yearn proposal</th>
+          {isBundle && <th>Voter</th>}
+          <th>Vote</th>
+          <th>Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ ballot, key, multiple, split }) => (
+          <tr key={key}>
+            <td>{day.format(new Date(ballot.timestamp * 1000))}</td>
+            <td>
+              <a href={'https://etherscan.io/tx/' + ballot.tx} target="_blank" rel="noreferrer">
+                {ballot.title ?? 'Proposal #' + ballot.proposal} ↗
+              </a>
+            </td>
+            {isBundle && <td>{multiple ? 'Multiple' : shortAddress(ballot.wallet)}</td>}
+            <td>
+              {split
+                ? 'Split'
+                : ballot.yesPct === 100
+                  ? 'Yea'
+                  : ballot.yesPct === 0
+                    ? 'Nay'
+                    : ballot.yesPct + '% yea · ' + (100 - ballot.yesPct) + '% nay'}
+            </td>
+            <td>{proposalResult(ballot.status)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+export function GovernanceSlide({
+  card,
+  data,
+  bundle,
+  wallet
+}: {
+  card: TCard
+  data: TWrappedGovernance
+  bundle?: TBundleSnapshot
+  wallet: string
+}) {
   return (
     <>
       <header className="story-visual-title">
@@ -212,47 +286,9 @@ export function GovernanceSlide({ card, data, bundle }: { card: TCard; data: TWr
         {card.id === 'governance-balances' ? (
           <GovernanceBalances data={data} />
         ) : card.id === 'governance-rewards' ? (
-          <GovernanceRewards data={data} />
-        ) : data.ballots?.length ? (
-          <table>
-            <caption>
-              {data.ballots.length} {data.ballots.length === 1 ? 'ballot' : 'ballots'} cast
-            </caption>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Yearn proposal</th>
-                {bundle && <th>Voter</th>}
-                <th>Vote</th>
-                <th>Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.ballots.map((b) => (
-                <tr key={b.tx + b.wallet + b.deployment + b.proposal}>
-                  <td>{day.format(new Date(b.timestamp * 1000))}</td>
-                  <td>
-                    <a href={'https://etherscan.io/tx/' + b.tx} target="_blank" rel="noreferrer">
-                      {b.title ?? 'Proposal #' + b.proposal} ↗
-                    </a>
-                  </td>
-                  {bundle && <td>{shortAddress(b.wallet)}</td>}
-                  <td>
-                    {b.yesPct === 100
-                      ? 'Yes'
-                      : b.yesPct === 0
-                        ? 'No'
-                        : b.yesPct + '% yes · ' + (100 - b.yesPct) + '% no'}
-                  </td>
-                  <td>{proposalResult(b.status)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <GovernanceRewards data={data} wallet={wallet} bundle={bundle} />
         ) : (
-          <p>
-            {data.ballots === null ? 'Voting history is unavailable.' : 'No Yearn proposal votes during this recap.'}
-          </p>
+          <GovernanceVotes ballots={data.ballots} isBundle={Boolean(bundle)} />
         )}
       </section>
     </>

@@ -520,11 +520,6 @@
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
-.governance-panel caption {
-  text-align: left;
-  font-weight: 600;
-  margin-bottom: 1rem;
-}
 .governance-panel :is(th, td) {
   padding: 0.65em;
   text-align: right;
@@ -563,6 +558,17 @@
 .governance-reward dl > :first-child dd {
   color: var(--color-primary);
   font-size: clamp(1.75rem, 5vw, 5rem);
+}
+.governance-reward .governance-reward-claim {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.governance-reward-claim a {
+  text-decoration: underline;
 }
 .governance-panel td:has(a) {
   white-space: normal;
