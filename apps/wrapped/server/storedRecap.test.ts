@@ -1,0 +1,399 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { POST as bundleRecap, GET as recap } from '@wrapped/app/api/recap/route'
+import { buildCards } from '@wrapped/lib/cards'
+import { demo } from '@wrapped/lib/demo'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const wallet = '0x12' + 'a'.repeat(38)
+const through = demo.period.end
+const performance = {
+  address: wallet,
+  end: through,
+  generatedAt: demo.generatedAt,
+  balance: [],
+  snapshots: [],
+  families: [],
+  issues: []
+}
+const record = {
+  version: 1,
+  snapshot: through,
+  generatedAt: demo.generatedAt,
+  recap: {
+    payload: {
+      ...demo,
+      address: wallet,
+      source: 'wrapped-snapshot',
+      activity: { ...demo.activity, hours: Array.from({ length: 24 }, (_, hour) => Number(hour === 23)) }
+    },
+    identities: []
+  },
+  performance,
+  eventTimes2026: [[Date.UTC(2026, 0, 1, 23) / 1000, 'deposits']]
+}
+
+const lifetimeVault = { chainId: 747474, address: '0x' + 'd'.repeat(40) }
+const lifetimeHold = { days: 520, label: 'Archived vault' }
+const snapshotStory = {
+  insights: { population: 300, dust: false, comparisonEligible: true, lines: [] },
+  presentation: {
+    comparisons: {
+      loyalty: {
+        kind: 'rank',
+        metric: 'longest_hold_days_lifetime',
+        value: lifetimeHold.days,
+        beaten: 86,
+        population: 100,
+        share: 0.14
+      }
+    },
+    utcPersona: 'Yearn Explorer',
+    longestHold: lifetimeHold,
+    yearsRunning: 1,
+    monthStreak: 0,
+    heldFullPeriod: false,
+    neverWithdrew: false,
+    retiredVault: null
+  },
+  story: {
+    ownMoves: 1,
+    firstDeposit: null,
+    earlyVaults: [],
+    retiredVaults: [],
+    longestHoldVault: lifetimeVault,
+    missed: null,
+    yearnYear: null
+  }
+}
+
+function request(accept = 'application/gzip', address = wallet) {
+  return new Request(
+    'https://wrapped.test/api/recap?story=1&highlights=1&timeZone=Asia%2FKathmandu&address=' + address,
+    {
+      headers: { Accept: accept, 'x-vercel-oidc-token': 'oidc-test' }
+    }
+  )
+}
+
+describe('stored wallet shards', () => {
+  beforeEach(() => {
+    vi.stubEnv('WRAPPED_SNAPSHOT_DIR', '')
+    vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', `https://${randomUUID()}.private.blob.vercel-storage.com/release`)
+    vi.stubEnv('WRAPPED_SNAPSHOT_END', through)
+    vi.stubEnv('BLOB_READ_WRITE_TOKEN', '')
+    vi.stubEnv('VERCEL', '1')
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('reads one gzip member and reuses metadata across requests to the same release', async () => {
+    const member = gzipSync(JSON.stringify({ ...record, ...snapshotStory }))
+    const last = 100 + member.length - 1
+    const byteRange = 'bytes=100-' + last
+    const manifest = () => Response.json({ through, pageFormat: 'gzip-shards-v1' })
+    const index = () => Response.json({ [wallet]: [100, member.length] })
+    const part = () =>
+      new Response(new Uint8Array(member), {
+        status: 206,
+        headers: { 'Content-Range': 'bytes 100-' + last + '/' + (last + 91) }
+      })
+    const fetcher = vi.fn().mockImplementationOnce(manifest).mockImplementationOnce(index).mockImplementation(part)
+    vi.stubGlobal('fetch', fetcher)
+
+    const response = await recap(request())
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/gzip')
+    expect(response.headers.get('cache-control')).toContain('private, no-store')
+    const body = JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString())
+    expect(body).toMatchObject({
+      payload: {
+        address: wallet,
+        source: 'wrapped-snapshot',
+        activity: { portfolioFlowDays: demo.activity.portfolioFlowDays }
+      },
+      performance,
+      identities: [],
+      snapshotStory
+    })
+    const hold = buildCards(body.payload, undefined, false, undefined, [], body.identities, body.snapshotStory).find(
+      ({ id }) => id === 'loyalty'
+    )
+    expect(hold).toMatchObject({
+      title: 'Your longest-ever hold:',
+      value: lifetimeHold.label,
+      line: 'You held longer than 86% of active Yearn users.',
+      loyalty: { vault: lifetimeVault, days: lifetimeHold.days, period: undefined }
+    })
+    expect(body.payload.activity.localHours.counts[4]).toBe(1)
+    expect(Object.keys(body).sort()).toEqual(['identities', 'payload', 'performance', 'snapshotStory'])
+    expect(fetcher.mock.calls.map(([url]) => url.pathname)).toEqual([
+      '/release/manifest.json',
+      '/release/pages/12/index.json',
+      '/release/pages/12/data.bin'
+    ])
+    expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
+      redirect: 'error',
+      headers: { Authorization: 'Bearer oidc-test', Range: byteRange, 'Accept-Encoding': 'identity' }
+    })
+
+    expect((await recap(request())).status).toBe(200)
+    expect(fetcher).toHaveBeenCalledTimes(4)
+    expect(fetcher.mock.calls[3]?.[0].pathname).toBe('/release/pages/12/data.bin')
+
+    vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', process.env.WRAPPED_SNAPSHOT_BLOB_URL + '-rebuilt')
+    fetcher.mockImplementationOnce(manifest).mockImplementationOnce(index)
+    expect((await recap(request())).status).toBe(200)
+    expect(fetcher.mock.calls.slice(4).map(([url]) => url.pathname)).toEqual([
+      '/release-rebuilt/manifest.json',
+      '/release-rebuilt/pages/12/index.json',
+      '/release-rebuilt/pages/12/data.bin'
+    ])
+  })
+
+  it('reads the requested gzip member from a packed local snapshot', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wrapped-shards-'))
+    try {
+      vi.stubEnv('WRAPPED_SNAPSHOT_DIR', root)
+      vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', '')
+      const fetcher = vi.fn()
+      vi.stubGlobal('fetch', fetcher)
+
+      const folder = join(root, 'pages', '12')
+      await mkdir(folder, { recursive: true })
+      const sibling = gzipSync(JSON.stringify({ address: 'neighbor' }))
+      const member = gzipSync(JSON.stringify(record))
+      await Promise.all([
+        writeFile(join(root, 'manifest.json'), JSON.stringify({ through, pageFormat: 'gzip-shards-v1' })),
+        writeFile(join(folder, 'index.json'), JSON.stringify({ [wallet]: [sibling.length, member.length] })),
+        writeFile(join(folder, 'data.bin'), Buffer.concat([sibling, member]))
+      ])
+      const response = await recap(request('application/json'))
+      expect(response.status).toBe(200)
+      expect((await response.json()).payload.address).toBe(wallet)
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads each shared index once and returns the strongest eligible facts alongside the pooled story', async () => {
+    const other = '0x12' + 'b'.repeat(38)
+    const bundle = 'bundle-growth:v1:' + createHash('sha256').update([wallet, other].join(',')).digest('hex')
+    const rank = (metric: string, value: number, beaten: number, population = 100) => ({
+      kind: 'rank',
+      metric,
+      value,
+      beaten,
+      population,
+      share: (population - beaten) / population
+    })
+    const vaults = rank('vault_count', 6, 80)
+    const growth = rank('return_pct', 5, 75)
+    const loyalty = rank('longest_hold_days_lifetime', 548, 89)
+    const hold = { days: loyalty.value, label: 'Lifetime vault' }
+    const rhythm = rank('moves', 40, 82)
+    const earlyVault = {
+      chainId: 1,
+      address: demo.vaults[0]!.address,
+      label: 'Early vault',
+      launchedAt: Date.UTC(2026, 0, 1) / 1000,
+      day: 7,
+      depositedAfter: 0.96
+    }
+    const members = [
+      {
+        ...record,
+        ...snapshotStory,
+        presentation: {
+          ...snapshotStory.presentation,
+          comparisons: { vaults, growth, loyalty: rank('longest_hold_days_lifetime', 300, 70), rhythm },
+          longestHold: { days: 300, label: 'Another vault' }
+        },
+        story: {
+          ...snapshotStory.story,
+          longestHoldVault: { chainId: 1, address: demo.vaults[0]!.address }
+        }
+      },
+      {
+        ...record,
+        ...snapshotStory,
+        recap: {
+          ...record.recap,
+          payload: {
+            ...record.recap.payload,
+            address: other,
+            return: { ...demo.return, pct: null, isComplete: false, partial: { pct: 12, points: demo.return.points } }
+          }
+        },
+        performance: { ...performance, address: other },
+        presentation: {
+          ...snapshotStory.presentation,
+          comparisons: {
+            vaults: rank('vault_count', 5, 90, 200),
+            growth: rank('return_pct', 12, 95),
+            loyalty,
+            rhythm: rank('moves', 39, 93)
+          },
+          longestHold: hold
+        },
+        story: { ...snapshotStory.story, earlyVaults: [earlyVault] }
+      }
+    ].map((page) => gzipSync(JSON.stringify(page)))
+    const [first, second] = members as [Buffer, Buffer]
+    const shardSize = first.length + second.length
+    const part = (bytes: Buffer, offset: number) =>
+      new Response(new Uint8Array(bytes), {
+        status: 206,
+        headers: { 'Content-Range': `bytes ${offset}-${offset + bytes.length - 1}/${shardSize}` }
+      })
+    const digest = 'd'.repeat(64)
+    const envelope = { version: 1, through, digest }
+    const gzip = (body: unknown) => new Response(new Uint8Array(gzipSync(JSON.stringify(body))))
+    const vault = demo.vaults[0]!.address
+    const tx = '0x' + '1'.repeat(64)
+    const ts = Date.UTC(2026, 0, 2) / 1000
+    const transfer = {
+      kind: 'transfer',
+      id: 'internal',
+      chainId: 1,
+      vaultAddress: vault,
+      familyVaultAddress: vault,
+      isStakingVault: false,
+      blockNumber: 1,
+      blockTimestamp: ts,
+      logIndex: 1,
+      transactionHash: tx,
+      transactionFrom: wallet,
+      sender: wallet,
+      receiver: other,
+      shares: '1',
+      scopes: { address: true, tx: true }
+    }
+    const replay = (opening: string, closing: string, counterparty: string) => ({
+      positions: [{ chainId: 1, address: vault, opening, changes: [[ts, closing]], incomplete: false }],
+      events: [transfer],
+      activity: [[ts, 'transfers', 'internal', counterparty]]
+    })
+    const days = (Date.parse(through) - Date.UTC(2026, 0, 1)) / 86_400_000 + 1
+    const ones = Array<number>(days + 1).fill(1)
+    const market = {
+      pps: { [`1:${vault}`]: [...ones.slice(1), 1.1] },
+      prices: { [`ethereum:${wallet}`]: ones },
+      vaults: [
+        {
+          chainId: 1,
+          address: vault,
+          shareSymbol: 'yvUSD',
+          shareDecimals: 0,
+          isHidden: false,
+          asset: { address: wallet, decimals: 0, symbol: 'USD' }
+        }
+      ]
+    }
+    const fetcher = vi.fn(async (url: URL, init?: RequestInit) => {
+      switch (url.pathname) {
+        case '/release/manifest.json':
+          return Response.json({ through, digest, pageFormat: 'gzip-shards-v1' })
+        case '/release/pages/12/index.json':
+          return Response.json({ [wallet]: [0, first.length], [other]: [first.length, second.length] })
+        case '/release/pages/12/data.bin':
+          return new Headers(init?.headers).get('Range') === `bytes=0-${first.length - 1}`
+            ? part(first, 0)
+            : part(second, first.length)
+        case '/release/bundle-inputs/market.json.gz':
+          return gzip({ ...envelope, market })
+        case '/release/bundle-inputs/12.json.gz':
+          return gzip({
+            ...envelope,
+            wallets: { [wallet]: replay('1', '0', other), [other]: replay('0', '1', wallet) }
+          })
+        default:
+          throw Error(`Unexpected path ${url.pathname}`)
+      }
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const response = await bundleRecap(
+      new Request('https://wrapped.test/api/recap', {
+        method: 'POST',
+        headers: { Accept: 'application/gzip', 'x-vercel-oidc-token': 'oidc-test' },
+        body: JSON.stringify({ addresses: [other, wallet, wallet] })
+      })
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/gzip')
+    const body = JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString())
+    expect(body).toMatchObject({
+      payload: {
+        address: bundle,
+        addresses: [wallet, other],
+        source: 'wrapped-snapshot',
+        period: { end: through },
+        activity: { transfers: 0 },
+        vaults: [{ address: vault, longestStreakDays: days, stillHolding: true }]
+      },
+      bundleFacts: {
+        through,
+        comparisons: { vaults, growth, loyalty, rhythm },
+        longestHold: { ...lifetimeVault, ...hold },
+        earlyVault
+      }
+    })
+    const holdCard = buildCards(
+      body.payload,
+      undefined,
+      false,
+      undefined,
+      [],
+      body.identities,
+      undefined,
+      body.bundleFacts
+    ).find(({ id }) => id === 'loyalty')
+    expect(holdCard).toMatchObject({
+      value: hold.label,
+      line: 'You held longer than 89% of active Yearn users.',
+      loyalty: { vault: lifetimeVault, days: hold.days, period: undefined }
+    })
+    expect(body.payload.return.pct).toBeCloseTo(10)
+    expect(fetcher.mock.calls.map(([url]) => url.pathname).sort()).toEqual([
+      '/release/bundle-inputs/12.json.gz',
+      '/release/bundle-inputs/market.json.gz',
+      '/release/manifest.json',
+      '/release/pages/12/data.bin',
+      '/release/pages/12/data.bin',
+      '/release/pages/12/index.json'
+    ])
+  })
+
+  it('distinguishes a missing wallet from a shard that failed to return a byte range', async () => {
+    const manifest = () => Response.json({ through, pageFormat: 'gzip-shards-v1' })
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(manifest())
+      .mockResolvedValueOnce(Response.json({ [wallet]: [100, 20] }))
+      .mockResolvedValueOnce(new Response('whole shard'))
+    vi.stubGlobal('fetch', fetcher)
+    expect((await recap(request('application/gzip', '0x12' + 'c'.repeat(38)))).status).toBe(404)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect((await recap(request())).status).toBe(503)
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps reading an individual JSON page and honors a client that declines gzip', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ through }))
+      .mockResolvedValueOnce(Response.json(record))
+    vi.stubGlobal('fetch', fetcher)
+    const response = await recap(request('application/json'))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('application/json')
+    expect((await response.json()).payload.address).toBe(wallet)
+    expect(fetcher.mock.calls[1]?.[0].pathname).toBe('/release/pages/12/' + wallet + '.json')
+  })
+})

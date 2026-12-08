@@ -119,6 +119,23 @@ describe('prepared slideshow data', () => {
     expect(Object.values(loaded.vaultData.images)).toEqual([true, true, true])
     expect(loaded.vaultData.identities).toEqual([identity])
   })
+  it('decodes a stored wallet story fetched in one request', async () => {
+    const payload = { ...demo, source: 'wrapped-snapshot' }
+    const json = Response.json({ payload, performance, identities: [] })
+    const fetcher = vi.fn(
+      async () =>
+        new Response(json.body!.pipeThrough(new CompressionStream('gzip')), {
+          headers: { 'Content-Type': 'application/gzip' }
+        })
+    )
+    vi.stubGlobal('fetch', fetcher)
+    const result = await loadStoryData(demo.address, new AbortController().signal, 'UTC', true)
+    expect(result.payload).toEqual(payload)
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+      '/api/recap?year=2026&highlights=1&timeZone=UTC&story=1&address=' + demo.address,
+      expect.objectContaining({ cache: 'no-store', headers: { Accept: 'application/gzip' } })
+    )
+  })
   it('deduplicates logos and settles failed downloads without blocking the story', async () => {
     const result = preloadVaultImages([identity, { ...identity, name: 'Same asset' }], new AbortController().signal)
     expect(images).toHaveLength(3)

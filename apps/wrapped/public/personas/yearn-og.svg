@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1500">
+  <rect width="1200" height="1500" fill="#0657F9"/>
+  <g fill="#BCD9FF" fill-opacity=".45">
+    <path d="
+      M393 318 Q394 322 398 323 Q394 324 393 328 Q392 324 388 323 Q392 322 393 318 Z
+      M527 191 Q528 197 534 198 Q528 199 527 205 Q526 199 520 198 Q526 197 527 191 Z
+      M584 364 Q585 368 589 369 Q585 370 584 374 Q583 370 579 369 Q583 368 584 364 Z
+      M692 433 Q693 437 697 438 Q693 439 692 443 Q691 439 687 438 Q691 437 692 433 Z
+      M989 260 Q990 268 998 269 Q990 270 989 278 Q988 270 980 269 Q988 268 989 260 Z
+      M1057 117 Q1058 121 1062 122 Q1058 123 1057 127 Q1056 123 1052 122 Q1056 121 1057 117 Z
+      M1124 362 Q1125 367 1130 368 Q1125 369 1124 374 Q1123 369 1118 368 Q1123 367 1124 362 Z"/>
+    <g fill-opacity=".30">
+      <circle cx="346" cy="478" r="2.2"/>
+      <circle cx="455" cy="378" r="2.5"/>
+      <circle cx="539" cy="463" r="2.1"/>
+      <circle cx="623" cy="257" r="2.4"/>
+      <circle cx="699" cy="350" r="2.1"/>
+      <circle cx="749" cy="511" r="2.7"/>
+      <circle cx="925" cy="361" r="2.3"/>
+      <circle cx="1036" cy="449" r="2.3"/>
+      <circle cx="1078" cy="310" r="2.1"/>
+      <circle cx="1136" cy="204" r="2.6"/>
+    </g>
+  </g>
+  <g fill="none" stroke="#FFF" stroke-width="3.5" stroke-opacity=".28"
+     stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(850.14 145.12) rotate(-24.85)">
+      <path d="
+        M-42 -35 L-148 -103 M-54 -13 L-185 -53
+        M-54 13 L-185 53 M-42 35 L-148 103"/>
+      <circle r="60" fill="#1B67FA" stroke="none"/>
+      <g transform="rotate(47)">
+        <path fill="#BCD9FF" stroke="none" d="
+          M-59.16 -10 Q0 1 59.16 -10 A60 60 0 0 1 59.16 10
+          Q0 21 -59.16 10 A60 60 0 0 1 -59.16 -10 Z"/>
+        <path d="M-46 -36 Q0 -25 46 -36 M-46 36 Q0 47 46 36" stroke-width="1.8"/>
+      </g>
+      <circle r="60"/>
+      <path d="
+        M-12 -77 Q0 -85 12 -77
+        M-20 -89 Q0 -102 20 -89
+        M-29 -102 Q0 -119 29 -102"/>
+    </g>
+  </g>
+</svg>

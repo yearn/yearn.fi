@@ -35,6 +35,18 @@
   color: var(--wrapped-heading);
   text-align: center;
 }
+.story-visual-title:has(> .story-comparison) {
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+}
+.story-comparison {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: clamp(16px, 2vw, 20px);
+  text-align: center;
+  text-wrap: balance;
+}
 .slide-visual .screen-content {
   justify-content: flex-start;
   gap: 24px;
@@ -128,19 +140,12 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  box-shadow:
-    0 6px 24px #172d4d0d,
-    0 1px 4px #172d4d08;
 }
 .vault-result-card > .performance-timeline.timeline-polished {
   --timeline-inset: var(--result-inset);
   min-height: 0;
-  border: 0;
   border-radius: 0;
   background: transparent;
-  box-shadow: none;
 }
 .vault-result-summary {
   display: flex;
@@ -259,7 +264,7 @@
   }
   .slide-visual .performance-timeline svg {
     flex: 0 1 auto;
-    height: calc(100cqw - 2 * var(--timeline-inset) - 2px);
+    height: calc(100cqw - 2 * var(--timeline-inset));
   }
   .slide-visual .screen-content[data-view="activity"] > .monthly-activity-chart {
     flex: 0 1 auto;
@@ -290,12 +295,9 @@
 }
 @media (width > 600px) {
   .slide-visual .vault-marquee {
+    --marquee-card-gap: 1em;
     font-size: clamp(11px, 3.4cqh, 30px);
     gap: 1em;
-  }
-  .slide-visual .marquee-group {
-    gap: 1em;
-    padding-right: 1em;
   }
   .slide-visual .marquee-card {
     width: 17em;
@@ -560,6 +562,70 @@
   line-height: 1;
 }
 
+.slide.slide-visual[data-card="persona"] {
+  container-type: size;
+  grid-template-rows: minmax(0, 1fr);
+  padding-block: 0;
+}
+.persona-poster {
+  position: relative;
+  place-self: center;
+  container-type: inline-size;
+  isolation: isolate;
+  width: min(100cqw, 80cqh);
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: #0657f9;
+  color: #fff;
+  text-align: left;
+}
+.persona-poster-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.persona-poster-brand {
+  position: absolute;
+  top: 8%;
+  left: 8%;
+  width: 30%;
+  height: auto;
+}
+.persona-poster-copy {
+  position: absolute;
+  inset-inline: 8%;
+  bottom: 9%;
+  display: grid;
+  gap: clamp(7px, 2cqw, 14px);
+}
+.persona-poster-copy h1,
+.persona-poster-copy p {
+  margin: 0;
+  color: inherit;
+}
+.persona-poster-copy h1 {
+  font-size: clamp(26px, 10.5cqw, 72px);
+  line-height: 1;
+  letter-spacing: -0.055em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.persona-poster-copy p {
+  font-size: clamp(14px, 3.8cqw, 25px);
+  line-height: 1.2;
+}
+.persona-poster-copy .persona-poster-reason {
+  color: #dceaff;
+  font-size: clamp(12px, 3.4cqw, 21px);
+  line-height: 1.3;
+}
+.persona-poster-copy .persona-poster-label {
+  font-size: clamp(11px, 2.8cqw, 17px);
+  font-weight: 700;
+}
+
 .summary-typemark {
   display: inline-block;
   /* The lowercase letters occupy 130 of the SVG’s 221 vertical units. */
@@ -709,4 +775,85 @@
   pointer-events: auto;
   height: 48px;
   padding: 0 16px;
+}
+
+.slide-visual .snapshot-fact-card {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.snapshot-fact-card strong {
+  color: var(--wrapped-heading);
+  font-size: clamp(24px, 6cqw, 56px);
+  line-height: 1.1;
+}
+.snapshot-fact-card p {
+  margin: 0;
+}
+
+.slide.slide-visual[data-card="snapshot-early"] {
+  --story-heading-size: clamp(30px, 5.8cqw, 64px);
+  grid-template-rows: auto auto;
+  align-content: center;
+  min-height: min-content;
+  gap: clamp(22px, 5svh, 48px);
+  padding-block: 16px;
+  text-align: center;
+}
+.slide[data-card="snapshot-early"] .story-visual-title {
+  height: auto;
+}
+.slide-visual .early-vault-card {
+  align-items: center;
+  gap: clamp(14px, 3svh, 28px);
+}
+.early-vault-token {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(18px, 3cqw, 28px);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.early-vault-token .marquee-logo {
+  --early-logo-size: clamp(52px, 10svh, 88px);
+  width: var(--early-logo-size);
+  height: var(--early-logo-size);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--wrapped-accent) 12%, transparent);
+}
+.early-vault-token .marquee-logo > .marquee-asset {
+  width: 100%;
+  height: 100%;
+}
+.early-vault-comparison {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: clamp(16px, 2.7cqw, 24px);
+  text-wrap: balance;
+}
+.early-vault-comparison strong {
+  color: var(--wrapped-accent);
+  font-size: clamp(60px, min(19cqw, 17svh), 144px);
+  line-height: 0.92;
+  letter-spacing: -0.025em;
+}
+.early-vault-comparison strong span {
+  margin-inline-start: 0.06em;
+  font-size: 0.65em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .early-vault-comparison {
+    animation: early-vault-stat-in 460ms ease-out both;
+  }
+}
+@keyframes early-vault-stat-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }

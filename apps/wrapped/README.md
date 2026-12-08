@@ -29,9 +29,28 @@ The headline is a calendar-year **Growth Index percentage return**, as selected 
 
 The holdings timeline supplies positive holding spans, longest streak, still-held vaults and chain counts. Home base means most time held, not highest monetary value. Flow counts are indexed events, not unique transactions, and omit direct staking deposit/withdrawal events. Self transfers net at the same timestamp. Raw share amounts remain `bigint` inside the existing engine and are never serialized as unsafe JavaScript numbers.
 
-Incomplete metadata/share histories suppress rankings that require complete comparisons. The response carries explicit coverage reasons. Unsupported years, no indexed history, unavailable upstreams and invalid addresses remain separate HTTP outcomes. Wallet responses use private/no-store headers. No new process-local cache, queue or disk cache is introduced; upstream coordination stays with the main site.
+Incomplete metadata/share histories suppress rankings that require complete comparisons. The response carries explicit coverage reasons. Unsupported years, no indexed history, unavailable upstreams and invalid addresses remain separate HTTP outcomes. Wallet responses use private/no-store headers. Upstream coordination for live lookups stays with the main site.
 
 The first version intentionally has no annual USD earnings, withdrawal counterfactual, population/cohort comparison or independent market-price collector. Those require separately defined and validated data. The original prototype's Three.js dependency is not required for this version: the official symbol uses CSS perspective/motion with a static reduced-motion state. Existing Yearn fonts and lockup are retained.
+
+## Snapshot previews
+
+Set the UTC cutoff in WRAPPED_SNAPSHOT_END and point WRAPPED_SNAPSHOT_BLOB_URL to the private prefix containing
+manifest.json. A linked Vercel project can authenticate with OIDC. For local development, supply a server-only
+BLOB_READ_WRITE_TOKEN or use a Vercel development token for a linked store. WRAPPED_SNAPSHOT_DIR can point to
+a packed or unpacked local export as an alternative. Use a release-specific Blob prefix so each snapshot has its own URL.
+
+The gzip-shards-v1 format keeps a byte index for each shard. The recap API reads one wallet, and the browser
+decodes the gzip response with DecompressionStream. The API can also return plain JSON. Each server process reuses the
+Blob manifest and shard indexes for one minute per active release.
+
+For a single wallet, the response includes the saved activity markers, vault contributions, governance
+and story facts when the snapshot contains them. The standalone app can serve these lookups with
+Blob credentials and the snapshot cutoff. When a snapshot is configured, bundles also use that frozen
+cutoff. They read the member pages and the matching `bundle-inputs` archive to replay the pooled portfolio
+and select the strongest eligible comparisons. The browser receives one response. Together with
+the private pages, publish the output of `scripts/pack-bundle-inputs.ts` from the export repository under
+`bundle-inputs/`.
 
 ## Checks and review
 

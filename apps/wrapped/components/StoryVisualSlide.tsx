@@ -15,6 +15,7 @@ import type { TPortfolioBreakdown, TStackedTimeline } from '@wrapped/lib/portfol
 import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import { summaryPoster } from '@wrapped/lib/summaryPoster'
 import type { TWrapped } from '@yearn/wrapped-contract'
+import Image from 'next/image'
 import { useRef } from 'react'
 
 export function StoryVisualSlide({
@@ -33,12 +34,14 @@ export function StoryVisualSlide({
   balanceBreakdown?: TStackedTimeline | null
 }) {
   const revealRef = useRef<SVGRectElement>(null)
+  const bundleFacts = vaultData?.bundleFacts
   if (card.id === 'summary')
     return (
       <>
         <header className="story-visual-title">
           <h1>
-            Your year with <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
+            Your year with {/* biome-ignore lint/performance/noImgElement: serve the static SVG wordmark directly. */}
+            <img className="summary-typemark" src="/yearn-text.svg" alt="Yearn" />
           </h1>
         </header>
         <picture className="summary-poster">
@@ -53,6 +56,62 @@ export function StoryVisualSlide({
             ].join('. ')}
           />
         </picture>
+      </>
+    )
+  if (card.personaArt)
+    return (
+      <div className="persona-poster">
+        <Image className="persona-poster-art" src={card.personaArt} alt="" width={1200} height={1500} unoptimized />
+        <Image
+          className="persona-poster-brand"
+          src="/yearn-wrapped-lockup.svg"
+          alt="Yearn Wrapped"
+          width={828}
+          height={107}
+          unoptimized
+        />
+        <div className="persona-poster-copy">
+          {isDemo && <p className="persona-poster-label">Demo</p>}
+          <h1>{card.value}</h1>
+          <p>{card.line}</p>
+          <p className="persona-poster-reason">{card.note}</p>
+        </div>
+      </div>
+    )
+  if (card.earlyVault)
+    return (
+      <>
+        <header className="story-visual-title">
+          <h1>{card.title}</h1>
+        </header>
+        <div className="screen-content early-vault-card">
+          <div className="early-vault-token">
+            <VaultAssetLogo vault={card.earlyVault.vault} images={vaultData?.images} showChain={false} />
+            <span>{card.value}</span>
+          </div>
+          {card.earlyVault.percent !== null && (
+            <p className="early-vault-comparison">
+              <strong>
+                {card.earlyVault.percent}
+                <span>%</span>
+              </strong>{' '}
+              {card.line}
+            </p>
+          )}
+        </div>
+      </>
+    )
+  if (card.id.startsWith('snapshot-'))
+    return (
+      <>
+        <header className="story-visual-title">
+          <h1>{card.title}</h1>
+        </header>
+        <div className="screen-content snapshot-fact-card">
+          <strong>{card.value}</strong>
+          <p>{card.line}</p>
+          {card.note && <p>{card.note}</p>}
+        </div>
       </>
     )
   if (card.id.startsWith('governance-') && payload.highlights?.governance)
@@ -108,6 +167,11 @@ export function StoryVisualSlide({
         ? 'balance'
         : 'vaults'
   const closingBalance = view === 'balance' ? card.chart?.find(({ label }) => label === payload.period.end) : undefined
+  const {
+    vaults: vaultComparison,
+    growth: returnComparison,
+    rhythm: activityComparison
+  } = bundleFacts?.comparisons ?? vaultData?.snapshotStory?.presentation.comparisons ?? {}
   return (
     <>
       <header className="story-visual-title">
@@ -130,6 +194,30 @@ export function StoryVisualSlide({
             'Your activity by month.'
           )}
         </h1>
+        {card.id === 'vaults' && vaultComparison?.kind === 'rank' && vaultComparison.metric === 'vault_count' && (
+          <p className="story-comparison">
+            You held more vaults than {Math.floor((vaultComparison.beaten * 100) / vaultComparison.population)}% of
+            Yearn active users
+          </p>
+        )}
+        {view === 'brief' &&
+          (bundleFacts || (payload.return.isComplete && !partialReturn)) &&
+          returnComparison?.kind === 'rank' &&
+          returnComparison.metric === 'return_pct' && (
+            <p className="story-comparison">
+              You had a better return than {Math.floor((returnComparison.beaten * 100) / returnComparison.population)}%
+              of ranked Yearn wallets
+            </p>
+          )}
+        {card.id === 'rhythm-breakdown' &&
+          activityComparison?.kind === 'rank' &&
+          activityComparison.metric === 'moves' &&
+          activityComparison.value >= 40 && (
+            <p className="story-comparison">
+              You made more on-chain moves than{' '}
+              {Math.floor((activityComparison.beaten * 100) / activityComparison.population)}% of ranked Yearn wallets
+            </p>
+          )}
       </header>
       <div className="screen-content" data-view={view}>
         {view === 'brief' ? (

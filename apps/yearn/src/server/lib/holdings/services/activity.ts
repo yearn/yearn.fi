@@ -1228,6 +1228,13 @@ async function classifyActivityForTransactionKeys(
   return enrichRewardClaimTransferEvents(swapEnrichedEvents)
 }
 
+// Frozen exports have the indexed transaction context and can classify it without upstream requests.
+export function classifyIndexedRecapActivity(userAddress: string, events: TActivityEvent[]): TResolvedActivityEvent[] {
+  return collapseRouterVaultSwaps(
+    suppressCompatibleAssetVaultFallbackTransfers(classifyActivityEvents(events, userAddress))
+  )
+}
+
 // Use the same transaction context and receipt classification as portfolio activity,
 // in bounded batches even when the recap spans a full year.
 export async function classifyRecapActivity(userAddress: string, candidates: TActivityEvent[]) {

@@ -364,7 +364,11 @@ export function PerformanceTimeline({
         </div>
       )}
       {interactive && (
-        <div className="monthly-activity-details timeline-data" data-paired={Boolean(breakdown)}>
+        <div
+          className="monthly-activity-details timeline-data"
+          data-paired={Boolean(breakdown)}
+          data-portfolio-return={isPortfolioReturn || undefined}
+        >
           <div className="timeline-data-panel" inert={showBreakdown} aria-hidden={showBreakdown}>
             <div className="monthly-detail-period">
               <strong>
@@ -395,7 +399,7 @@ export function PerformanceTimeline({
                 <dl className="monthly-detail-stats balance-flow-values">
                   <div>
                     <dt>Start</dt>
-                    <dd>{endpoint(points[0])}</dd>
+                    <dd>{isPortfolioReturn && points[0]?.value == null ? '0%' : endpoint(points[0])}</dd>
                   </div>
                   <div
                     className="balance-flow-selected"
@@ -410,7 +414,10 @@ export function PerformanceTimeline({
                       )}
                     </dt>
                     <dd>{gains ? percent(gains.cumulative) : format(point?.value)}</dd>
-                    {gains && <dd className="return-selection-earnings">Earnings to date {earningsLabel}</dd>}
+                    {/* The hidden selection keeps its height so the footer stays in place on hover. */}
+                    {isPortfolioReturn && inspectDates && (
+                      <dd className="return-selection-earnings">Earnings to date {earningsLabel}</dd>
+                    )}
                   </div>
                   <div>
                     <dt>End</dt>
