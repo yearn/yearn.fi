@@ -5,6 +5,7 @@ import { HourlyActivityChart } from '@wrapped/components/HourlyActivityChart'
 import { LoyaltySlide } from '@wrapped/components/LoyaltySlide'
 import { MonthlyActivityChart } from '@wrapped/components/MonthlyActivityChart'
 import { PerformanceTimeline } from '@wrapped/components/PerformanceTimeline'
+import { PersonaSlide } from '@wrapped/components/PersonaSlide'
 import { TimelineCounter } from '@wrapped/components/TimelineCounter'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { VaultMarquee } from '@wrapped/components/VaultMarquee'
@@ -16,7 +17,6 @@ import type { TStoryVaultData } from '@wrapped/lib/storyData'
 import { summaryPoster } from '@wrapped/lib/summaryPoster'
 import { normalizeSavedWallet } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
-import Image from 'next/image'
 import { useRef } from 'react'
 
 export function StoryVisualSlide({
@@ -59,32 +59,7 @@ export function StoryVisualSlide({
         </picture>
       </>
     )
-  if (card.personaArt)
-    return (
-      <>
-        <header className="story-visual-title">
-          <h1>{card.title}</h1>
-        </header>
-        <div className="persona-stage">
-          <div className="persona-poster">
-            <Image className="persona-poster-art" src={card.personaArt} alt="" width={1200} height={1500} unoptimized />
-            <Image
-              className="persona-poster-brand"
-              src="/yearn-wrapped-lockup.svg"
-              alt="Yearn Wrapped"
-              width={828}
-              height={107}
-              unoptimized
-            />
-            <div className="persona-poster-copy">
-              <h2>{card.value}</h2>
-              <p>{card.line}</p>
-              <p className="persona-poster-reason">{card.note}</p>
-            </div>
-          </div>
-        </div>
-      </>
-    )
+  if (card.personaTraits) return <PersonaSlide title={card.title} traits={card.personaTraits} />
   const vaultHighlight = card.loyalty ?? card.earlyVault
   if (vaultHighlight)
     return (

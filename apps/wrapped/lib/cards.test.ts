@@ -81,6 +81,9 @@ describe('Wrapped personalities', () => {
       personaArt: `/personas/${art}.svg`,
       note: expect.any(String)
     })
+    const [primary, ...secondary] = cards.at(-2)!.personaTraits!
+    expect(primary.name).toBe(name)
+    expect(secondary.map((trait) => trait.name)).not.toContain(name)
     expect(cards.at(-1)?.id).toBe('summary')
   })
 
@@ -127,14 +130,23 @@ describe('Wrapped personalities', () => {
     const payload = { ...demo, activity: { ...demo.activity, deposits: 20 } }
     const bundle = { ...payload, addresses: [demo.address, '0x' + 'b'.repeat(40)] }
     expect(buildCards(payload).at(-2)?.value).toBe('Active Allocator')
-    expect(buildCards(bundle).at(-2)?.value).toBe('Active Allocator')
+    const bundlePersona = buildCards(bundle).at(-2)
+    expect(bundlePersona?.value).toBe('Active Allocator')
+    expect(bundlePersona?.personaTraits?.slice(0, 2).map(({ name }) => name)).toEqual([
+      'Active Allocator',
+      'Yield Hunter'
+    ])
     const sparse = {
       ...demo,
       firstActivity: null,
       vaults: [],
       activity: { ...demo.activity, deposits: 0, withdrawals: 0, transfers: 0, monthly: [] }
     }
-    expect(buildCards(sparse).at(-2)).toMatchObject({ id: 'persona', value: 'Yearn Explorer' })
+    expect(buildCards(sparse).at(-2)).toMatchObject({
+      id: 'persona',
+      value: 'Yearn Explorer',
+      personaTraits: [expect.objectContaining({ name: 'Yearn Explorer' })]
+    })
   })
 })
 

@@ -747,16 +747,129 @@
   min-height: 0;
   container-type: size;
 }
+.persona-deck {
+  --persona-mini-size: clamp(46px, 15cqw, 80px);
+  --persona-rail-gap: clamp(8px, 2cqw, 16px);
+  position: relative;
+  width: min(100cqw, 80cqh);
+}
+.persona-deck:has(.persona-rail) {
+  width: min(100cqw, calc(80cqh + var(--persona-mini-size) + var(--persona-rail-gap)));
+  padding-inline-end: calc(var(--persona-mini-size) + var(--persona-rail-gap));
+}
 .persona-poster {
   position: relative;
   container-type: inline-size;
   isolation: isolate;
-  width: min(100cqw, 80cqh);
+  width: 100%;
   aspect-ratio: 4 / 5;
   overflow: hidden;
   background: #0657f9;
   color: #fff;
   text-align: left;
+}
+.persona-rail {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--persona-mini-size);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.persona-mini {
+  position: relative;
+  flex: none;
+  aspect-ratio: 1;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 8px;
+  background: #0657f9;
+}
+.persona-mini img {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 152%;
+  max-width: none;
+  height: auto;
+  transition: transform 180ms ease;
+}
+.persona-mini:is(:hover, :focus-visible) img {
+  transform: scale(1.1);
+}
+.persona-mini:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+@property --persona-glow-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.persona-mini[data-primary] {
+  border-color: #60a5fa;
+  box-shadow: 0 0 8px rgb(37 99 235 / 0.65);
+}
+.persona-mini[data-primary]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  padding: 2px;
+  pointer-events: none;
+  background: conic-gradient(from var(--persona-glow-angle), #60a5fa, #2563eb 30%, #60a5fa 62%, #dbeafe 85%, #60a5fa);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .persona-mini[data-primary]::after {
+    animation: persona-glow-turn 3s linear infinite;
+  }
+}
+@keyframes persona-glow-turn {
+  to {
+    --persona-glow-angle: 1turn;
+  }
+}
+@media (max-width: 600px) {
+  .persona-deck:has(.persona-rail) {
+    width: min(100cqw, calc(0.8 * (100cqh - var(--persona-mini-size) - var(--persona-rail-gap))));
+    padding-inline-end: 0;
+    padding-bottom: calc(var(--persona-mini-size) + var(--persona-rail-gap));
+  }
+  .persona-rail {
+    inset: auto 0 0;
+    width: auto;
+    height: var(--persona-mini-size);
+    flex-direction: row;
+    justify-content: safe center;
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+  }
+  .persona-mini {
+    height: 100%;
+  }
+}
+.persona-poster,
+.persona-mini {
+  view-transition-class: persona-trait;
+}
+::view-transition-group(.persona-trait) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .persona-mini img {
+    transition: none;
+  }
 }
 .persona-poster-art {
   position: absolute;
@@ -795,7 +908,7 @@
   font-size: clamp(14px, 3.8cqw, 25px);
   line-height: 1.2;
 }
-.persona-poster-copy .persona-poster-reason {
+.persona-poster-copy :is(.persona-poster-reason, .persona-poster-rank) {
   color: #dceaff;
   font-size: clamp(12px, 3.4cqw, 21px);
   line-height: 1.3;

@@ -84,6 +84,7 @@ const personas = {
 } satisfies Record<string, TPersonaCopy>
 
 type TPersona = keyof typeof personas
+export type TWalletPersona = { name: TPersona; art: string; line: string; reason: string }
 const keyOf = ({ chainId, address }: { chainId: number; address: string }) =>
   getPortfolioGrowthVaultKey(chainId, address)
 const stableSymbols = new Set([
@@ -117,13 +118,13 @@ const stableSymbols = new Set([
   'YVUSD'
 ])
 
-/** Apply the release rules to live and pooled recaps when there is no saved persona. */
-function classifyPersona(
+/** Keep the release rule order when a recap qualifies for more than one trait. */
+function qualifyingPersonas(
   payload: TWrapped,
   identities: TVaultIdentity[],
   story: TRecapStory | undefined,
   hasEarlyVault: boolean
-): TPersona {
+): TPersona[] {
   const { activity } = payload
   const retired = new Set(story?.retiredVaults.map(keyOf))
   const vaults = payload.vaults.filter((vault) => !(vault.stillHolding && retired.has(keyOf(vault))))
@@ -160,26 +161,27 @@ function classifyPersona(
     ['Yearn OG', firstYear <= 2021],
     ['Set & Forget', activity.deposits <= 2 && holdsVault]
   ]
-  return rules.find(([, qualifies]) => qualifies)?.[0] ?? 'Yearn Explorer'
+  return rules.filter(([, qualifies]) => qualifies).map(([name]) => name)
 }
 
-export function walletPersona(
+export function walletPersonas(
   payload: TWrapped,
   identities: TVaultIdentity[],
   snapshot?: TSnapshotStory,
   bundleEarlyVault?: TEarlyVault
-) {
+): [TWalletPersona, ...TWalletPersona[]] {
+  const qualified = qualifyingPersonas(payload, identities, snapshot?.story, Boolean(bundleEarlyVault))
   const saved = snapshot?.presentation.utcPersona
-  const name =
-    saved && Object.hasOwn(personas, saved)
-      ? (saved as TPersona)
-      : classifyPersona(payload, identities, snapshot?.story, Boolean(bundleEarlyVault))
-  const { art, line, reason } = personas[name]
+  const primary = saved && Object.hasOwn(personas, saved) ? (saved as TPersona) : (qualified[0] ?? 'Yearn Explorer')
   const earlyVault = bundleEarlyVault ?? snapshot?.story.earlyVaults[0]
-  return {
-    name,
-    line,
-    art: `/personas/${art}.svg`,
-    reason: typeof reason === 'function' ? reason({ payload, earlyVault }) : reason
+  const describe = (name: TPersona): TWalletPersona => {
+    const { art, line, reason } = personas[name]
+    return {
+      name,
+      line,
+      art: `/personas/${art}.svg`,
+      reason: typeof reason === 'function' ? reason({ payload, earlyVault }) : reason
+    }
   }
+  return [describe(primary), ...qualified.filter((name) => name !== primary).map(describe)]
 }

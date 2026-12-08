@@ -9,7 +9,7 @@ import {
   snapshotLoyalty
 } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
-import { walletPersona } from '@wrapped/lib/persona'
+import { type TWalletPersona, walletPersonas } from '@wrapped/lib/persona'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type {
@@ -44,6 +44,7 @@ export type TCard = {
   annualizedPct?: number
   earningsUsd?: number
   personaArt?: string
+  personaTraits?: [TWalletPersona, ...TWalletPersona[]]
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
@@ -347,6 +348,8 @@ export function buildCards(
   const governanceOnly = governance && !totalEvents && !payload.vaults.length
   const vaultCount = payload.vaults.length
   const hasEarnings = !governanceOnly && !forPublicImage && earningsUsd !== null
+  const personaTraits = walletPersonas(payload, identities, snapshot, bundleFacts?.earlyVault)
+  const [persona] = personaTraits
   const summary: TCard = {
     ...common,
     id: 'summary',
@@ -380,7 +383,6 @@ export function buildCards(
           ...(hold > 0 ? [{ label: 'Longest hold', value: hold + (hold === 1 ? ' day' : ' days') }] : [])
         ]
   }
-  const persona = walletPersona(payload, identities, snapshot, bundleFacts?.earlyVault)
   const personaCard: TCard = {
     ...common,
     id: 'persona',
@@ -388,7 +390,8 @@ export function buildCards(
     value: persona.name,
     line: persona.line,
     note: persona.reason,
-    personaArt: persona.art
+    personaArt: persona.art,
+    personaTraits
   }
   if (governanceOnly) return [cards[0]!, ...governanceSlides, personaCard, summary]
   const year = bundleFacts?.yearnYear ?? (dormant ? facts?.yearnYear : null)
