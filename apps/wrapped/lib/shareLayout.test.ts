@@ -1,4 +1,5 @@
-import { readShareLayout, writeShareLayout, xShareUrl } from '@wrapped/lib/shareLayout'
+import { readShareLayout, recapHref, writeShareLayout, xShareUrl } from '@wrapped/lib/shareLayout'
+import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import { describe, expect, it } from 'vitest'
 
 const stats = [
@@ -7,16 +8,39 @@ const stats = [
   { id: 'vault-earnings', label: 'Vault earnings', value: '$1.58' }
 ]
 
-describe('share image layout links', () => {
-  it('keeps the edited layout and bundle fragment in the X composer link', () => {
-    const link = new URL('https://wrapped.yearn.fi/?card=summary#bundle=test')
-    link.searchParams.set('poster', '1|ip|longest-hold')
-    const intent = new URL(xShareUrl(link))
-    expect(intent.origin + intent.pathname).toBe('https://x.com/intent/post')
-    expect(intent.searchParams.get('text')).toBe('My Yearn Wrapped')
-    expect(intent.searchParams.get('url')).toBe(link.href)
+describe('shared recap URLs', () => {
+  const address = '0xFe54B5fDA2FF1d4Ed32627B4cD861B6dd2A92bDD'
+  const wallet = { address: address.toLowerCase() }
+
+  it('copies the profile URL and links to the first slide of the same wallet story', () => {
+    expect(recapHref(wallet, { profile: true })).toBe(`/?address=${address}&view=true`)
+    expect(recapHref(wallet)).toBe(`/?address=${address}`)
   })
 
+  it('keeps the demo and a named bundle available in both views', () => {
+    expect(recapHref(wallet, { demo: true, profile: true })).toBe('/?demo=1&view=true')
+    expect(recapHref(wallet, { demo: true })).toBe('/?demo=1')
+
+    const wallets = [wallet.address, '0x510b5ed1521a8306998c2cedf8078abe2a154d77']
+    const bundle = { address: 'bundle-growth:test', addresses: wallets }
+    const profile = new URL(recapHref(bundle, { profile: true, bundleName: 'My bundle' }), 'https://wrapped.yearn.fi')
+    const bundleParam = new URLSearchParams(profile.hash.slice(1)).get('bundle')
+    expect(profile.search).toBe('?view=true')
+    expect(parseBundleShare(bundleParam!)).toEqual({ name: 'My bundle', wallets })
+    expect(recapHref(bundle, { bundleName: 'My bundle' })).toBe(`/${profile.hash}`)
+    expect(new URL(xShareUrl(profile)).searchParams.get('url')).toBe(profile.href)
+  })
+
+  it('passes the wallet profile URL to the X composer', () => {
+    const profile = new URL(recapHref(wallet, { profile: true }), 'https://wrapped.yearn.fi')
+    const intent = new URL(xShareUrl(profile))
+    expect(intent.origin + intent.pathname).toBe('https://x.com/intent/post')
+    expect(intent.searchParams.get('text')).toBe('My Yearn Wrapped')
+    expect(intent.searchParams.get('url')).toBe(`https://wrapped.yearn.fi/?address=${address}&view=true`)
+  })
+})
+
+describe('share image layout links', () => {
   it('restores stat checkboxes and visibility choices, including a card without stats', () => {
     const initial = readShareLayout(null, stats)
     expect(initial.statIds).toEqual(stats.map(({ id }) => id))

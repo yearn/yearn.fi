@@ -64,11 +64,13 @@ function ShareActionButton({
 export function ShareSheet({
   filePromise,
   cardId,
+  profileHref,
   bundle,
   onClose
 }: {
   filePromise: Promise<File>
   cardId: string
+  profileHref: string
   bundle: boolean
   onClose: () => void
 }) {
@@ -99,6 +101,7 @@ export function ShareSheet({
   }, [filePromise])
   const link = new URL(window.location.href)
   link.searchParams.set('card', cardId)
+  const x = xShareUrl(new URL(profileHref, link.origin))
   const fc = new URL('https://warpcast.com/~/compose')
   fc.searchParams.set('text', 'My Yearn Wrapped')
   fc.searchParams.append('embeds[]', link.href)
@@ -131,7 +134,7 @@ export function ShareSheet({
       )}
       {!bundle && (
         <div className="share-links">
-          <a href={x.href} target="_blank" rel="noreferrer">
+          <a href={x} target="_blank" rel="noreferrer">
             Post on X ↗
           </a>
           <a href={fc.href} target="_blank" rel="noreferrer">

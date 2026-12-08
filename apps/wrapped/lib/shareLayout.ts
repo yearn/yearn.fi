@@ -1,4 +1,7 @@
 import type { TShareStat } from '@wrapped/lib/shareStats'
+import { bundleShareHash, normalizeSavedWallet } from '@yearn/wallet-ui/portfolioBundles'
+import type { TWrapped } from '@yearn/wrapped-contract'
+import { getAddress } from 'viem'
 
 const defaultStatIds = ['portfolio-return', 'best-vault-return', 'top-vault-earnings']
 
@@ -29,6 +32,28 @@ export function readShareLayout(encoded: string | null, stats: readonly TShareSt
 export function writeShareLayout({ statIds, identity, persona }: TShareLayout): string {
   const flags = `${identity ? 'i' : ''}${persona ? 'p' : ''}`
   return ['1', flags, ...statIds].join('|')
+}
+
+export function recapHref(
+  { address, addresses }: Pick<TWrapped, 'address' | 'addresses'>,
+  {
+    profile = false,
+    demo = false,
+    bundleName = 'Wallet bundle'
+  }: {
+    profile?: boolean
+    demo?: boolean
+    bundleName?: string
+  } = {}
+): string {
+  const params = new URLSearchParams()
+  const wallets = demo ? [] : (addresses?.flatMap((wallet) => normalizeSavedWallet(wallet) ?? []) ?? [])
+  if (demo) params.set('demo', '1')
+  else if (!wallets.length) params.set('address', getAddress(address))
+  if (profile) params.set('view', 'true')
+  const query = params.size ? `?${params}` : ''
+  const hash = wallets.length ? `#${bundleShareHash({ name: bundleName, wallets })}` : ''
+  return `/${query}${hash}`
 }
 
 export function xShareUrl(link: URL): string {

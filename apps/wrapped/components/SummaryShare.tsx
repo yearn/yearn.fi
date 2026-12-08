@@ -2,9 +2,8 @@
 
 import { renderBentoPoster, type TBentoPoster } from '@wrapped/lib/bentoPoster'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
-import { readShareLayout, type TShareLayout, writeShareLayout, xShareUrl } from '@wrapped/lib/shareLayout'
+import { readShareLayout, recapHref, type TShareLayout, writeShareLayout, xShareUrl } from '@wrapped/lib/shareLayout'
 import { shareStats } from '@wrapped/lib/shareStats'
-import { bundleShareHash, normalizeSavedWallet } from '@yearn/wallet-ui/portfolioBundles'
 import type { TVaultIdentity, TWrapped } from '@yearn/wrapped-contract'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -94,24 +93,14 @@ export function SummaryShare({
     onLayoutChange(writeShareLayout(next))
   }
 
-  const shareLink = () => {
-    const url = new URL(window.location.pathname, window.location.origin)
-    if (isDemo) {
-      url.searchParams.set('demo', '1')
-    } else if (payload.addresses?.length) {
-      const wallets = payload.addresses.flatMap((address) => normalizeSavedWallet(address) ?? [])
-      url.hash = bundleShareHash({ name: layout.identity ? displayName : 'Wallet bundle', wallets })
-    } else {
-      url.searchParams.set('address', payload.address)
-      if (layout.identity && name?.trim()) url.searchParams.set('name', name.trim())
-    }
-    url.searchParams.set('card', 'summary')
-    url.searchParams.set('poster', writeShareLayout(layout))
-    return url
-  }
+  const profileUrl = () =>
+    new URL(
+      recapHref(payload, { profile: true, demo: isDemo, bundleName: layout.identity ? displayName : undefined }),
+      window.location.origin
+    )
 
   const copyLink = async () => {
-    const url = shareLink()
+    const url = profileUrl()
     try {
       await navigator.clipboard.writeText(url.href)
       setManualLink('')
@@ -264,7 +253,7 @@ export function SummaryShare({
               <button
                 type="button"
                 title={bundle ? 'Includes all wallet addresses in the bundle' : undefined}
-                onClick={() => window.open(xShareUrl(shareLink()), '_blank', 'noopener,noreferrer')}
+                onClick={() => window.open(xShareUrl(profileUrl()), '_blank', 'noopener,noreferrer')}
               >
                 Share on
                 <span className="share-builder-x-icon" aria-hidden="true" />

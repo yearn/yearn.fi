@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
+import { SharedProfile, SharedProfileLoading } from '@wrapped/components/SharedProfile'
 import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { SummaryShare } from '@wrapped/components/SummaryShare'
@@ -19,6 +20,7 @@ import { storyCoverage } from '@wrapped/lib/coverage'
 import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
+import { recapHref } from '@wrapped/lib/shareLayout'
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
@@ -29,7 +31,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Address } from 'viem'
+import { type Address, getAddress } from 'viem'
 import { useAccount, useDisconnect } from 'wagmi'
 
 const orbitLogos = [
@@ -474,7 +476,13 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
         )}
       </footer>
       {shareFile && (
-        <ShareSheet filePromise={shareFile} cardId={shareCard.id} bundle={bundle} onClose={() => setShareFile(null)} />
+        <ShareSheet
+          filePromise={shareFile}
+          cardId={shareCard.id}
+          profileHref={recapHref(payload, { profile: true })}
+          bundle={bundle}
+          onClose={() => setShareFile(null)}
+        />
       )}
     </main>
   )
@@ -489,7 +497,17 @@ function subscribeToBundleHash(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-function Recap({ target, name, storedRecaps }: { target: string | Address[]; name?: string; storedRecaps: boolean }) {
+function Recap({
+  target,
+  name,
+  storedRecaps,
+  profileView
+}: {
+  target: string | Address[]
+  name?: string
+  storedRecaps: boolean
+  profileView: boolean
+}) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const wallets = typeof target === 'string' ? target.toLowerCase() : target.toSorted()
   const isBundle = Array.isArray(wallets)
@@ -503,7 +521,8 @@ function Recap({ target, name, storedRecaps }: { target: string | Address[]; nam
     staleTime: 15 * 60_000,
     refetchOnWindowFocus: false
   })
-  if (query.isPending)
+  if (query.isPending) {
+    if (profileView) return <SharedProfileLoading />
     return (
       <main className="state">
         <div className="loader-symbol" aria-hidden="true" />
@@ -523,6 +542,7 @@ function Recap({ target, name, storedRecaps }: { target: string | Address[]; nam
         </Link>
       </main>
     )
+  }
   if (query.error instanceof NoRecapHistory)
     return (
       <main className="state empty-recap">
@@ -556,11 +576,23 @@ function Recap({ target, name, storedRecaps }: { target: string | Address[]; nam
         </Link>
       </main>
     )
+  const { payload, vaultData } = query.data
+  if (profileView)
+    return (
+      <SharedProfile
+        payload={payload}
+        vaultData={vaultData}
+        name={name}
+        isDemo={false}
+        walletLabel={isBundle ? name || 'Wallet bundle' : getAddress(payload.address)}
+        storyHref={recapHref(payload, { bundleName: name })}
+      />
+    )
   return (
     <Story
-      key={`${query.data.payload.address}:${query.data.payload.generatedAt}`}
-      payload={query.data.payload}
-      vaultData={query.data.vaultData}
+      key={`${payload.address}:${payload.generatedAt}`}
+      payload={payload}
+      vaultData={vaultData}
       name={name}
     />
   )
@@ -569,18 +601,20 @@ function Recap({ target, name, storedRecaps }: { target: string | Address[]; nam
 export function WrappedApp({
   address,
   name,
+  profileView,
   storedRecaps
 }: {
   address?: string
   name?: string
+  profileView: boolean
   storedRecaps: boolean
 }) {
   const hash = useSyncExternalStore(
     subscribeToBundleHash,
     () => window.location.hash,
-    () => ''
+    () => null
   )
-  const shared = new URLSearchParams(hash.slice(1)).get('bundle')
+  const shared = new URLSearchParams(hash?.slice(1)).get('bundle')
   const bundle = shared ? parseBundleShare(shared) : null
   const { address: connected } = useAccount()
   const { openWalletDrawer } = useWalletDrawer()
@@ -597,9 +631,11 @@ export function WrappedApp({
         onHome={goHome}
       />
       {bundle ? (
-        <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} />
+        <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} profileView={profileView} />
       ) : address ? (
-        <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} />
+        <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} profileView={profileView} />
+      ) : profileView && hash === null ? (
+        <SharedProfileLoading />
       ) : (
         <Entry onConnect={connect} />
       )}
