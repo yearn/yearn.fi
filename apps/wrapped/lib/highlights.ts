@@ -1,4 +1,4 @@
-import type { TRecapStory, TSnapshotStory, TWrapped } from '@yearn/wrapped-contract'
+import type { TRecapStory, TSnapshotStory, TWrapped, vaultDustFilter } from '@yearn/wrapped-contract'
 
 export const periodDays = ({ start, end }: TWrapped['period']) =>
   Math.max(1, 1 + (Date.parse(end) - Date.parse(start)) / 86_400_000)
@@ -13,11 +13,11 @@ export function longestHold(vaults: TWrapped['vaults']) {
   return vaults.filter((vault) => vault.isComplete).toSorted((a, b) => b.longestStreakDays - a.longestStreakDays)[0]
 }
 
-export function snapshotLoyalty(snapshot?: TSnapshotStory) {
+export function snapshotLoyalty(snapshot: TSnapshotStory | undefined, eligible: ReturnType<typeof vaultDustFilter>) {
   if (!snapshot) return
   const { longestHold: duration, comparisons } = snapshot.presentation
   const vault = snapshot.story.longestHoldVault
-  if (!duration || !vault || duration.days < 30) return
+  if (!duration || !vault || duration.days < 30 || !eligible(vault)) return
   const rank = comparisons.loyalty
   return {
     hold: { ...vault, ...duration },

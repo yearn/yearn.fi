@@ -5,22 +5,22 @@ import {
   governanceRewardUsd,
   isDormantStory,
   longestHold,
-  periodDays,
   snapshotLoyalty
 } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import { type TWalletPersona, walletPersonas } from '@wrapped/lib/persona'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
-import type {
-  TBalanceCoverage,
-  TBundleRecapFacts,
-  TLivePerformance,
-  TLocalActivityHours,
-  TSnapshotStory,
-  TVaultIdentity,
-  TWrapped,
-  TWrappedVaultResults
+import {
+  type TBalanceCoverage,
+  type TBundleRecapFacts,
+  type TLivePerformance,
+  type TLocalActivityHours,
+  type TSnapshotStory,
+  type TVaultIdentity,
+  type TWrapped,
+  type TWrappedVaultResults,
+  vaultDustFilter
 } from '@yearn/wrapped-contract'
 
 export type TCard = {
@@ -69,9 +69,13 @@ export function buildCards(
   bundleFacts?: TBundleRecapFacts,
   { forPublicImage = false }: { forPublicImage?: boolean } = {}
 ): TCard[] {
-  const savedLoyalty = snapshotLoyalty(snapshot)
+  const { highlights } = payload
+  const eligibleHold = vaultDustFilter(highlights?.vaultBalances)
+  const savedLoyalty = snapshotLoyalty(snapshot, eligibleHold)
   const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
-  const annualHold = lifetimeHold ? undefined : longestHold(payload.vaults)
+  // Light snapshots omit balance observations and use the eligibility decided at export time.
+  const canUseAnnualHold = !snapshot?.insights.dust || Boolean(highlights?.vaultBalances?.length)
+  const annualHold = !lifetimeHold && canUseAnnualHold ? longestHold(payload.vaults.filter(eligibleHold)) : undefined
   const longest = lifetimeHold ?? annualHold
   const longestVault =
     longest &&
@@ -88,7 +92,6 @@ export function buildCards(
     holdComparison.value === hold
       ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
       : 'Just hanging out, compounding.'
-  const { highlights } = payload
   const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
   const ppsWinner = results?.pps.winner
@@ -261,8 +264,7 @@ export function buildCards(
             line: holdLine,
             loyalty: {
               vault: longestVault,
-              days: hold,
-              period: lifetimeHold ? undefined : periodDays(payload.period)
+              days: hold
             }
           }
         ]

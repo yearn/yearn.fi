@@ -128,8 +128,9 @@ describe('stored wallet shards', () => {
       title: 'Your longest hold:',
       value: lifetimeHold.label,
       line: 'You held longer than 86% of active Yearn users.',
-      loyalty: { vault: lifetimeVault, days: lifetimeHold.days, period: undefined }
+      loyalty: { vault: lifetimeVault, days: lifetimeHold.days }
     })
+    expect(hold?.loyalty?.period).toBeUndefined()
     expect(body.payload.highlights.vaultResults.pps.winner).toEqual(demo.highlights?.vaultResults?.pps.winner)
     expect(body.payload.activity.localHours.counts[4]).toBe(1)
     expect(Object.keys(body).sort()).toEqual(['identities', 'payload', 'performance', 'snapshotStory'])
@@ -259,10 +260,20 @@ describe('stored wallet shards', () => {
       {
         ...record,
         ...snapshotStory,
+        recap: {
+          ...record.recap,
+          payload: {
+            ...record.recap.payload,
+            highlights: {
+              ...record.recap.payload.highlights!,
+              vaultBalances: [{ date: through, vaults: [{ chainId: 1, address: demo.vaults[0]!.address, usd: 0.01 }] }]
+            }
+          }
+        },
         presentation: {
           ...snapshotStory.presentation,
-          comparisons: { vaults, growth, loyalty: rank('longest_hold_days_lifetime', 300, 70), rhythm },
-          longestHold: { days: 300, label: 'Another vault' }
+          comparisons: { vaults, growth, loyalty: rank('longest_hold_days_lifetime', 900, 99), rhythm },
+          longestHold: { days: 900, label: 'Dust vault' }
         },
         story: {
           ...snapshotStory.story,
@@ -405,8 +416,9 @@ describe('stored wallet shards', () => {
     expect(holdCard).toMatchObject({
       value: hold.label,
       line: 'You held longer than 89% of active Yearn users.',
-      loyalty: { vault: lifetimeVault, days: hold.days, period: undefined }
+      loyalty: { vault: lifetimeVault, days: hold.days }
     })
+    expect(holdCard?.loyalty?.period).toBeUndefined()
     expect(body.payload.return.pct).toBeCloseTo(10)
     expect(fetcher.mock.calls.map(([url]) => url.pathname).sort()).toEqual([
       '/release/bundle-inputs/12.json.gz',
