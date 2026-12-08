@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export function LoyaltySlide({ days, period }: { days: number; period: number }) {
+export function LoyaltySlide({ days, period }: { days: number; period?: number }) {
   const [progress, setProgress] = useState(0)
   useEffect(() => {
     const start = performance.now()
@@ -12,26 +12,32 @@ export function LoyaltySlide({ days, period }: { days: number; period: number })
     let frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [days, period])
-  const elapsedHold = Math.min(days, period) * progress
+  const elapsedHold = Math.min(days, period ?? days) * progress
   return (
-    <div className="loyalty-ring" role="img" aria-label={days + ' of ' + period + ' days'}>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <circle cx="50" cy="50" r="46" fill="var(--color-surface)" stroke="var(--color-border)" strokeWidth="6" />
-        <circle
-          cx="50"
-          cy="50"
-          r="46"
-          fill="none"
-          stroke="var(--color-primary)"
-          strokeWidth="6"
-          pathLength={period}
-          strokeDasharray={`${elapsedHold} ${period - elapsedHold}`}
-          transform="rotate(-90 50 50)"
-        />
-      </svg>
+    <div
+      className="loyalty-ring"
+      role="img"
+      aria-label={period ? `${days} of ${period} days` : `${days} consecutive days`}
+    >
+      {period && (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <circle cx="50" cy="50" r="46" fill="var(--color-surface)" stroke="var(--color-border)" strokeWidth="6" />
+          <circle
+            cx="50"
+            cy="50"
+            r="46"
+            fill="none"
+            stroke="var(--color-primary)"
+            strokeWidth="6"
+            pathLength={period}
+            strokeDasharray={`${elapsedHold} ${period - elapsedHold}`}
+            transform="rotate(-90 50 50)"
+          />
+        </svg>
+      )}
       <div>
-        <strong>{Math.floor(days * progress)}</strong>
-        <span>of {period} days elapsed</span>
+        <strong>{Math.floor(days * progress).toLocaleString('en-US')}</strong>
+        <span>{period ? `of ${period} days elapsed` : 'consecutive days'}</span>
       </div>
     </div>
   )

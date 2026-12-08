@@ -196,21 +196,23 @@ export async function renderCard(
   })
   if (card.loyalty) {
     const { days, period } = card.loyalty
-    const start = -Math.PI / 2
-    const sweep = 2 * Math.PI
-    ctx.lineWidth = 16
-    ctx.strokeStyle = secondary
-    ctx.beginPath()
-    ctx.arc(600, 690, 128, start, start + sweep)
-    ctx.stroke()
-    ctx.strokeStyle = accent
-    ctx.beginPath()
-    ctx.arc(600, 690, 128, start, start + sweep * Math.min(1, days / period))
-    ctx.stroke()
-    ctx.font = '700 64px Aeonik'
-    ctx.fillText(String(days), 600, 699)
+    if (period) {
+      const start = -Math.PI / 2
+      const sweep = 2 * Math.PI
+      ctx.lineWidth = 16
+      ctx.strokeStyle = secondary
+      ctx.beginPath()
+      ctx.arc(600, 690, 128, start, start + sweep)
+      ctx.stroke()
+      ctx.strokeStyle = accent
+      ctx.beginPath()
+      ctx.arc(600, 690, 128, start, start + sweep * Math.min(1, days / period))
+      ctx.stroke()
+    }
+    ctx.font = period ? '700 64px Aeonik' : '700 108px Aeonik'
+    ctx.fillText(days.toLocaleString('en-US'), 600, 699)
     ctx.font = '24px Aeonik'
-    ctx.fillText(`of ${period} days elapsed`, 600, 737, 220)
+    ctx.fillText(period ? `of ${period} days elapsed` : 'consecutive days', 600, 737, 220)
   } else if (breakdown) {
     drawVaultBreakdown(ctx, card, breakdown, accent, text)
   } else if (card.activityByType?.length) {

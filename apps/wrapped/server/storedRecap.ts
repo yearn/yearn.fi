@@ -1,11 +1,27 @@
+import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { buffer as streamBuffer } from 'node:stream/consumers'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
 import { bundleReplayShardSchema, bundleReplayWalletSchema } from '@wrapped/server/bundleReplayInputs'
 import { buildLocalActivityHours, localHourClock, storedRecapSchema } from '@yearn/wrapped-contract'
 
 const decompress = promisify(gunzip)
+const blobMetadata: { current?: { release: string; expiresAt: number; entries: Map<string, unknown> } } = {}
+
+function metadataForRelease(url: URL, end: string) {
+  const release = url.href + '#' + end
+  const now = Date.now()
+  const cached = blobMetadata.current
+  if (cached?.release === release && cached.expiresAt > now) return cached.entries
+
+  // Keep the manifest and its indexes together. A process stores only its current release.
+  const entries = new Map<string, unknown>()
+  blobMetadata.current = { release, expiresAt: now + 60_000, entries }
+  return entries
+}
+
 export const usesStoredRecaps = () => Boolean(process.env.WRAPPED_SNAPSHOT_DIR || process.env.WRAPPED_SNAPSHOT_BLOB_URL)
 
 async function readStoredStory(
@@ -68,22 +84,40 @@ async function readStoredStory(
       : response.json()
   }
 
+  const loadRange = async (path: string, start: number, last: number) => {
+    if (root) return streamBuffer(createReadStream(join(root, path), { start, end: last, signal: request.signal }))
+    const response = await fetchBlob(path, `bytes=${start}-${last}`)
+    const range = response.headers.get('Content-Range')
+    if (response.status !== 206 || !range?.startsWith(`bytes ${start}-${last}/`)) {
+      await response.body?.cancel()
+      throw Error('Snapshot storage did not return the requested byte range')
+    }
+    return Buffer.from(await response.arrayBuffer())
+  }
+
   const loadSharedJson = (path: string) => {
     const read = sharedReads.get(path) ?? loadJson(path)
     sharedReads.set(path, read)
     return read
   }
 
-  const manifest = await loadSharedJson('manifest.json')
+  const metadata = url ? metadataForRelease(url, end) : undefined
+  const loadMetadata = (path: string) => metadata?.get(path) ?? loadSharedJson(path)
+  const manifest = await loadMetadata('manifest.json')
   if (!manifest || typeof manifest !== 'object' || !('through' in manifest) || manifest.through !== end) {
     throw Error('The configured snapshot manifest could not be verified')
   }
+  const isPacked = 'pageFormat' in manifest
+  if (isPacked && manifest.pageFormat !== 'gzip-shards-v1') throw Error('Unsupported snapshot page format')
+  metadata?.set('manifest.json', manifest)
+
   const folder = 'pages/' + wallet.slice(2, 4)
   const loadWallet = async (): Promise<unknown> => {
-    if (!('pageFormat' in manifest)) return loadJson(`${folder}/${wallet}.json`)
-    if (manifest.pageFormat !== 'gzip-shards-v1' || !url) throw Error('Unsupported snapshot page format')
-    const index = await loadSharedJson(`${folder}/index.json`)
+    if (!isPacked) return loadJson(`${folder}/${wallet}.json`)
+    const path = `${folder}/index.json`
+    const index = await loadMetadata(path)
     if (!index || typeof index !== 'object' || Array.isArray(index)) throw Error('Snapshot shard index is unavailable')
+    metadata?.set(path, index)
     if (!Object.hasOwn(index, wallet)) return null
     const member = (index as Record<string, unknown>)[wallet]
     if (!Array.isArray(member) || member.length !== 2) throw Error('Invalid snapshot shard index')
@@ -99,14 +133,7 @@ async function readStoredStory(
     ) {
       throw Error('Invalid snapshot byte range')
     }
-    const last = start + size - 1
-    const response = await fetchBlob(`${folder}/data.bin`, `bytes=${start}-${last}`)
-    const range = response.headers.get('Content-Range')
-    if (response.status !== 206 || !range?.startsWith(`bytes ${start}-${last}/`)) {
-      await response.body?.cancel()
-      throw Error('Snapshot storage did not return the requested byte range')
-    }
-    const compressed = Buffer.from(await response.arrayBuffer())
+    const compressed = await loadRange(`${folder}/data.bin`, start, start + size - 1)
     if (compressed.length !== size) throw Error('Incomplete snapshot byte range')
     return JSON.parse((await decompress(compressed)).toString('utf8'))
   }

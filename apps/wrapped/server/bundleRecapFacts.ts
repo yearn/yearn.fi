@@ -1,4 +1,4 @@
-import { isDormantStory, longestHold } from '@wrapped/lib/highlights'
+import { isDormantStory, snapshotLoyalty } from '@wrapped/lib/highlights'
 import type { TStoredStory } from '@wrapped/server/storedRecap'
 import type { TBundleRecapFacts, TRecapRankMetric, TWrapped } from '@yearn/wrapped-contract'
 
@@ -21,14 +21,18 @@ export function bundleRecapFacts(records: TStoredStory[], walletCount: number): 
       })
       .toSorted((a, b) => b.beaten / b.population - a.beaten / a.population || b.value - a.value)[0]
 
+  const loyalty = members
+    .flatMap(({ snapshotStory }) => snapshotLoyalty(snapshotStory) ?? [])
+    .toSorted((a, b) => {
+      const aBeaten = a.rank ? a.rank.beaten / a.rank.population : -1
+      const bBeaten = b.rank ? b.rank.beaten / b.rank.population : -1
+      return bBeaten - aBeaten || b.hold.days - a.hold.days
+    })[0]
+
   const comparisons = {
     vaults: bestRank('vaults', 'vault_count'),
     growth: bestRank('growth', 'return_pct', (payload) => payload.return.isComplete && !payload.return.partial),
-    loyalty: bestRank(
-      'loyalty',
-      'longest_hold_days_lifetime',
-      (payload) => (longestHold(payload.vaults)?.longestStreakDays ?? 0) >= 30
-    ),
+    loyalty: loyalty?.rank,
     rhythm: bestRank('rhythm', 'moves', (_, value) => value >= 40)
   } satisfies TBundleRecapFacts['comparisons']
 
@@ -42,7 +46,7 @@ export function bundleRecapFacts(records: TStoredStory[], walletCount: number): 
     members.every(({ payload, snapshotStory }) => isDormantStory(payload.vaults, snapshotStory.story))
       ? members[0]?.snapshotStory.story.yearnYear
       : undefined
-  if (!Object.values(comparisons).some(Boolean) && !early && !yearnYear?.activeWallets) return undefined
+  if (!Object.values(comparisons).some(Boolean) && !loyalty && !early && !yearnYear?.activeWallets) return undefined
 
-  return { through, comparisons, earlyVault: early, yearnYear }
+  return { through, comparisons, longestHold: loyalty?.hold, earlyVault: early, yearnYear }
 }

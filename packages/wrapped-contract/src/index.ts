@@ -502,6 +502,7 @@ const bundleRecapFactsSchema = z.object({
     loyalty: true,
     rhythm: true
   }),
+  longestHold: vaultRef.extend({ days: count, label: vaultName }).optional(),
   earlyVault: recapStorySchema.shape.earlyVaults.element.optional(),
   yearnYear: recapStorySchema.shape.yearnYear.optional()
 })

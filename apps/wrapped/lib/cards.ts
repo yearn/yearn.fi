@@ -1,5 +1,5 @@
 import { chainHoldings } from '@wrapped/lib/chainHoldings'
-import { dollars, governanceRewardUsd, isDormantStory, longestHold } from '@wrapped/lib/highlights'
+import { dollars, governanceRewardUsd, isDormantStory, longestHold, snapshotLoyalty } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
@@ -30,7 +30,7 @@ export type TCard = {
   resultVault?:
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
-  loyalty?: { days: number; period: number; vault: TVaultIdentity }
+  loyalty?: { days: number; period?: number; vault: TVaultIdentity }
   earlyVault?: { vault: TVaultIdentity; percent: number | null }
   annualizedPct?: number
   earningsUsd?: number
@@ -57,18 +57,24 @@ export function buildCards(
   snapshot?: TSnapshotStory,
   bundleFacts?: TBundleRecapFacts
 ): TCard[] {
-  const longest = longestHold(payload.vaults)
+  const savedLoyalty = snapshotLoyalty(snapshot)
+  const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
+  const annualHold = lifetimeHold ? undefined : longestHold(payload.vaults)
+  const longest = lifetimeHold ?? annualHold
   const longestVault =
     longest &&
     (identities.find(
       (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
     ) ??
       vaultIdentity(longest, null))
-  const hold = Math.floor(longest?.longestStreakDays ?? 0)
-  const holdComparison = bundleFacts?.comparisons.loyalty ?? snapshot?.presentation.comparisons.loyalty
+  const hold = lifetimeHold?.days ?? Math.floor(annualHold?.longestStreakDays ?? 0)
+  const holdComparison = bundleFacts?.longestHold ? bundleFacts.comparisons.loyalty : savedLoyalty?.rank
   const holdLine =
-    holdComparison?.kind === 'rank' && holdComparison.metric === 'longest_hold_days_lifetime'
-      ? `Your longest-ever hold was ${number(holdComparison.value)} ${holdComparison.value === 1 ? 'day' : 'days'}, longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
+    lifetimeHold &&
+    holdComparison?.kind === 'rank' &&
+    holdComparison.metric === 'longest_hold_days_lifetime' &&
+    holdComparison.value === hold
+      ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
       : 'Just hanging out, compounding.'
   const { highlights } = payload
   const holdings = chainHoldings(payload)
@@ -240,13 +246,15 @@ export function buildCards(
           {
             ...common,
             id: 'loyalty',
-            title: 'Your longest hold:',
+            title: lifetimeHold ? 'Your longest-ever hold:' : 'Your longest hold:',
             value: longestVault.name,
             line: holdLine,
             loyalty: {
               vault: longestVault,
               days: hold,
-              period: Math.max(1, 1 + (Date.parse(payload.period.end) - Date.parse(payload.period.start)) / 86_400_000)
+              period: lifetimeHold
+                ? undefined
+                : Math.max(1, 1 + (Date.parse(payload.period.end) - Date.parse(payload.period.start)) / 86_400_000)
             }
           }
         ]

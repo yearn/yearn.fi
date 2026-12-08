@@ -1,7 +1,22 @@
-import type { TRecapStory, TWrapped } from '@yearn/wrapped-contract'
+import type { TRecapStory, TSnapshotStory, TWrapped } from '@yearn/wrapped-contract'
 
 export function longestHold(vaults: TWrapped['vaults']) {
   return vaults.filter((vault) => vault.isComplete).toSorted((a, b) => b.longestStreakDays - a.longestStreakDays)[0]
+}
+
+export function snapshotLoyalty(snapshot?: TSnapshotStory) {
+  if (!snapshot) return
+  const { longestHold: duration, comparisons } = snapshot.presentation
+  const vault = snapshot.story.longestHoldVault
+  if (!duration || !vault || duration.days < 30) return
+  const rank = comparisons.loyalty
+  return {
+    hold: { ...vault, ...duration },
+    rank:
+      rank?.kind === 'rank' && rank.metric === 'longest_hold_days_lifetime' && rank.value === duration.days
+        ? rank
+        : undefined
+  }
 }
 
 export function isDormantStory(vaults: TWrapped['vaults'], story?: TRecapStory) {
