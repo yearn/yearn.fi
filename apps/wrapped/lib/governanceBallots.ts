@@ -7,7 +7,7 @@ export function governanceBallotRows(ballots: TBallot[], isBundle: boolean) {
     return ballots.map((ballot) => ({
       key: [ballot.tx, ballot.wallet, ballot.deployment, ballot.proposal].join(':'),
       ballot,
-      multiple: false,
+      voters: [ballot.wallet],
       split: false
     }))
   }
@@ -28,7 +28,7 @@ export function governanceBallotRows(ballots: TBallot[], isBundle: boolean) {
   return Array.from(proposals, ([key, { latest, voters, status }]) => ({
     key,
     ballot: { ...latest, status },
-    multiple: voters.size > 1,
+    voters: Array.from(voters.values(), ({ wallet }) => wallet),
     split: new Set(Array.from(voters.values(), ({ yesPct }) => yesPct)).size > 1
   }))
 }

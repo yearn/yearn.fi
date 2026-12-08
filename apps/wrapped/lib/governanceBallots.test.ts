@@ -22,21 +22,21 @@ describe('governance ballot rows', () => {
   it('combines matching proposals and preserves unanimous votes', () => {
     const rows = governanceBallotRows([first, second], true)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ ballot: second, multiple: true, split: false })
+    expect(rows[0]).toMatchObject({ ballot: second, voters: [second.wallet, first.wallet], split: false })
   })
 
   it('marks different wallet votes as split and compares each wallet’s latest vote', () => {
     expect(governanceBallotRows([first, { ...second, yesPct: 0 }], true)[0]).toMatchObject({
-      multiple: true,
+      voters: [second.wallet, first.wallet],
       split: true
     })
     const changed = { ...first, timestamp: 300, yesPct: 0 }
     expect(governanceBallotRows([first, { ...second, yesPct: 0 }, changed], true)[0]).toMatchObject({
       ballot: changed,
-      multiple: true,
+      voters: [first.wallet, second.wallet],
       split: false
     })
-    expect(governanceBallotRows([first, changed], true)[0]).toMatchObject({ multiple: false, split: false })
+    expect(governanceBallotRows([first, changed], true)[0]).toMatchObject({ voters: [first.wallet], split: false })
   })
 
   it('keeps proposal IDs from different deployments and single-wallet ballots separate', () => {

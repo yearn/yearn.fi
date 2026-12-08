@@ -214,12 +214,12 @@ function GovernanceVotes({ ballots, isBundle }: { ballots: TWrappedGovernance['b
   if (!ballots?.length) {
     return <p>{ballots === null ? 'Voting history is unavailable.' : 'No Yearn proposal votes during this recap.'}</p>
   }
-  const rows = governanceBallotRows(ballots, isBundle).map(({ ballot, key, multiple, split }) => ({
+  const rows = governanceBallotRows(ballots, isBundle).map(({ ballot, key, voters, split }) => ({
     key,
     date: day.format(new Date(ballot.timestamp * 1000)),
     title: ballot.title ?? 'Proposal #' + ballot.proposal,
     href: 'https://etherscan.io/tx/' + ballot.tx,
-    voter: multiple ? 'Multiple' : shortAddress(ballot.wallet),
+    voters,
     vote: split
       ? 'Split'
       : ballot.yesPct === 100
@@ -231,14 +231,23 @@ function GovernanceVotes({ ballots, isBundle }: { ballots: TWrappedGovernance['b
   }))
   return (
     <ul className="governance-vote-cards" aria-label="Yearn proposal votes">
-      {rows.map(({ key, date, title, href, voter, vote, result }) => (
+      {rows.map(({ key, date, title, href, voters, vote, result }) => (
         <li key={key}>
           <a href={href} target="_blank" rel="noreferrer">
             {title} ↗
           </a>
           <div className="governance-vote-details">
             <span>{date}</span>
-            {isBundle && <span>{voter === 'Multiple' ? 'Multiple voters' : voter}</span>}
+            {isBundle && (
+              <span className="governance-vote-voters">
+                <span className="sr-only">Voters: </span>
+                {voters.map((wallet) => (
+                  <span key={wallet} title={wallet}>
+                    {shortAddress(wallet)}
+                  </span>
+                ))}
+              </span>
+            )}
             <strong>
               <span className="sr-only">Vote: </span>
               {vote}
