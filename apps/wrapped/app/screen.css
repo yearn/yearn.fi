@@ -1723,7 +1723,8 @@
   background: color-mix(in srgb, var(--timeline-blue) 12%, transparent);
 }
 .timeline-vault-name {
-  max-width: 100%;
+  /* Use the full grid cell so Firefox doesn't shrink the label around its swatch. */
+  width: 100%;
 }
 .timeline-vault-name span {
   overflow: hidden;
