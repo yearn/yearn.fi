@@ -562,17 +562,14 @@ export function WrappedApp({
   const router = useRouter()
   const connect = () => (connected ? router.push(`/?address=${connected}`) : openWalletDrawer())
   const viewedWallet = bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined)
-  const changeWallet = () => {
-    if (bundle) clearBundleHash()
-    router.push('/')
-  }
+  const goHome = () => (bundle ? window.location.assign('/') : router.push('/'))
   return (
     <div className="wrapped-shell">
       <WrappedHeader
         viewedWallet={viewedWallet}
         walletTitle={bundle?.name ?? address}
         onConnect={connect}
-        onHome={changeWallet}
+        onHome={goHome}
       />
       {bundle ? (
         <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} />
