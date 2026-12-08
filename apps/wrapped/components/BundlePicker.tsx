@@ -45,8 +45,25 @@ function BundleWalletList({
         <li key={wallet}>
           <span title={wallet}>{walletNames[wallet] ?? formatWalletAddress(wallet)}</span>
           {onRemove && (
-            <button type="button" aria-label={`Remove ${wallet}`} onClick={() => onRemove(wallet)}>
-              ×
+            <button
+              className="bundle-picker-remove"
+              type="button"
+              aria-label={`Remove ${wallet}`}
+              onClick={() => onRemove(wallet)}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+              </svg>
             </button>
           )}
         </li>
@@ -263,9 +280,11 @@ function BundleMenu({
               value={selected?.id ?? ''}
               onChange={(event) => selectBundle(savedBundles.find(({ id }) => id === event.target.value))}
             >
-              <option value="" disabled>
-                Choose a saved bundle
-              </option>
+              {!selected?.id && (
+                <option value="" disabled hidden>
+                  Choose a saved bundle
+                </option>
+              )}
               {savedBundles.map((bundle) => (
                 <option key={bundle.id} value={bundle.id}>
                   {bundle.name} · {bundle.wallets.length} {bundle.wallets.length === 1 ? 'wallet' : 'wallets'}
