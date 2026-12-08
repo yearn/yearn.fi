@@ -200,7 +200,7 @@ export function StoryVisualSlide({
                 <TimelineCounter revealRef={revealRef} unit="usd" value={closingBalance?.value ?? null} />
               </>
             ) : view === 'vaults' ? (
-              card.title
+              <span className="vaults-heading-text">{card.title}</span>
             ) : hourly ? (
               'Your activity by time of day.'
             ) : (
