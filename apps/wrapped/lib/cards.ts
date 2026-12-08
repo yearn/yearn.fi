@@ -1,5 +1,6 @@
 import { chainHoldings } from '@wrapped/lib/chainHoldings'
 import {
+  annualizeReturn,
   dollars,
   governanceRewardUsd,
   isDormantStory,
@@ -40,7 +41,7 @@ export type TCard = {
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
   loyalty?: { days: number; period?: number; vault: TVaultIdentity; lifetimeDays?: number }
-  earlyVault?: { vault: TVaultIdentity; percent: number | null }
+  earlyVault?: { vault: TVaultIdentity; percent: number | null; rank: string | null }
   annualizedPct?: number
   earningsUsd?: number
   personaArt?: string
@@ -101,18 +102,9 @@ export function buildCards(
     payload.vaults.find(
       (v) => v.chainId === ppsWinner.chainId && v.address.toLowerCase() === ppsWinner.address.toLowerCase()
     )?.heldDays
-  const annualizedPct =
-    ppsWinner && heldDays != null && heldDays > 0
-      ? 100 * Math.expm1((Math.log1p(ppsWinner.pct / 100) * 365) / heldDays)
-      : undefined
+  const annualizedPct = annualizeReturn(ppsWinner?.pct, heldDays)
   const earningsWinner = results?.earnings.winner
   const earningsUsd = results?.earnings.totalUsd ?? null
-  const coverageNote = (covered: number) =>
-    results && covered < results.vaultCount
-      ? `Includes ${covered} of ${results.vaultCount} vaults with available data.`
-      : ''
-  const ppsNote = coverageNote(results?.pps.covered ?? 0)
-  const earningsNote = coverageNote(results?.earnings.covered ?? 0)
   const earningsLine =
     earningsUsd === null
       ? 'Vault earnings are unavailable.'
@@ -125,6 +117,10 @@ export function buildCards(
   const partialReturn = payload.return.partial
   const returnPct = partialReturn?.pct ?? payload.return.pct
   const returnPoints = partialReturn?.points ?? payload.return.points
+  const returnDays = payload.return.baselineDate
+    ? (Date.parse(payload.period.end) - Date.parse(payload.return.baselineDate)) / 86_400_000
+    : 0
+  const portfolioAnnualizedPct = annualizeReturn(returnPct, returnDays)
   const partialReturnNote = 'Includes vaults with enough pricing data to calculate returns.'
   const balanceSlide = {
     ...common,
@@ -170,8 +166,10 @@ export function buildCards(
       ...common,
       id: 'identity',
       title: 'Your year in yVaults',
-      value: payload.addresses ? name || 'Your wallet bundle' : `Hello ${name || 'Anon'}`,
-      line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story. Here’s yours.`,
+      value: payload.addresses
+        ? name || 'Your wallet bundle'
+        : `Hello ${name?.trim() || shortAddress(payload.address)}`,
+      line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story.`,
       note: ''
     },
     {
@@ -192,13 +190,13 @@ export function buildCards(
       title: earningsUsd === null ? 'Your vault earnings' : earningsUsd < 0 ? 'Your vaults lost' : 'You earned',
       earningsUsd: earningsUsd ?? undefined,
       value: earningsUsd === null ? 'Unavailable' : dollars(earningsUsd),
-      line: earningsLine,
-      note: earningsUsd === null ? '' : earningsNote
+      line: earningsLine
     },
     {
       ...common,
       id: 'return',
       title: 'Your Portfolio Return',
+      annualizedPct: portfolioAnnualizedPct,
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
       line: returnPct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
       note: partialReturn
@@ -213,6 +211,7 @@ export function buildCards(
       ...common,
       id: 'return-breakdown',
       title: 'Portfolio Return by Vault',
+      annualizedPct: portfolioAnnualizedPct,
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
       line: 'How each vault contributed to your portfolio return.',
       note: partialReturn
@@ -236,13 +235,12 @@ export function buildCards(
       ...common,
       id: 'best-pps',
       title: 'Your best-performing vault',
-      annualizedPct: Number.isFinite(annualizedPct) ? annualizedPct : undefined,
+      annualizedPct,
       resultVault: ppsWinner ?? undefined,
       value: ppsWinner ? `${ppsWinner.pct > 0 ? '+' : ''}${ppsWinner.pct.toFixed(2)}%` : 'Unavailable',
       line: ppsWinner
         ? `${ppsWinner.label} · Price per share growth while you held it`
         : 'No vault qualified for this comparison.',
-      note: ppsWinner ? ppsNote : '',
       chart: ppsWinner?.points.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'
     },
@@ -253,7 +251,6 @@ export function buildCards(
       resultVault: earningsWinner ?? undefined,
       value: earningsWinner ? dollars(earningsWinner.usd) : 'Unavailable',
       line: earningsWinner ? `${earningsWinner.label} · Vault yield in USD` : 'Vault earnings are unavailable.',
-      note: earningsWinner ? earningsNote : '',
       chart: earningsWinner?.points?.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'
     },
@@ -279,16 +276,17 @@ export function buildCards(
           {
             ...common,
             id: 'snapshot-early',
-            title: 'You got it early',
+            title: 'You got in early.',
             value: early.label,
-            line: earlyPercent === null ? '' : 'of indexed depositors came after you.',
+            line: earlyPercent === null ? '' : `${earlyPercent}% of depositors discovered it after you.`,
             earlyVault: {
               vault:
                 identities.find(
                   ({ chainId, address }) =>
                     chainId === early.chainId && address.toLowerCase() === early.address.toLowerCase()
                 ) ?? vaultIdentity(early, null),
-              percent: earlyPercent
+              percent: earlyPercent,
+              rank: earlyPercent === null ? null : `Top ${Math.max(1, 100 - earlyPercent)}%`
             }
           }
         ]
@@ -297,9 +295,9 @@ export function buildCards(
       ...common,
       id: 'rhythm-breakdown',
       title: 'Your activity by type',
-      value: `${number(totalEvents)} indexed events`,
+      value: `${number(totalEvents)} events`,
       line: 'Your monthly activity across Yearn vaults.',
-      note: 'Number of indexed events by type · UTC',
+      note: 'Number of events by type · UTC',
       activityByType: payload.activity.monthly.map(({ month, count, byType }) => ({
         label: monthName(month, 'short'),
         count,
@@ -313,9 +311,9 @@ export function buildCards(
                 ...common,
                 id: 'hours-breakdown',
                 title: 'Your hourly activity by type',
-                value: `${number(totalEvents)} indexed events`,
+                value: `${number(totalEvents)} events`,
                 line: 'Your local hourly activity across Yearn vaults.',
-                note: `Indexed events by type · ${localHours.timeZone}`,
+                note: `Events by type · ${localHours.timeZone}`,
                 localHours,
                 activityByType: localHours.counts.map((count, hour) => ({
                   label: formatActivityHour(hour),
@@ -333,9 +331,7 @@ export function buildCards(
                 line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
                 chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
                 chartKind: 'bars' as const,
-                note: localHours
-                  ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.`
-                  : '',
+                note: localHours ? `Events · ${localHours.timeZone}. Tied hours use the earliest local hour.` : '',
                 localHours
               }
         ]
@@ -395,7 +391,7 @@ export function buildCards(
   const personaCard: TCard = {
     ...common,
     id: 'persona',
-    title: 'Your Yearn personality',
+    title: 'Your vault personality',
     value: persona.name,
     line: persona.line,
     note: persona.reason,

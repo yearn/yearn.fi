@@ -31,7 +31,7 @@ export async function GET(request: Request): Promise<Response> {
       const story = await loadStoredStory(address, request, timeZone).catch(() => {
         throw new RecapError('Snapshot data is temporarily unavailable. Please try again.', 503)
       })
-      if (!story) throw new RecapError('No indexed Yearn history found for this address.', 404)
+      if (!story) throw new RecapError('No Yearn history found for this address.', 404)
       const { highlights: _, ...withoutHighlights } = story.payload
       const payload = params.get('highlights') === '1' ? story.payload : withoutHighlights
       return params.get('story') === '1'
@@ -64,8 +64,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     if (usesStoredRecaps()) {
       const story = await loadStoredBundle(parsed.data.addresses, request, parsed.data.timeZone)
-      if (!story)
-        return Response.json({ error: 'No indexed Yearn history found for this bundle.' }, { status: 404, headers })
+      if (!story) return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
       return storedStoryResponse(request, story, headers)
     }
     const url = new URL('/api/holdings/wrapped', process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi')
@@ -77,7 +76,7 @@ export async function POST(request: Request): Promise<Response> {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(180000)])
     })
     if (response.status === 404) {
-      return Response.json({ error: 'No indexed Yearn history found for this bundle.' }, { status: 404, headers })
+      return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
     }
     if (!response.ok) throw new Error('Bundle source unavailable')
     const { payload, history } = wrappedBundleSourceSchema.parse(await response.json())

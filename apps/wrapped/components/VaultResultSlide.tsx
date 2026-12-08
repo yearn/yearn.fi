@@ -104,7 +104,6 @@ export function VaultResultSlide({ card, vaultData }: { card: TCard; vaultData?:
                   vaultMetric={isPps ? 'pps' : 'earnings'}
                 />
               </div>
-              {card.note && <p className="vault-result-note">{card.note}</p>}
             </>
           ) : (
             <p className="vault-result-empty">{card.line}</p>

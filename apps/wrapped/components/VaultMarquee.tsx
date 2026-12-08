@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Hero } from '@wrapped/components/ScreenPrimitives'
 import { VaultAssetLogo } from '@wrapped/components/VaultAssetLogo'
 import { percent } from '@wrapped/lib/experiments'
+import { annualizeReturn } from '@wrapped/lib/highlights'
 import type { TStoryImages } from '@wrapped/lib/storyData'
 import { isRelationshipVaultVisible, vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import {
@@ -12,6 +13,7 @@ import {
   type TWrapped,
   vaultIdentitiesSchema
 } from '@yearn/wrapped-contract'
+import { useLayoutEffect, useRef } from 'react'
 
 export function VaultMarquee({
   payload,
@@ -48,7 +50,8 @@ export function VaultMarquee({
     ...((preparedIdentities ?? identities.data)?.find(
       (x) => x.chainId === v.chainId && x.address.toLowerCase() === v.address.toLowerCase()
     ) ?? vaultIdentity(v, null)),
-    hasDailyPosition: v.hasDailyPosition
+    hasDailyPosition: v.hasDailyPosition,
+    heldDays: v.isComplete ? v.heldDays : undefined
   }))
   const splitLanes = vaults.length >= 6
   const lanes = (splitLanes ? [0, 1].map((lane) => vaults.filter((_, i) => i % 2 === lane)) : [vaults]).filter(
@@ -65,11 +68,50 @@ export function VaultMarquee({
     ...(hasMobileLane ? [{ vaults, className: 'marquee-lane-mobile', key: 'mobile' }] : [])
   ]
   const mobileRows = mobileColumns ? Math.floor(vaults.length / 2) : vaults.length
+  const marquee = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const region = marquee.current
+    if (!region) return
+    const heading = vaults.length === 1 ? region.closest('.slide')?.querySelector('.vaults-heading-text') : null
+    const mobile = window.matchMedia('(max-width: 600px)')
+    const lanes = [...region.querySelectorAll<HTMLElement>('.marquee-lane')]
+    const measure = () => {
+      if (heading) region.style.setProperty('--single-vault-width', `${heading.getBoundingClientRect().width}px`)
+      lanes.forEach((lane) => {
+        const group = lane.querySelector('.marquee-group')
+        if (!group || lane.clientWidth === 0) return
+        const vertical = mobile.matches && !showHeading
+        const first = group.firstElementChild?.getBoundingClientRect()
+        const last = group.lastElementChild?.getBoundingClientRect()
+        if (!first || !last) return
+        const fits =
+          heading ||
+          (vertical
+            ? last.bottom - first.top <= region.clientHeight + 1
+            : group.getBoundingClientRect().width <= lane.clientWidth + 1)
+        lane.toggleAttribute('data-fits', Boolean(fits))
+      })
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(region)
+    if (heading) observer.observe(heading)
+    lanes.forEach((lane) => {
+      const group = lane.querySelector('.marquee-group')
+      if (group) observer.observe(group)
+    })
+    mobile.addEventListener('change', measure)
+    measure()
+    return () => {
+      observer.disconnect()
+      mobile.removeEventListener('change', measure)
+    }
+  }, [vaults.length, showHeading])
   return (
     <>
       {showHeading && <Hero value="All your Vaults this year." label="" heading />}
       <section
-        className={`vault-marquee${mobileColumns ? ' vault-marquee-columns' : ''}`}
+        ref={marquee}
+        className={`vault-marquee${vaults.length === 1 ? ' vault-marquee-single' : ''}${mobileColumns ? ' vault-marquee-columns' : ''}`}
         aria-label="All vaults held this year"
         tabIndex={showHeading ? undefined : 0}
         style={{ '--marquee-mobile-rows': mobileRows } as React.CSSProperties}
@@ -92,6 +134,7 @@ export function VaultMarquee({
                     const result = performance?.families.find(
                       (f) => f.chainId === v.chainId && f.address.toLowerCase() === v.address.toLowerCase()
                     )
+                    const annualized = annualizeReturn(result?.returnPct, v.heldDays)
                     const available = result?.returnPct != null
                     const snapshotMissing = !available && v.hasDailyPosition === false
                     return (
@@ -115,16 +158,24 @@ export function VaultMarquee({
                                 : undefined
                           }
                         >
-                          <small>Your held-period return</small>
-                          <b className={available && result!.returnPct! < 0 ? 'screen-negative' : ''}>
-                            {loading
-                              ? 'Loading…'
-                              : available
-                                ? percent(result!.returnPct!)
-                                : snapshotMissing
-                                  ? 'No daily data'
-                                  : 'Return unavailable'}
-                          </b>
+                          <span className="marquee-return-line">
+                            <small>Your held-period return</small>
+                            <b className={available && result!.returnPct! < 0 ? 'screen-negative' : ''}>
+                              {loading
+                                ? 'Loading…'
+                                : available
+                                  ? percent(result!.returnPct!)
+                                  : snapshotMissing
+                                    ? 'No daily data'
+                                    : 'Unavailable'}
+                            </b>
+                          </span>
+                          <span className="marquee-return-line">
+                            <small>Annualized return</small>
+                            <b className={annualized !== undefined && annualized < 0 ? 'screen-negative' : undefined}>
+                              {loading ? 'Loading…' : annualized === undefined ? 'Unavailable' : percent(annualized)}
+                            </b>
+                          </span>
                         </span>
                       </li>
                     )

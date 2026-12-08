@@ -1021,6 +1021,8 @@
   gap: 18px;
   width: 100%;
   min-width: 0;
+}
+.marquee-lane:not([data-fits]) {
   mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
 }
 .marquee-lane {
@@ -1044,14 +1046,14 @@
   list-style: none;
   flex-shrink: 0;
 }
-@media (min-width: 601px) {
-  .vault-marquee:has(> .marquee-lane:only-child) {
-    container-type: inline-size;
-  }
-  .marquee-lane:only-child .marquee-group {
-    min-width: 100cqw;
-    justify-content: space-around;
-  }
+.vault-marquee .marquee-lane[data-fits] .marquee-track {
+  width: 100%;
+  justify-content: center;
+  animation: none;
+  will-change: auto;
+}
+.vault-marquee .marquee-lane[data-fits] .marquee-group[aria-hidden="true"] {
+  display: none;
 }
 .marquee-card {
   display: flex;
@@ -1071,7 +1073,6 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  background: var(--color-surface-secondary);
   border-radius: 50%;
 }
 .marquee-logo > img {
@@ -1092,7 +1093,7 @@
   position: absolute;
   width: 18px;
   height: 18px;
-  right: -3px;
+  inset-inline-start: -3px;
   bottom: -3px;
   border: 2px solid var(--color-surface);
   background: var(--color-surface);
@@ -1280,12 +1281,16 @@
 }
 .marquee-return {
   grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
+}
+.marquee-return-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-top: 1px solid var(--color-border);
-  padding-top: 10px;
 }
 .marquee-return small {
   font-size: 10px;
@@ -1718,7 +1723,8 @@
   background: color-mix(in srgb, var(--timeline-blue) 12%, transparent);
 }
 .timeline-vault-name {
-  max-width: 100%;
+  /* Use the full grid cell so Firefox doesn't shrink the label around its swatch. */
+  width: 100%;
 }
 .timeline-vault-name span {
   overflow: hidden;

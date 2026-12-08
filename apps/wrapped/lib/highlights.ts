@@ -3,6 +3,12 @@ import type { TRecapStory, TSnapshotStory, TWrapped, vaultDustFilter } from '@ye
 export const periodDays = ({ start, end }: TWrapped['period']) =>
   Math.max(1, 1 + (Date.parse(end) - Date.parse(start)) / 86_400_000)
 
+export function annualizeReturn(pct: number | null | undefined, days: number | null | undefined): number | undefined {
+  if (pct == null || days == null || days <= 0) return undefined
+  const annualized = 100 * Math.expm1((Math.log1p(pct / 100) * 365) / days)
+  return Number.isFinite(annualized) ? annualized : undefined
+}
+
 export function longestHold(vaults: TWrapped['vaults']) {
   return vaults.filter((vault) => vault.isComplete).toSorted((a, b) => b.longestStreakDays - a.longestStreakDays)[0]
 }

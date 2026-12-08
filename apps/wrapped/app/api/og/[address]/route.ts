@@ -12,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ addr
     const stored = usesStoredRecaps()
     const story = stored ? await loadStoredStory(address, request) : undefined
     const recap = stored ? story?.payload : await fetchRecap(address, request.signal, undefined, true)
-    if (!recap) throw Error('No indexed Yearn history found for this address')
+    if (!recap) throw Error('No Yearn history found for this address')
     checkRecapHistory(recap)
     const summary = buildCards(
       recap,
