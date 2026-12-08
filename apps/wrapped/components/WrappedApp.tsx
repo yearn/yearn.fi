@@ -90,10 +90,9 @@ function Entry({ onConnect }: { onConnect: () => void }) {
               Disconnect wallet
             </button>
           )}
-          <p className="entry-status">This is a read only operation. No signature or transaction required.</p>
           <p className="entry-status">
-            For this recap, wallet data is fetched on demand and temporarily cached by Yearn’s data services. We do not
-            collect any data beyond what is publicly available onchain.
+            Yearn Wrapped fetches wallet data on demand and temporarily caches it. We do not collect or store any data
+            beyond what is publicly available onchain.
           </p>
         </div>
       </section>
