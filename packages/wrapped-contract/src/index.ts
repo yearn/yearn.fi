@@ -170,7 +170,7 @@ export const wrappedSchema = z
     address: storyAddress,
     addresses: recapBundleAddresses.optional(),
     generatedAt: z.iso.datetime(),
-    source: z.literal('yearn-holdings'),
+    source: z.enum(['yearn-holdings', 'wrapped-snapshot']),
     period: z.object({ year: z.literal(2026), start: z.iso.date(), end: z.iso.date(), partial: z.boolean() }),
     coverage: z.object({
       isComplete: z.boolean(),
@@ -372,11 +372,175 @@ export const vaultIdentitiesSchema = z.object({
     .max(2000)
 })
 export type TVaultIdentity = z.infer<typeof vaultIdentitiesSchema>['vaults'][number]
+export const recapInsightsSchema = z.object({
+  population: count,
+  /** Peak balance stayed under the dust floor: the wallet is outside the comparison group; hide money cards. */
+  dust: z.boolean(),
+  comparisonEligible: z.boolean(),
+  lines: z.array(
+    z.object({
+      id: z.string(),
+      bucket: z.enum(['top1', 'top5', 'top10', 'top25', 'top50']).optional(),
+      share: finite.nullable().optional()
+    })
+  )
+})
+export type TRecapInsights = z.infer<typeof recapInsightsSchema>
+
+export const recapRankMetrics = [
+  'yearn_since',
+  'vault_count',
+  'chain_count',
+  'longest_hold_days_lifetime',
+  'active_months',
+  'moves',
+  'return_pct'
+] as const
+export type TRecapRankMetric = (typeof recapRankMetrics)[number]
+const comparisonBase = {
+  /** Size of the comparison group the share is measured against. */
+  population: count.positive(),
+  /** Fraction of the group that ties or beats this wallet (rank) or shares the trait. Smaller is rarer. */
+  share: finite.min(0).max(1)
+}
+const recapComparisonSchema = z.discriminatedUnion('kind', [
+  // "More vaults than 87% of Yearn users": beaten = wallets strictly behind this one; value = the wallet's own figure.
+  z.object({
+    kind: z.literal('rank'),
+    metric: z.enum(recapRankMetrics),
+    value: finite,
+    beaten: count,
+    ...comparisonBase
+  }),
+  // "Only 2% of Yearn users held WETH on Base this year." The label already disambiguates repeated names by chain.
+  z.object({ kind: z.literal('rareVault'), vault: resultVault, ...comparisonBase }),
+  // "One of the 12% who never withdrew in 2026."
+  z.object({ kind: z.literal('trait'), trait: z.enum(['held_all_year', 'never_withdrew']), ...comparisonBase }),
+  // rare: under the release's rarity threshold ("Only 4% of Yearn users are Chain Hoppers.");
+  // otherwise a common-but-notable trait ("One of the 12% who are Chain Hoppers.").
+  z.object({ kind: z.literal('persona'), persona: z.string().min(1).max(80), rare: z.boolean(), ...comparisonBase })
+])
+export type TRecapComparison = z.infer<typeof recapComparisonSchema>
+export const recapComparisonCards = ['identity', 'vaults', 'growth', 'mvp', 'loyalty', 'rhythm', 'persona'] as const
+export const recapPresentationSchema = z.object({
+  /** At most one comparison per card, already chosen as the strongest the wallet qualifies for. */
+  comparisons: z.object(
+    Object.fromEntries(recapComparisonCards.map((card) => [card, recapComparisonSchema.optional()])) as Record<
+      (typeof recapComparisonCards)[number],
+      z.ZodOptional<typeof recapComparisonSchema>
+    >
+  ),
+  utcPersona: z.string().min(1).max(80),
+  longestHold: z.object({ days: count, label: z.string().max(200) }).nullable(),
+  yearsRunning: count,
+  monthStreak: count,
+  heldFullPeriod: z.boolean(),
+  neverWithdrew: z.boolean(),
+  retiredVault: resultVault.nullable()
+})
+export type TRecapPresentation = z.infer<typeof recapPresentationSchema>
+const vaultRef = z.object({ chainId: count, address: performanceAddress })
+const vaultName = z.string().max(200)
+/** Wallet facts the story cards need beyond the recap payload. Facts only; the app words them. */
+export const recapStorySchema = z.object({
+  /** The wallet's own 2026 moves: deposits, withdrawals and shares it sent. Receiving shares is not a move. */
+  ownMoves: count,
+  /** First indexed deposit of 2026. Label is null when the vault has no readable name. */
+  firstDeposit: vaultRef.extend({ timestamp: count, label: vaultName.nullable() }).nullable(),
+  /** Vaults the wallet entered early (90-day window, 20+ depositors, half came later), best first. */
+  earlyVaults: z
+    .array(
+      vaultRef.extend({
+        label: vaultName,
+        launchedAt: count,
+        /** Days from launch to the wallet's entry. */
+        day: finite.nonnegative(),
+        /** Share of the vault's depositors who first got in after this wallet. */
+        depositedAfter: finite.min(0).max(1).nullable()
+      })
+    )
+    .max(3),
+  /** Vaults Yearn retired that still hold this wallet's shares. They are left out of the story. */
+  retiredVaults: z.array(vaultRef).max(2000),
+  /** The vault behind presentation.longestHold. */
+  longestHoldVault: vaultRef.nullable(),
+  /** For a dormant wallet: a strong large vault from 2026, preferably in an asset it used to hold. */
+  missed: z
+    .object({
+      chainId: count,
+      label: vaultName,
+      assetSymbol: z.string().max(100).nullable(),
+      returnPct: finite,
+      sameAsset: z.boolean()
+    })
+    .nullable(),
+  /** Yearn's whole 2026, the same for every wallet in the release. */
+  yearnYear: z
+    .object({
+      activeWallets: count,
+      deposits: count,
+      vaults: count,
+      chains: count,
+      topVault: z.object({ label: vaultName, returnPct: finite }).nullable()
+    })
+    .nullable()
+})
+export type TRecapStory = z.infer<typeof recapStorySchema>
+
+export const snapshotStorySchema = z.object({
+  insights: recapInsightsSchema,
+  presentation: recapPresentationSchema,
+  story: recapStorySchema
+})
+export type TSnapshotStory = z.infer<typeof snapshotStorySchema>
+
+const bundleRecapFactsSchema = z.object({
+  through: z.iso.date(),
+  comparisons: recapPresentationSchema.shape.comparisons.pick({
+    vaults: true,
+    growth: true,
+    loyalty: true,
+    rhythm: true
+  }),
+  longestHold: vaultRef.extend({ days: count, label: vaultName }).optional(),
+  earlyVault: recapStorySchema.shape.earlyVaults.element.optional(),
+  yearnYear: recapStorySchema.shape.yearnYear.optional()
+})
+export type TBundleRecapFacts = z.infer<typeof bundleRecapFactsSchema>
+
 export const wrappedBundleStorySchema = z.object({
   payload: wrappedSchema,
   performance: livePerformanceSchema,
-  identities: vaultIdentitiesSchema.shape.vaults
+  identities: vaultIdentitiesSchema.shape.vaults,
+  snapshotStory: snapshotStorySchema.optional(),
+  bundleFacts: bundleRecapFactsSchema.optional()
 })
+export const storedRecapSchema = z
+  .object({
+    version: z.literal(1),
+    snapshot: z.iso.date(),
+    generatedAt: z.iso.datetime(),
+    recap: wrappedBundleStorySchema.omit({ performance: true, snapshotStory: true, bundleFacts: true }),
+    performance: livePerformanceSchema,
+    ...snapshotStorySchema.partial().shape,
+    eventTimes2026: z.array(z.tuple([count, z.enum(['deposits', 'withdrawals', 'transfers', 'stakes', 'unstakes'])]))
+  })
+  .refine(({ recap: { payload }, performance, snapshot, generatedAt, eventTimes2026 }) => {
+    const start = Date.parse(payload.period.start) / 1000
+    const cutoff = Date.parse(snapshot) / 1000 + 86_400
+    return (
+      payload.source === 'wrapped-snapshot' &&
+      !payload.addresses &&
+      payload.period.end === snapshot &&
+      performance.end === snapshot &&
+      performance.address === payload.address &&
+      payload.generatedAt === generatedAt &&
+      performance.generatedAt === generatedAt &&
+      eventTimes2026.length === payload.activity.hours.reduce((total, hour) => total + hour, 0) &&
+      eventTimes2026.every(([timestamp]) => timestamp >= start && timestamp < cutoff)
+    )
+  }, 'Stored recap data must match the wallet and snapshot.')
+
 export const vaultIdentitySnapshotSchema = z.object({
   address: performanceAddress,
   chainId: count,

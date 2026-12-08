@@ -1,5 +1,6 @@
 import { WrappedApp } from '@wrapped/components/WrappedApp'
 import { genericMetadata } from '@wrapped/lib/shareMetadata'
+import { usesStoredRecaps } from '@wrapped/server/storedRecap'
 import type { Metadata } from 'next'
 import '@wrapped/app/screen.css'
 import '@wrapped/app/story-visuals.css'
@@ -29,6 +30,7 @@ export default async function Page({ searchParams }: PageProps) {
       address={typeof params.address === 'string' ? params.address : undefined}
       name={typeof params.name === 'string' ? params.name.slice(0, 255) : undefined}
       isDemo={params.demo === '1'}
+      storedRecaps={usesStoredRecaps()}
     />
   )
 }

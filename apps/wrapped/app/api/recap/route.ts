@@ -1,5 +1,7 @@
 import { summarizeFamilyPerformance } from '@wrapped/lib/livePerformance'
 import { fetchRecap, RecapError } from '@wrapped/server/recap'
+import { loadStoredBundle } from '@wrapped/server/storedBundle'
+import { loadStoredStory, storedStoryResponse, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
 import {
   localHourClock,
@@ -25,6 +27,17 @@ export async function GET(request: Request): Promise<Response> {
   if (params.getAll('timeZone').length > 1 || (timeZone !== null && !localHourClock(timeZone)))
     return Response.json({ error: 'Provide one valid time zone.' }, { status: 400, headers })
   try {
+    if (usesStoredRecaps()) {
+      const story = await loadStoredStory(address, request, timeZone).catch(() => {
+        throw new RecapError('Snapshot data is temporarily unavailable. Please try again.', 503)
+      })
+      if (!story) throw new RecapError('No indexed Yearn history found for this address.', 404)
+      const { highlights: _, ...withoutHighlights } = story.payload
+      const payload = params.get('highlights') === '1' ? story.payload : withoutHighlights
+      return params.get('story') === '1'
+        ? storedStoryResponse(request, { ...story, payload }, headers)
+        : Response.json(payload, { headers })
+    }
     return Response.json(
       await fetchRecap(address, request.signal, timeZone ?? undefined, params.get('highlights') === '1'),
       {
@@ -49,6 +62,12 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'Provide valid bundle wallet addresses and time zone.' }, { status: 400, headers })
 
   try {
+    if (usesStoredRecaps()) {
+      const story = await loadStoredBundle(parsed.data.addresses, request, parsed.data.timeZone)
+      if (!story)
+        return Response.json({ error: 'No indexed Yearn history found for this bundle.' }, { status: 404, headers })
+      return storedStoryResponse(request, story, headers)
+    }
     const url = new URL('/api/holdings/wrapped', process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi')
     const response = await fetch(url, {
       method: 'POST',

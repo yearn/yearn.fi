@@ -6,7 +6,6 @@ import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
-import { resolveBundleEnsName } from '@wrapped/lib/bundleEns'
 import {
   buildCards,
   isActivityCard,
@@ -31,7 +30,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Address } from 'viem'
-import { useAccount, useDisconnect, usePublicClient } from 'wagmi'
+import { useAccount, useDisconnect } from 'wagmi'
 
 const orbitLogos = [
   '/landing-orbit/usdc.png',
@@ -158,14 +157,18 @@ function Story({
     isDemo,
     localHours,
     hasVaultBalance ? vaultBalance?.balance : vaultData?.performance.balance,
-    vaultData?.identities
+    vaultData?.identities,
+    vaultData?.snapshotStory,
+    vaultData?.bundleFacts
   )
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData, isDemo), [payload, vaultData, isDemo])
-  const requestedCard = useSearchParams().get('card')
+  const cardParam = useSearchParams().get('card')
+  const requestedCard = cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
+  const requestedHourly = requestedCard !== null && isHourlyActivityCard(requestedCard)
   const [active, setActive] = useState(() =>
     Math.max(
       0,
-      cards.findIndex(({ id }) => id === requestedCard)
+      cards.findIndex(({ id }) => (requestedHourly ? isHourlyActivityCard(id) : id === requestedCard))
     )
   )
   const [shareFile, setShareFile] = useState<Promise<File> | null>(null)
@@ -457,21 +460,16 @@ function subscribeToBundleHash(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-function Recap({ target, name }: { target: string | Address[]; name?: string }) {
+function Recap({ target, name, storedRecaps }: { target: string | Address[]; name?: string; storedRecaps: boolean }) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const client = usePublicClient()
   const wallets = typeof target === 'string' ? target.toLowerCase() : target.toSorted()
   const isBundle = Array.isArray(wallets)
   const query = useQuery({
-    queryKey: ['wrapped-prepared-story', wallets, 2026, timeZone],
-    queryFn: async ({ signal }) => {
-      if (!isBundle) return { ...(await loadStoryData(wallets, signal, timeZone)), bundleName: undefined }
-      const [story, bundleName] = await Promise.all([
-        loadBundleStoryData(wallets, signal, timeZone),
-        client ? resolveBundleEnsName(client, wallets) : undefined
-      ])
-      return { ...story, bundleName }
-    },
+    queryKey: ['wrapped-prepared-story', wallets, 2026, timeZone, storedRecaps],
+    queryFn: ({ signal }) =>
+      isBundle
+        ? loadBundleStoryData(wallets, signal, timeZone)
+        : loadStoryData(wallets, signal, timeZone, storedRecaps),
     retry: false,
     staleTime: 15 * 60_000,
     refetchOnWindowFocus: false
@@ -500,13 +498,16 @@ function Recap({ target, name }: { target: string | Address[]; name?: string }) 
     return (
       <main className="state empty-recap">
         <h1>Oops! We didn't find that address.</h1>
+        {/* biome-ignore lint/performance/noImgElement: serve the packaged WebP illustration directly. */}
         <img className="empty-recap-art" src="/address-search.webp" alt="" />
         <div className="empty-recap-search">
           <label htmlFor="empty-wallet-address">Search for a different address</label>
           <WalletLookup inputId="empty-wallet-address" />
         </div>
         <p className="empty-recap-vaults">
-          It’s not too late to start earning with <img src="/yearn-text.svg" alt="Yearn" />.
+          It’s not too late to start earning with{' '}
+          {/* biome-ignore lint/performance/noImgElement: serve the static SVG wordmark directly. */}
+          <img src="/yearn-text.svg" alt="Yearn" />.
           <br />
           <a href="https://yearn.fi/vaults">Explore vaults</a>
         </p>
@@ -531,13 +532,23 @@ function Recap({ target, name }: { target: string | Address[]; name?: string }) 
       key={`${query.data.payload.address}:${query.data.payload.generatedAt}`}
       payload={query.data.payload}
       vaultData={query.data.vaultData}
-      name={isBundle ? query.data.bundleName : name}
+      name={name}
       isDemo={false}
     />
   )
 }
 
-export function WrappedApp({ address, name, isDemo }: { address?: string; name?: string; isDemo: boolean }) {
+export function WrappedApp({
+  address,
+  name,
+  isDemo,
+  storedRecaps
+}: {
+  address?: string
+  name?: string
+  isDemo: boolean
+  storedRecaps: boolean
+}) {
   const hash = useSyncExternalStore(
     subscribeToBundleHash,
     () => window.location.hash,
@@ -567,9 +578,9 @@ export function WrappedApp({ address, name, isDemo }: { address?: string; name?:
       {isDemo ? (
         <Story payload={demo} isDemo />
       ) : bundle ? (
-        <Recap target={bundle.wallets} />
+        <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} />
       ) : address ? (
-        <Recap key={address} target={address} name={name} />
+        <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} />
       ) : (
         <Entry onConnect={connect} />
       )}

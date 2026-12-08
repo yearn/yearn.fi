@@ -1,5 +1,6 @@
 import { summarizeFamilyPerformance } from '@wrapped/lib/livePerformance'
 import { fetchRecap } from '@wrapped/server/recap'
+import { loadStoredStory, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import {
   parseLivePerformance,
   performanceBalanceInput,
@@ -16,6 +17,12 @@ export async function GET(request: Request): Promise<Response> {
   if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address) || params.getAll('address').length !== 1)
     return Response.json({ error: 'Enter a valid wallet address.' }, { status: 400, headers })
   try {
+    if (usesStoredRecaps()) {
+      const story = await loadStoredStory(address, request)
+      return story
+        ? Response.json(story.performance, { headers })
+        : Response.json({ error: 'No indexed Yearn history found for this address.' }, { status: 404, headers })
+    }
     const recap = await fetchRecap(address, request.signal)
     const base = process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi'
     const load = async (path: string, extra: Record<string, string> = {}) => {

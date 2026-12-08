@@ -1,12 +1,22 @@
 import { chainHoldings } from '@wrapped/lib/chainHoldings'
-import { dollars, governanceRewardUsd, longestHold } from '@wrapped/lib/highlights'
+import {
+  dollars,
+  governanceRewardUsd,
+  isDormantStory,
+  longestHold,
+  periodDays,
+  snapshotLoyalty
+} from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
+import { walletPersona } from '@wrapped/lib/persona'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type {
   TBalanceCoverage,
+  TBundleRecapFacts,
   TLivePerformance,
   TLocalActivityHours,
+  TSnapshotStory,
   TVaultIdentity,
   TWrapped,
   TWrappedVaultResults
@@ -28,9 +38,11 @@ export type TCard = {
   resultVault?:
     | NonNullable<TWrappedVaultResults['earnings']['winner']>
     | NonNullable<TWrappedVaultResults['pps']['winner']>
-  loyalty?: { days: number; period: number; vault: TVaultIdentity }
+  loyalty?: { days: number; period?: number; vault: TVaultIdentity }
+  earlyVault?: { vault: TVaultIdentity; percent: number | null }
   annualizedPct?: number
   earningsUsd?: number
+  personaArt?: string
 }
 const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
@@ -50,16 +62,30 @@ export function buildCards(
   isDemo = false,
   localHours = payload.activity.localHours,
   balance: TLivePerformance['balance'] = [],
-  identities: TVaultIdentity[] = []
+  identities: TVaultIdentity[] = [],
+  snapshot?: TSnapshotStory,
+  bundleFacts?: TBundleRecapFacts,
+  { forPublicImage = false }: { forPublicImage?: boolean } = {}
 ): TCard[] {
-  const longest = longestHold(payload.vaults)
+  const savedLoyalty = snapshotLoyalty(snapshot)
+  const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
+  const annualHold = lifetimeHold ? undefined : longestHold(payload.vaults)
+  const longest = lifetimeHold ?? annualHold
   const longestVault =
     longest &&
     (identities.find(
       (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
     ) ??
       vaultIdentity(longest, null))
-  const hold = Math.floor(longest?.longestStreakDays ?? 0)
+  const hold = lifetimeHold?.days ?? Math.floor(annualHold?.longestStreakDays ?? 0)
+  const holdComparison = bundleFacts?.longestHold ? bundleFacts.comparisons.loyalty : savedLoyalty?.rank
+  const holdLine =
+    lifetimeHold &&
+    holdComparison?.kind === 'rank' &&
+    holdComparison.metric === 'longest_hold_days_lifetime' &&
+    holdComparison.value === hold
+      ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
+      : 'Just hanging out, compounding.'
   const { highlights } = payload
   const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
@@ -88,7 +114,6 @@ export function buildCards(
         ? `Your vaults lost ${dollars(-earningsUsd)} this year.`
         : `You earned ${dollars(earningsUsd)} this year from your vaults.`
   const totalEvents = payload.activity.monthly.reduce((sum, month) => sum + month.count, 0)
-  const busiest = payload.activity.monthly.toSorted((a, b) => b.count - a.count)[0]
   const closingBalance = balance.find(({ date }) => date === payload.period.end)
   const common = { facts: [] as TCard['facts'], note: '' }
   const partialReturn = payload.return.partial
@@ -130,12 +155,16 @@ export function buildCards(
         }
       ]
     : []
+  const facts = snapshot?.story
+  const dormant = isDormantStory(payload.vaults, facts)
+  const early = bundleFacts?.earlyVault ?? (dormant ? undefined : facts?.earlyVaults[0])
+  const earlyPercent = early?.depositedAfter == null ? null : Math.floor(early.depositedAfter * 100)
   const cards: TCard[] = [
     {
       ...common,
       id: 'identity',
       title: 'Your year in yVaults',
-      value: `Hello ${name || 'Anon'}`,
+      value: payload.addresses ? name || 'Your wallet bundle' : `Hello ${name || 'Anon'}`,
       line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story. Here’s yours.`,
       note: ''
     },
@@ -227,31 +256,36 @@ export function buildCards(
           {
             ...common,
             id: 'loyalty',
-            title: 'Your longest hold:',
+            title: lifetimeHold ? 'Your longest-ever hold:' : 'Your longest hold:',
             value: longestVault.name,
-            line: 'Just hanging out, compounding.',
+            line: holdLine,
             loyalty: {
               vault: longestVault,
               days: hold,
-              period: Math.max(1, 1 + (Date.parse(payload.period.end) - Date.parse(payload.period.start)) / 86_400_000)
+              period: lifetimeHold ? undefined : periodDays(payload.period)
             }
           }
         ]
       : []),
-    {
-      ...common,
-      id: 'rhythm',
-      title: 'Your activity by month',
-      value: busiest?.count
-        ? new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(`${busiest.month}-01`))
-        : 'Quietly holding.',
-      line: busiest?.count
-        ? `${busiest.count} indexed events in your busiest month.`
-        : 'No new indexed activity. Existing positions still count.',
-      chart: payload.activity.monthly.map((month) => ({ label: month.month, value: month.count })),
-      chartKind: 'bars' as const,
-      note: 'UTC months. No activity is not the same as no holdings.'
-    },
+    ...(early
+      ? [
+          {
+            ...common,
+            id: 'snapshot-early',
+            title: 'You got it early',
+            value: early.label,
+            line: earlyPercent === null ? '' : 'of indexed depositors came after you.',
+            earlyVault: {
+              vault:
+                identities.find(
+                  ({ chainId, address }) =>
+                    chainId === early.chainId && address.toLowerCase() === early.address.toLowerCase()
+                ) ?? vaultIdentity(early, null),
+              percent: earlyPercent
+            }
+          }
+        ]
+      : []),
     {
       ...common,
       id: 'rhythm-breakdown',
@@ -267,35 +301,36 @@ export function buildCards(
     },
     ...(totalEvents > 0
       ? [
-          {
-            ...common,
-            id: 'hours',
-            title: 'Your activity by time of day',
-            value: localHours
-              ? formatActivityHour(localHours.counts.indexOf(Math.max(...localHours.counts)))
-              : 'Unavailable',
-            line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
-            chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
-            chartKind: 'bars' as const,
-            note: localHours ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.` : '',
-            localHours
-          },
-          {
-            ...common,
-            id: 'hours-breakdown',
-            title: 'Your hourly activity by type',
-            value: `${number(totalEvents)} indexed events`,
-            line: localHours
-              ? 'Your local hourly activity across Yearn vaults.'
-              : 'Local activity history is unavailable.',
-            note: localHours ? `Indexed events by type · ${localHours.timeZone}` : '',
-            localHours,
-            activityByType: localHours?.counts.map((count, hour) => ({
-              label: formatActivityHour(hour),
-              count,
-              byType: localHours.byType?.[hour]
-            }))
-          }
+          localHours?.byType
+            ? {
+                ...common,
+                id: 'hours-breakdown',
+                title: 'Your hourly activity by type',
+                value: `${number(totalEvents)} indexed events`,
+                line: 'Your local hourly activity across Yearn vaults.',
+                note: `Indexed events by type · ${localHours.timeZone}`,
+                localHours,
+                activityByType: localHours.counts.map((count, hour) => ({
+                  label: formatActivityHour(hour),
+                  count,
+                  byType: localHours.byType?.[hour]
+                }))
+              }
+            : {
+                ...common,
+                id: 'hours',
+                title: 'Your activity by time of day',
+                value: localHours
+                  ? formatActivityHour(localHours.counts.indexOf(Math.max(...localHours.counts)))
+                  : 'Unavailable',
+                line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
+                chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
+                chartKind: 'bars' as const,
+                note: localHours
+                  ? `Indexed events · ${localHours.timeZone}. Tied hours use the earliest local hour.`
+                  : '',
+                localHours
+              }
         ]
       : []),
     ...(holdings
@@ -315,7 +350,7 @@ export function buildCards(
   ]
   const governanceOnly = governance && !totalEvents && !payload.vaults.length
   const vaultCount = payload.vaults.length
-  const hasEarnings = !governanceOnly && earningsUsd !== null
+  const hasEarnings = !governanceOnly && !forPublicImage && earningsUsd !== null
   const summary: TCard = {
     ...common,
     id: 'summary',
@@ -331,7 +366,7 @@ export function buildCards(
           : 'vaults held',
     facts: governanceOnly
       ? [
-          ...(rewardUsd === null ? [] : [{ label: 'Governance rewards', value: dollars(rewardUsd) }]),
+          ...(rewardUsd === null || forPublicImage ? [] : [{ label: 'Governance rewards', value: dollars(rewardUsd) }]),
           ...(governance.ballots === null ? [] : [{ label: 'Ballots cast', value: String(governance.ballots.length) }])
         ]
       : [
@@ -349,5 +384,29 @@ export function buildCards(
           ...(hold > 0 ? [{ label: 'Longest hold', value: hold + (hold === 1 ? ' day' : ' days') }] : [])
         ]
   }
-  return [...(governanceOnly ? [cards[0]!, ...governanceSlides] : cards), summary]
+  const persona = walletPersona(payload, identities, snapshot, bundleFacts?.earlyVault)
+  const personaCard: TCard = {
+    ...common,
+    id: 'persona',
+    title: 'Your Yearn personality',
+    value: persona.name,
+    line: persona.line,
+    note: persona.reason,
+    personaArt: persona.art
+  }
+  if (governanceOnly) return [cards[0]!, ...governanceSlides, personaCard, summary]
+  const year = bundleFacts?.yearnYear ?? (dormant ? facts?.yearnYear : null)
+  const snapshotCards = year?.activeWallets
+    ? [
+        {
+          ...common,
+          id: 'snapshot-year',
+          title: 'Yearn in 2026',
+          value: `${number(year.activeWallets)} active wallets`,
+          line: `${number(year.deposits)} deposits across ${number(year.vaults)} vaults on ${year.chains} chains.`,
+          note: bundleFacts ? `Through ${prettyDate(bundleFacts.through)}.` : ''
+        }
+      ]
+    : []
+  return [cards[0]!, ...snapshotCards, ...cards.slice(1), personaCard, summary]
 }
