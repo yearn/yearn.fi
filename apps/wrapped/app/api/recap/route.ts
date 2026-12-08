@@ -1,5 +1,6 @@
 import { summarizeFamilyPerformance } from '@wrapped/lib/livePerformance'
 import { fetchRecap, RecapError } from '@wrapped/server/recap'
+import { loadStoredBundle } from '@wrapped/server/storedBundle'
 import { loadStoredStory, storedStoryResponse, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
 import {
@@ -61,6 +62,12 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'Provide valid bundle wallet addresses and time zone.' }, { status: 400, headers })
 
   try {
+    if (usesStoredRecaps()) {
+      const story = await loadStoredBundle(parsed.data.addresses, request, parsed.data.timeZone)
+      if (!story)
+        return Response.json({ error: 'No indexed Yearn history found for this bundle.' }, { status: 404, headers })
+      return storedStoryResponse(request, story, headers)
+    }
     const url = new URL('/api/holdings/wrapped', process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi')
     const response = await fetch(url, {
       method: 'POST',

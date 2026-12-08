@@ -19,7 +19,9 @@
       }
     ],
     "paths": {
-      "@wrapped/*": ["./*"]
+      "@wrapped/*": ["./*"],
+      "@/*": ["../yearn/src/*"],
+      "@shared/*": ["../yearn/src/components/shared/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", "**/*.mts"],

@@ -2,6 +2,7 @@ import { isRelationshipVaultVisible, smallVaultLogo } from '@wrapped/lib/vaultId
 import {
   parseLivePerformance,
   parseWrapped,
+  type TBundleRecapFacts,
   type TLivePerformance,
   type TSnapshotStory,
   type TVaultIdentity,
@@ -29,6 +30,7 @@ export type TStoryVaultData = {
   identities: TVaultIdentity[]
   images: TStoryImages
   snapshotStory?: TSnapshotStory
+  bundleFacts?: TBundleRecapFacts
 }
 
 function preloadImage(url: string, signal: AbortSignal): Promise<boolean> {
@@ -76,6 +78,17 @@ export async function preloadVaultImages(vaults: TVaultIdentity[], signal: Abort
   return Object.fromEntries(images)
 }
 
+function recapJson(response: Response): Promise<unknown> {
+  if (
+    typeof DecompressionStream === 'function' &&
+    response.headers.get('Content-Type') === 'application/gzip' &&
+    response.body
+  ) {
+    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
+  }
+  return response.json()
+}
+
 export async function loadStoryData(
   address: string,
   signal: AbortSignal,
@@ -96,11 +109,7 @@ export async function loadStoryData(
     })
     if (response.status === 404 && path.startsWith('/api/recap?')) throw new NoRecapHistory()
     if (!response.ok) throw new Error(error)
-    const body =
-      gzip && response.headers.get('Content-Type') === 'application/gzip' && response.body
-        ? new Response(response.body.pipeThrough(new DecompressionStream('gzip')))
-        : response
-    return parse(await body.json())
+    return parse(await recapJson(response))
   }
   const recapPath = `/api/recap?year=2026&highlights=1&timeZone=${encodeURIComponent(timeZone)}`
   if (storedRecaps) {
@@ -169,21 +178,27 @@ export async function loadBundleStoryData(addresses: string[], signal: AbortSign
   const input = wrappedBundleRequestSchema.parse({ addresses, timeZone })
   const response = await fetch('/api/recap', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(typeof DecompressionStream === 'function' ? { Accept: 'application/gzip' } : {})
+    },
     body: JSON.stringify(input),
     cache: 'no-store',
     signal
   })
-  const body: unknown = await response.json().catch(() => null)
+  const body = await recapJson(response).catch(() => null)
   if (response.status === 404) throw new NoRecapHistory()
   if (!response.ok) throw new Error('Your bundle could not be loaded. Please retry.')
   const parsed = wrappedBundleStorySchema.safeParse(body)
   if (!parsed.success) throw new Error('Your bundle could not be verified. Please retry.')
-  const { payload, performance, identities } = parsed.data
+  const { payload, performance, identities, bundleFacts } = parsed.data
   if (payload.addresses?.join() !== input.addresses.join() || performance.address !== payload.address) {
     throw new Error('The recap did not match the requested bundle. Please retry.')
   }
   checkRecapHistory(payload)
   if (performance.end !== payload.period.end) throw new Error('The wallet data covers different dates. Please retry.')
-  return { payload, vaultData: { performance, identities, images: await preloadVaultImages(identities, signal) } }
+  return {
+    payload,
+    vaultData: { performance, identities, bundleFacts, images: await preloadVaultImages(identities, signal) }
+  }
 }

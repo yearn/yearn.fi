@@ -1,10 +1,11 @@
 import { chainHoldings } from '@wrapped/lib/chainHoldings'
-import { dollars, governanceRewardUsd, longestHold } from '@wrapped/lib/highlights'
+import { dollars, governanceRewardUsd, isDormantStory, longestHold } from '@wrapped/lib/highlights'
 import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
 import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type {
   TBalanceCoverage,
+  TBundleRecapFacts,
   TLivePerformance,
   TLocalActivityHours,
   TSnapshotStory,
@@ -53,7 +54,8 @@ export function buildCards(
   localHours = payload.activity.localHours,
   balance: TLivePerformance['balance'] = [],
   identities: TVaultIdentity[] = [],
-  snapshot?: TSnapshotStory
+  snapshot?: TSnapshotStory,
+  bundleFacts?: TBundleRecapFacts
 ): TCard[] {
   const longest = longestHold(payload.vaults)
   const longestVault =
@@ -63,7 +65,7 @@ export function buildCards(
     ) ??
       vaultIdentity(longest, null))
   const hold = Math.floor(longest?.longestStreakDays ?? 0)
-  const holdComparison = snapshot?.presentation.comparisons.loyalty
+  const holdComparison = bundleFacts?.comparisons.loyalty ?? snapshot?.presentation.comparisons.loyalty
   const holdLine =
     holdComparison?.kind === 'rank' && holdComparison.metric === 'longest_hold_days_lifetime'
       ? `Your longest-ever hold was ${number(holdComparison.value)} ${holdComparison.value === 1 ? 'day' : 'days'}, longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
@@ -138,23 +140,15 @@ export function buildCards(
       ]
     : []
   const facts = snapshot?.story
-  const dormant =
-    facts?.ownMoves === 0 &&
-    payload.vaults.every(
-      (vault) =>
-        !vault.stillHolding ||
-        facts.retiredVaults.some(
-          ({ chainId, address }) => chainId === vault.chainId && address.toLowerCase() === vault.address.toLowerCase()
-        )
-    )
-  const early = dormant ? undefined : facts?.earlyVaults[0]
+  const dormant = isDormantStory(payload.vaults, facts)
+  const early = bundleFacts?.earlyVault ?? (dormant ? undefined : facts?.earlyVaults[0])
   const earlyPercent = early?.depositedAfter == null ? null : Math.floor(early.depositedAfter * 100)
   const cards: TCard[] = [
     {
       ...common,
       id: 'identity',
       title: 'Your year in yVaults',
-      value: `Hello ${name || 'Anon'}`,
+      value: payload.addresses ? name || 'Your wallet bundle' : `Hello ${name || 'Anon'}`,
       line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story. Here’s yours.`,
       note: ''
     },
@@ -375,18 +369,18 @@ export function buildCards(
         ]
   }
   if (governanceOnly) return [cards[0]!, ...governanceSlides, summary]
-  const year = facts?.yearnYear
-  const snapshotCards =
-    dormant && year?.activeWallets
-      ? [
-          {
-            ...common,
-            id: 'snapshot-year',
-            title: 'Yearn in 2026',
-            value: `${number(year.activeWallets)} active wallets`,
-            line: `${number(year.deposits)} deposits across ${number(year.vaults)} vaults on ${year.chains} chains.`
-          }
-        ]
-      : []
+  const year = bundleFacts?.yearnYear ?? (dormant ? facts?.yearnYear : null)
+  const snapshotCards = year?.activeWallets
+    ? [
+        {
+          ...common,
+          id: 'snapshot-year',
+          title: 'Yearn in 2026',
+          value: `${number(year.activeWallets)} active wallets`,
+          line: `${number(year.deposits)} deposits across ${number(year.vaults)} vaults on ${year.chains} chains.`,
+          note: bundleFacts ? `Through ${prettyDate(bundleFacts.through)}.` : ''
+        }
+      ]
+    : []
   return [cards[0]!, ...snapshotCards, ...cards.slice(1), summary]
 }

@@ -33,6 +33,7 @@ export function StoryVisualSlide({
   balanceBreakdown?: TStackedTimeline | null
 }) {
   const revealRef = useRef<SVGRectElement>(null)
+  const bundleFacts = vaultData?.bundleFacts
   if (card.id === 'summary')
     return (
       <>
@@ -149,7 +150,7 @@ export function StoryVisualSlide({
     vaults: vaultComparison,
     growth: returnComparison,
     rhythm: activityComparison
-  } = vaultData?.snapshotStory?.presentation.comparisons ?? {}
+  } = bundleFacts?.comparisons ?? vaultData?.snapshotStory?.presentation.comparisons ?? {}
   return (
     <>
       <header className="story-visual-title">
@@ -179,13 +180,12 @@ export function StoryVisualSlide({
           </p>
         )}
         {view === 'brief' &&
-          payload.return.isComplete &&
-          !partialReturn &&
+          (bundleFacts || (payload.return.isComplete && !partialReturn)) &&
           returnComparison?.kind === 'rank' &&
           returnComparison.metric === 'return_pct' && (
             <p className="story-comparison">
-              A better return than {Math.floor((returnComparison.beaten * 100) / returnComparison.population)}% of
-              ranked Yearn wallets
+              You had a better return than {Math.floor((returnComparison.beaten * 100) / returnComparison.population)}%
+              of ranked Yearn wallets
             </p>
           )}
         {card.id === 'rhythm-breakdown' &&

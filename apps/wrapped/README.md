@@ -45,7 +45,11 @@ decodes the gzip response with DecompressionStream. The API can also return plai
 
 For a single wallet, the response includes the saved activity markers, vault contributions, governance
 and story facts when the snapshot contains them. The standalone app can serve these lookups with
-Blob credentials and the snapshot cutoff. Bundle lookups use the configured Holdings server.
+Blob credentials and the snapshot cutoff. When a snapshot is configured, bundles also use that frozen
+cutoff. They read the member pages and the matching `bundle-inputs` archive to replay the pooled portfolio
+and select the strongest eligible comparisons. The browser receives one response. Together with
+the private pages, publish the output of `scripts/pack-bundle-inputs.ts` from the export repository under
+`bundle-inputs/`.
 
 ## Checks and review
 

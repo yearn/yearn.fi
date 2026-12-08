@@ -494,18 +494,32 @@ export const snapshotStorySchema = z.object({
 })
 export type TSnapshotStory = z.infer<typeof snapshotStorySchema>
 
+const bundleRecapFactsSchema = z.object({
+  through: z.iso.date(),
+  comparisons: recapPresentationSchema.shape.comparisons.pick({
+    vaults: true,
+    growth: true,
+    loyalty: true,
+    rhythm: true
+  }),
+  earlyVault: recapStorySchema.shape.earlyVaults.element.optional(),
+  yearnYear: recapStorySchema.shape.yearnYear.optional()
+})
+export type TBundleRecapFacts = z.infer<typeof bundleRecapFactsSchema>
+
 export const wrappedBundleStorySchema = z.object({
   payload: wrappedSchema,
   performance: livePerformanceSchema,
   identities: vaultIdentitiesSchema.shape.vaults,
-  snapshotStory: snapshotStorySchema.optional()
+  snapshotStory: snapshotStorySchema.optional(),
+  bundleFacts: bundleRecapFactsSchema.optional()
 })
 export const storedRecapSchema = z
   .object({
     version: z.literal(1),
     snapshot: z.iso.date(),
     generatedAt: z.iso.datetime(),
-    recap: wrappedBundleStorySchema.omit({ performance: true, snapshotStory: true }),
+    recap: wrappedBundleStorySchema.omit({ performance: true, snapshotStory: true, bundleFacts: true }),
     performance: livePerformanceSchema,
     ...snapshotStorySchema.partial().shape,
     eventTimes2026: z.array(z.tuple([count, z.enum(['deposits', 'withdrawals', 'transfers', 'stakes', 'unstakes'])]))
