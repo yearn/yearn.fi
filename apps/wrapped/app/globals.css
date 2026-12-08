@@ -1002,7 +1002,7 @@ h1 {
     height: 4px;
   }
   .slide {
-    padding: 20px 0;
+    padding: 10px 0 20px;
   }
   .slide h1 {
     font-size: clamp(44px, 14vw, 70px);

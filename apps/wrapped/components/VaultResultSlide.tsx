@@ -70,7 +70,7 @@ export function VaultResultSlide({ card, vaultData }: { card: TCard; vaultData?:
                 <div className="vault-result-summary">
                   <div className="vault-result-identity">
                     <VaultAssetLogo vault={vault} images={vaultData?.images} />
-                    <strong>{vault.name}</strong>
+                    <strong title={vault.name}>{vault.name}</strong>
                   </div>
                   <div className="vault-result-metrics">
                     <div className="vault-result-metric">

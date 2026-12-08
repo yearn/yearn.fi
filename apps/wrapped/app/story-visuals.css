@@ -22,9 +22,9 @@
 }
 .story-visual-title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  height: calc(var(--story-heading-size) * var(--story-heading-lines));
+  min-height: calc(var(--story-heading-size) * var(--story-heading-lines));
 }
 .slide-visual .story-visual-title h1 {
   margin: 0;
@@ -38,8 +38,9 @@
 }
 .story-visual-title:has(> :is(.story-comparison, .portfolio-return-title)) {
   flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   gap: 8px;
-  height: auto;
 }
 .story-comparison {
   margin: 0;
@@ -209,18 +210,6 @@
   padding-inline-start: 12px;
   border-inline-start: 1px solid var(--color-border);
 }
-@media (max-width: 600px) {
-  .vault-result-card {
-    --result-inset: 12px;
-    flex: 0 1 auto;
-  }
-  .vault-result-summary {
-    flex-wrap: wrap;
-  }
-  .vault-result-summary .vault-result-identity {
-    flex-basis: 100%;
-  }
-}
 .vault-result-metric {
   display: grid;
   justify-items: end;
@@ -277,10 +266,48 @@
   pointer-events: none;
 }
 @media (max-width: 600px) {
+  .vault-result-card {
+    --result-inset: 12px;
+    flex: 0 1 auto;
+  }
+  .vault-result-summary {
+    align-items: center;
+    gap: 8px;
+  }
+  .vault-result-identity {
+    gap: 8px;
+    font-size: clamp(16px, 5vw, 24px);
+  }
+  .vault-result-summary .vault-result-identity > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .slide-visual .vault-result-identity .marquee-logo {
+    width: clamp(28px, 9vw, 40px);
+    height: clamp(28px, 9vw, 40px);
+  }
+  .slide-visual .vault-result-identity .marquee-logo > .marquee-chain {
+    width: 17px;
+    height: 17px;
+    inset-inline-start: -4px;
+  }
+  .vault-result-summary .vault-result-metrics {
+    flex-shrink: 0;
+  }
+  .vault-result-summary .vault-result-metric + .vault-result-metric {
+    margin-inline-start: 6px;
+    padding-inline-start: 6px;
+  }
+  .vault-result-summary .vault-result-metric strong {
+    font-size: clamp(16px, 4.8vw, 24px);
+    white-space: nowrap;
+  }
   .slide.slide-visual {
     --story-heading-size: 36px;
     --story-heading-lines: 2;
     gap: 16px;
+    padding-top: clamp(16px, 3.5svh, 32px);
     padding-bottom: 16px;
   }
   .slide-visual .screen-content {
