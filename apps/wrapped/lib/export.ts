@@ -83,18 +83,14 @@ function strokeTimeline(
   domain: [number, number],
   height: number
 ) {
-  const { line, partialLine } = timelineGeometry(points, domain)
+  const { line } = timelineGeometry(points, domain)
   const scaleX = 960 / 570
   const scaleY = height / 130
   const transform = new DOMMatrix([scaleX, 0, 0, scaleY, -15 * scaleX, -20 * scaleY])
   ctx.lineCap = 'round'
-  const complete = new Path2D()
-  complete.addPath(new Path2D(line), transform)
-  ctx.stroke(complete)
-  const partial = new Path2D()
-  partial.addPath(new Path2D(partialLine), transform)
-  ctx.setLineDash([8, 8])
-  ctx.stroke(partial)
+  const path = new Path2D()
+  path.addPath(new Path2D(line), transform)
+  ctx.stroke(path)
 }
 
 function drawActivityBreakdown(

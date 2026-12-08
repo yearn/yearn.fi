@@ -88,16 +88,7 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
           ))}
         </g>
         {active !== null && (
-          <line
-            x1={x}
-            x2={x}
-            y1="20"
-            y2="150"
-            stroke="currentColor"
-            opacity=".45"
-            strokeDasharray="4 4"
-            vectorEffect="non-scaling-stroke"
-          />
+          <line x1={x} x2={x} y1="20" y2="150" stroke="currentColor" opacity=".45" vectorEffect="non-scaling-stroke" />
         )}
       </svg>
       <div className="timeline-dates">

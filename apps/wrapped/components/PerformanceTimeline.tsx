@@ -289,30 +289,21 @@ export function PerformanceTimeline({
             </g>
           )}
           <path className="timeline-area" d={geometry.area} fill={`url(#${id}-area)`} pointerEvents="none" />
-          {[
-            { path: geometry.line, partial: false },
-            { path: geometry.partialLine, partial: true }
-          ].map(({ path, partial }) => (
-            <path
-              key={partial ? 'partial' : 'complete'}
-              className={partial ? 'timeline-line-partial' : 'timeline-line'}
-              d={path}
-              fill="none"
-              stroke="var(--timeline-blue)"
-              strokeWidth="2"
-              strokeDasharray={partial ? '4 4' : undefined}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-              pointerEvents="none"
-            />
-          ))}
+          <path
+            className="timeline-line"
+            d={geometry.line}
+            fill="none"
+            stroke="var(--timeline-blue)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            pointerEvents="none"
+          />
         </g>
         {coordinate?.y != null && (
           <g pointerEvents="none">
-            {!flow && (
-              <path d={`M${coordinate.x},20V150`} stroke="var(--timeline-blue)" opacity=".3" strokeDasharray="3 4" />
-            )}
+            {!flow && <path d={`M${coordinate.x},20V150`} stroke="var(--timeline-blue)" opacity=".3" />}
             {/* Round caps with non-scaling strokes keep the marker round in a stretched SVG. */}
             <path
               d={`M${coordinate.x},${coordinate.y}h0`}

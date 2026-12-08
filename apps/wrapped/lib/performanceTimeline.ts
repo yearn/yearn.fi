@@ -29,31 +29,15 @@ export function timelineGeometry(points: TTimelinePoint[], domain?: [number, num
     },
     { area: '', open: false, startX: 0, lastX: 0 }
   )
-  const paths = coordinates.reduce<{ line: string; partialLine: string; last: 'line' | 'partialLine' | null }>(
-    (paths, { x, y }, index) => {
-      if (y === null) {
-        paths.last = null
-        return paths
-      }
-      const previous = coordinates[index - 1]
-      const kind =
-        points[index]?.coverage === 'partial' || (previous?.y != null && points[index - 1]?.coverage === 'partial')
-          ? 'partialLine'
-          : 'line'
-      if (previous?.y == null) {
-        if (coordinates[index + 1]?.y == null) paths[kind] += ` M${x},${y}h0`
-        return paths
-      }
-      const move = paths.last === kind ? '' : ` M${previous.x},${previous.y}`
-      paths[kind] += `${move} L${x},${y}`
-      paths.last = kind
-      return paths
-    },
-    { line: '', partialLine: '', last: null }
-  )
+  const line = coordinates
+    .flatMap(({ x, y }, index) => {
+      if (y === null) return []
+      if (coordinates[index - 1]?.y != null) return `L${x},${y}`
+      return `M${x},${y}${coordinates[index + 1]?.y == null ? 'h0' : ''}`
+    })
+    .join(' ')
   return {
-    line: paths.line,
-    partialLine: paths.partialLine,
+    line,
     area: state.open ? `${state.area} L${state.lastX},150 L${state.startX},150 Z` : state.area,
     coordinates,
     min,
