@@ -58,6 +58,26 @@ describe('Wrapped summary', () => {
 })
 
 describe('Wrapped longest hold', () => {
+  it.each([
+    { lifetimeDays: 175, visibleDays: undefined },
+    { lifetimeDays: 365, visibleDays: undefined },
+    { lifetimeDays: 366, visibleDays: 366 }
+  ])('shows a lifetime count of $lifetimeDays days only when it exceeds a year', ({ lifetimeDays, visibleDays }) => {
+    const vault = { ...demo.vaults[0]!, heldDays: 175, longestStreakDays: 175 }
+    const snapshot = snapshotWith({})
+    snapshot.presentation.longestHold = { days: lifetimeDays, label: vault.label }
+    snapshot.story.longestHoldVault = vault
+    const card = buildCards({ ...demo, vaults: [vault] }, undefined, false, undefined, [], [], snapshot).find(
+      ({ id }) => id === 'loyalty'
+    )
+    expect(card?.loyalty).toMatchObject({ days: 175, lifetimeDays: visibleDays })
+
+    const lifetimeOnly = buildCards({ ...demo, vaults: [] }, undefined, false, undefined, [], [], snapshot).find(
+      ({ id }) => id === 'loyalty'
+    )
+    expect(lifetimeOnly?.loyalty?.days).toBe(visibleDays)
+  })
+
   it('uses the next eligible annual streak when a legacy lifetime winner is dust', () => {
     const [dust, eligible] = [demo.vaults[0]!, demo.vaults[1]!]
     const snapshot = snapshotWith({

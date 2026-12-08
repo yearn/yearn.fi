@@ -72,11 +72,12 @@ export function buildCards(
   const eligibleHold = vaultDustFilter(highlights?.vaultBalances)
   const savedLoyalty = snapshotLoyalty(snapshot, eligibleHold)
   const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
+  const displayedLifetimeHold = lifetimeHold && lifetimeHold.days > 365 ? lifetimeHold : undefined
   // Light snapshots omit balance observations and use the eligibility decided at export time.
   const canUseAnnualHold = !snapshot?.insights.dust || Boolean(highlights?.vaultBalances?.length)
   const annualHold = canUseAnnualHold ? longestHold(payload.vaults.filter(eligibleHold)) : undefined
   const annualDays = Math.floor(annualHold?.longestStreakDays ?? 0)
-  const longest = annualHold ?? lifetimeHold
+  const longest = annualHold ?? displayedLifetimeHold
   const longestVault =
     longest &&
     (identities.find(
@@ -268,7 +269,7 @@ export function buildCards(
               vault: longestVault,
               days: annualHold ? annualDays : hold,
               period: annualHold ? periodDays(payload.period) : undefined,
-              lifetimeDays: annualHold ? lifetimeHold?.days : undefined
+              lifetimeDays: annualHold ? displayedLifetimeHold?.days : undefined
             }
           }
         ]
