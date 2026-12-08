@@ -397,9 +397,6 @@
 .slide-visual .vault-marquee-single .marquee-card {
   width: min(100cqw, var(--single-vault-width, 100cqw));
 }
-.slide-visual .marquee-lane-mobile {
-  display: none;
-}
 @media (max-width: 600px) {
   .slide-visual .vault-marquee {
     --marquee-card-height: clamp(60px, 15cqh, 112px);
@@ -415,19 +412,13 @@
     flex-shrink: 0;
     max-height: none;
   }
-  .slide-visual .vault-marquee:has(> .marquee-lane:not([data-fits], .marquee-lane-desktop)) {
+  .slide-visual .vault-marquee:has(> .marquee-lane:not([data-fits])) {
     mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent);
   }
   .slide-visual .marquee-lane {
     mask-image: none;
     flex: none;
     overflow: visible;
-  }
-  .slide-visual .marquee-lane-desktop {
-    display: none;
-  }
-  .slide-visual .marquee-lane-mobile {
-    display: block;
   }
   .slide-visual .marquee-track {
     width: 100%;

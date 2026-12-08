@@ -13,7 +13,7 @@ import {
   type TWrapped,
   vaultIdentitiesSchema
 } from '@yearn/wrapped-contract'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 export function VaultMarquee({
   payload,
@@ -51,20 +51,11 @@ export function VaultMarquee({
     hasDailyPosition: v.hasDailyPosition,
     heldDays: v.isComplete ? v.heldDays : undefined
   }))
-  const splitLanes = vaults.length >= 6
+  const [splitLanes, setSplitLanes] = useState(false)
   const lanes = (splitLanes ? [0, 1].map((lane) => vaults.filter((_, i) => i % 2 === lane)) : [vaults]).filter(
     (lane) => lane.length
   )
   const mobileColumns = vaults.length > 6
-  const hasMobileLane = !showHeading && splitLanes && !mobileColumns
-  const marqueeLanes = [
-    ...lanes.map((lane, index) => ({
-      vaults: lane,
-      className: [index ? 'reverse' : '', hasMobileLane ? 'marquee-lane-desktop' : ''].filter(Boolean).join(' '),
-      key: `lane-${index}`
-    })),
-    ...(hasMobileLane ? [{ vaults, className: 'marquee-lane-mobile', key: 'mobile' }] : [])
-  ]
   const mobileRows = mobileColumns ? Math.floor(vaults.length / 2) : vaults.length
   const marquee = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -75,10 +66,20 @@ export function VaultMarquee({
     const lanes = [...region.querySelectorAll<HTMLElement>('.marquee-lane')]
     const measure = () => {
       if (heading) region.style.setProperty('--single-vault-width', `${heading.getBoundingClientRect().width}px`)
+      const vertical = mobile.matches && !showHeading
+      const firstLane = lanes[0]
+      const firstGroup = firstLane?.querySelector('.marquee-group')
+      if (vertical) {
+        setSplitLanes(mobileColumns)
+      } else if (firstGroup?.childElementCount && firstLane.clientWidth) {
+        // Each horizontal card takes one share of its group width, including the gap.
+        const cardSpace = firstGroup.getBoundingClientRect().width / firstGroup.childElementCount
+        const shortestRow = Math.floor(vaults.length / 2) * cardSpace
+        setSplitLanes(vaults.length >= 8 && shortestRow > firstLane.clientWidth + 1)
+      }
       lanes.forEach((lane) => {
         const group = lane.querySelector('.marquee-group')
         if (!group || lane.clientWidth === 0) return
-        const vertical = mobile.matches && !showHeading
         const first = group.firstElementChild?.getBoundingClientRect()
         const last = group.lastElementChild?.getBoundingClientRect()
         if (!first || !last) return
@@ -103,7 +104,7 @@ export function VaultMarquee({
       observer.disconnect()
       mobile.removeEventListener('change', measure)
     }
-  }, [vaults.length, showHeading])
+  }, [vaults.length, showHeading, splitLanes, mobileColumns])
   return (
     <>
       {showHeading && <Hero value="All your Vaults this year." label="" heading />}
@@ -114,21 +115,21 @@ export function VaultMarquee({
         tabIndex={showHeading ? undefined : 0}
         style={{ '--marquee-mobile-rows': mobileRows } as React.CSSProperties}
       >
-        {marqueeLanes.map((lane) => (
+        {lanes.map((lane, index) => (
           <div
-            className={`marquee-lane ${lane.className}`}
-            key={lane.key}
+            className={index ? 'marquee-lane reverse' : 'marquee-lane'}
+            key={index ? 'reverse' : 'forward'}
             style={
               {
-                '--marquee-duration': `${Math.max(24, lane.vaults.length * 5)}s`,
-                '--marquee-mobile-duration': `${lane.vaults.length * (mobileColumns ? 5 : 3)}s`
+                '--marquee-duration': `${Math.max(24, lane.length * 5)}s`,
+                '--marquee-mobile-duration': `${lane.length * (mobileColumns ? 5 : 3)}s`
               } as React.CSSProperties
             }
           >
             <div className="marquee-track">
               {['original', 'repeat'].map((copy) => (
                 <ul className="marquee-group" key={copy} aria-hidden={copy === 'repeat' ? true : undefined}>
-                  {lane.vaults.map((v) => {
+                  {lane.map((v) => {
                     const result = performance?.families.find(
                       (f) => f.chainId === v.chainId && f.address.toLowerCase() === v.address.toLowerCase()
                     )
