@@ -214,7 +214,9 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     return () => document.removeEventListener('keydown', handler)
   }, [cards.length])
   const bundle = Boolean(payload.addresses?.length)
+  const isLastSlide = active === cards.length - 1
   const shareCard = bundle || card.id === 'identity' ? cards[cards.length - 1]! : card
+  const shareLabel = bundle || isLastSlide ? 'Share summary' : 'Share'
   const openShare = () => {
     const layers =
       shareCard.id === 'return-breakdown'
@@ -394,40 +396,42 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           {[
             { label: 'Previous slide', icon: 'previous', index: active - 1 },
             { label: 'Next slide', icon: 'next', index: active + 1 }
-          ].map(({ label, icon, index }) => (
-            <button
-              type="button"
-              key={icon}
-              className={`slide-nav-${icon}`}
-              aria-label={label}
-              title={label}
-              disabled={exporting || index < 0 || index >= cards.length}
-              onClick={() => setActive(index)}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="22"
-                height="22"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+          ]
+            .filter(({ index }) => index < cards.length)
+            .map(({ label, icon, index }) => (
+              <button
+                type="button"
+                key={icon}
+                className={`slide-nav-${icon}`}
+                aria-label={label}
+                title={label}
+                disabled={exporting || index < 0}
+                onClick={() => setActive(index)}
               >
-                <path d="M12 20V7m-6 6 6-6 6 6" transform={icon === 'next' ? 'rotate(180 12 12)' : undefined} />
-              </svg>
-            </button>
-          ))}
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 20V7m-6 6 6-6 6 6" transform={icon === 'next' ? 'rotate(180 12 12)' : undefined} />
+                </svg>
+              </button>
+            ))}
         </nav>
         <button
-          className="share-trigger"
+          className={isLastSlide ? 'share-trigger share-trigger-final' : 'share-trigger'}
           type="button"
-          aria-label={bundle ? 'Share summary' : 'Share'}
+          aria-label={shareLabel}
           aria-haspopup="dialog"
           onClick={openShare}
         >
-          <span className="story-share-label">{bundle ? 'Share summary' : 'Share'}</span>
+          <span className="story-share-label">{shareLabel}</span>
           <svg
             className="story-share-icon"
             viewBox="0 0 24 24"

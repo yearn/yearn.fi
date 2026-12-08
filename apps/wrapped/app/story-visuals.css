@@ -876,13 +876,15 @@
   margin-bottom: 6px;
 }
 .share-sheet fieldset div,
+.share-links,
 .share-actions {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
 }
 .share-sheet fieldset button,
-.share-actions :is(a, button) {
+.share-actions button,
+.share-links a {
   padding: 9px 13px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -893,15 +895,37 @@
   color: white;
   background: var(--color-primary);
 }
-.share-actions {
+.share-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
+.share-actions {
+  justify-content: center;
+  gap: 8px;
   margin-top: 24px;
 }
-.share-sheet p {
-  min-height: 1.4em;
+.share-actions button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  padding: 0;
+}
+.share-actions button[data-completed] {
+  color: var(--color-primary);
+}
+.share-image-preview {
+  display: block;
+  width: 100%;
+  max-height: min(40svh, 360px);
+  object-fit: contain;
+}
+.share-status {
   font-size: 14px;
   margin-top: 10px;
+}
+.share-status:empty {
+  margin: 0;
 }
 
 .share-sheet :is(button, a) {
@@ -975,6 +999,12 @@
   pointer-events: auto;
   height: var(--story-nav-button-size);
   padding: 0 16px;
+}
+.story-controls .share-trigger-final {
+  position: fixed;
+  left: 50%;
+  bottom: var(--story-nav-bottom);
+  transform: translateX(-50%);
 }
 .story-share-icon {
   display: none;
