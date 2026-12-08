@@ -376,9 +376,8 @@ export function buildCards(
   }
   if (governanceOnly) return [cards[0]!, ...governanceSlides, summary]
   const year = facts?.yearnYear
-  const missed = facts?.missed
-  const snapshotCards = [
-    ...(dormant && year?.activeWallets
+  const snapshotCards =
+    dormant && year?.activeWallets
       ? [
           {
             ...common,
@@ -388,18 +387,6 @@ export function buildCards(
             line: `${number(year.deposits)} deposits across ${number(year.vaults)} vaults on ${year.chains} chains.`
           }
         ]
-      : []),
-    ...(dormant && missed && missed.returnPct >= 3
-      ? [
-          {
-            ...common,
-            id: 'snapshot-missed',
-            title: 'Here’s what you missed',
-            value: missed.label,
-            line: `${signed(missed.returnPct)} vault return this year.`
-          }
-        ]
-      : [])
-  ]
+      : []
   return [cards[0]!, ...snapshotCards, ...cards.slice(1), summary]
 }
