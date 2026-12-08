@@ -183,7 +183,7 @@ export async function renderBentoPoster(canvas: HTMLCanvasElement, data: TBentoP
   const baseRows = Math.min(supportingRows, 2)
   const y = data.identity ? 232 : 150
   const tileSpace = height - y - margin - baseRows * gap
-  const topFraction = baseRows === 2 ? 0.5 : baseRows === 1 ? 0.64 : 1
+  const topFraction = baseRows === 2 ? 0.44 : baseRows === 1 ? 0.55 : 1
   const topHeight = tileSpace * topFraction
   const supportingHeight = (tileSpace - topHeight) / Math.max(1, baseRows)
   const posterHeight = height + (supportingRows - baseRows) * (supportingHeight + gap)
