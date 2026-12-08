@@ -146,11 +146,8 @@ export function StoryVisualSlide({
         ? 'balance'
         : 'vaults'
   const closingBalance = view === 'balance' ? card.chart?.find(({ label }) => label === payload.period.end) : undefined
-  const {
-    vaults: vaultComparison,
-    growth: returnComparison,
-    rhythm: activityComparison
-  } = bundleFacts?.comparisons ?? vaultData?.snapshotStory?.presentation.comparisons ?? {}
+  const { vaults: vaultComparison, rhythm: activityComparison } =
+    bundleFacts?.comparisons ?? vaultData?.snapshotStory?.presentation.comparisons ?? {}
   return (
     <>
       <header className="story-visual-title">
@@ -201,15 +198,6 @@ export function StoryVisualSlide({
             Yearn active users
           </p>
         )}
-        {view === 'brief' &&
-          (bundleFacts || (payload.return.isComplete && !partialReturn)) &&
-          returnComparison?.kind === 'rank' &&
-          returnComparison.metric === 'return_pct' && (
-            <p className="story-comparison">
-              You had a better return than {Math.floor((returnComparison.beaten * 100) / returnComparison.population)}%
-              of ranked Yearn wallets
-            </p>
-          )}
         {card.id === 'rhythm-breakdown' &&
           activityComparison?.kind === 'rank' &&
           activityComparison.metric === 'moves' &&
