@@ -1,4 +1,9 @@
-import type { TWrapped, TWrappedVaultResults } from '@yearn/wrapped-contract'
+import {
+  bestVaultByPps,
+  type TWrapped,
+  type TWrappedHighlights,
+  type TWrappedVaultResults
+} from '@yearn/wrapped-contract'
 import {
   getIndexedShareBalanceAtTimestamp,
   type TPositionTimelineIndex,
@@ -114,6 +119,7 @@ export async function getWrappedVaultResults(args: {
   start: number
   end: number
   timestamps: number[]
+  balances: Promise<TWrappedHighlights['vaultBalances']>
 }): Promise<TWrappedVaultResults> {
   const { context, index, vaults, start } = args
   const { ppsData } = await getSettledPpsContext({ userAddress: context.address, context })
@@ -123,28 +129,30 @@ export async function getWrappedVaultResults(args: {
     metadata: context.vaultMetadata,
     userAddress: context.address
   })
-  const pps = vaults
-    .flatMap((vault) => {
-      const result = heldPpsPerformance(
-        vault,
-        index,
-        [start - 1, ...args.timestamps],
-        (timestamp) =>
-          resolveNestedVaultValuation({
-            chainId: vault.chainId,
-            vaultAddress: vault.address,
-            vaultMetadata: context.vaultMetadata,
-            ppsData,
-            timestamp,
-            requirePriorObservation: true
-          }).pricePerShare
-      )
-      return result ? [result] : []
-    })
-    .sort((a, b) => b.pct - a.pct)
+  const pps = vaults.flatMap((vault) => {
+    const result = heldPpsPerformance(
+      vault,
+      index,
+      [start - 1, ...args.timestamps],
+      (timestamp) =>
+        resolveNestedVaultValuation({
+          chainId: vault.chainId,
+          vaultAddress: vault.address,
+          vaultMetadata: context.vaultMetadata,
+          ppsData,
+          timestamp,
+          requirePriorObservation: true
+        }).pricePerShare
+    )
+    return result ? [result] : []
+  })
   return {
     vaultCount: vaults.length,
-    pps: { covered: pps.length, excluded: excludedVaults(vaults, pps), winner: pps[0] ?? null },
+    pps: {
+      covered: pps.length,
+      excluded: excludedVaults(vaults, pps),
+      winner: bestVaultByPps(pps, await args.balances)
+    },
     earnings: await earnings
   }
 }

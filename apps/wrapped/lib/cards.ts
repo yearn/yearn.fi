@@ -235,7 +235,7 @@ export function buildCards(
       value: ppsWinner ? `${ppsWinner.pct > 0 ? '+' : ''}${ppsWinner.pct.toFixed(2)}%` : 'Unavailable',
       line: ppsWinner
         ? `${ppsWinner.label} · Price per share growth while you held it`
-        : 'Vault PPS history is unavailable.',
+        : 'No vault qualified for this comparison.',
       note: ppsWinner ? ppsNote : '',
       chart: ppsWinner?.points.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'

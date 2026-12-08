@@ -5,7 +5,14 @@ import { buffer as streamBuffer } from 'node:stream/consumers'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
 import { bundleReplayShardSchema, bundleReplayWalletSchema } from '@wrapped/server/bundleReplayInputs'
-import { buildLocalActivityHours, localHourClock, storedRecapSchema } from '@yearn/wrapped-contract'
+import {
+  bestVaultByPps,
+  buildLocalActivityHours,
+  localHourClock,
+  storedRecapSchema,
+  type TLivePerformance,
+  type TWrapped
+} from '@yearn/wrapped-contract'
 
 const decompress = promisify(gunzip)
 const blobMetadata: { current?: { release: string; expiresAt: number; entries: Map<string, unknown> } } = {}
@@ -23,6 +30,28 @@ function metadataForRelease(url: URL, end: string) {
 }
 
 export const usesStoredRecaps = () => Boolean(process.env.WRAPPED_SNAPSHOT_DIR || process.env.WRAPPED_SNAPSHOT_BLOB_URL)
+
+function filterStoredBestVault(payload: TWrapped, performance: TLivePerformance): TWrapped {
+  const { highlights } = payload
+  const results = highlights?.vaultResults
+  if (!highlights || !results?.pps.winner) return payload
+
+  const keyOf = ({ chainId, address }: { chainId: number; address: string }) => `${chainId}:${address.toLowerCase()}`
+  const complete = new Set(payload.vaults.filter(({ isComplete }) => isComplete).map(keyOf))
+  const excluded = new Set(results.pps.excluded?.map(keyOf))
+  const alternatives = performance.families.flatMap((vault) => {
+    const { chainId, address, label, returnPct } = vault
+    const key = keyOf(vault)
+    const points = vault.points.slice(-367)
+    return returnPct !== null && complete.has(key) && !excluded.has(key) && points.some(({ value }) => value !== null)
+      ? [{ chainId, address, label: label.slice(0, 200), pct: returnPct, points }]
+      : []
+  })
+  const winner = bestVaultByPps(alternatives, highlights.vaultBalances, results.pps.winner)
+  return winner === results.pps.winner
+    ? payload
+    : { ...payload, highlights: { ...highlights, vaultResults: { ...results, pps: { ...results.pps, winner } } } }
+}
 
 async function readStoredStory(
   address: string,
@@ -141,7 +170,7 @@ async function readStoredStory(
   const item = await loadWallet()
   if (item === null) return null
   const {
-    recap: { payload, identities },
+    recap: { payload: storedPayload, identities },
     performance,
     eventTimes2026,
     snapshot,
@@ -149,7 +178,8 @@ async function readStoredStory(
     presentation,
     story
   } = storedRecapSchema.parse(item)
-  if (payload.address !== wallet || snapshot !== end) throw Error('The stored recap does not match the request')
+  if (storedPayload.address !== wallet || snapshot !== end) throw Error('The stored recap does not match the request')
+  const payload = filterStoredBestVault(storedPayload, performance)
   const loadReplay = async () => {
     if (!('digest' in manifest) || typeof manifest.digest !== 'string') return undefined
     const [market, packed] = await Promise.all([

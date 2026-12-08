@@ -143,6 +143,32 @@ const highlights = z.object({
     .nullable()
 })
 export type TWrappedHighlights = z.infer<typeof highlights>
+
+type TPpsVault = NonNullable<TWrappedVaultResults['pps']['winner']>
+const bestVaultMinimumUsd = 0.1
+
+export function bestVaultByPps(
+  candidates: readonly TPpsVault[],
+  balances: TWrappedHighlights['vaultBalances'],
+  savedWinner?: TPpsVault
+): TPpsVault | null {
+  const keyOf = ({ chainId, address }: { chainId: number; address: string }) => `${chainId}:${address.toLowerCase()}`
+  const peaks = new Map<string, number>()
+  balances?.forEach(({ vaults }) => {
+    vaults.forEach((vault) => {
+      if (vault.usd === null) return
+      const key = keyOf(vault)
+      peaks.set(key, Math.max(vault.usd, peaks.get(key) ?? 0))
+    })
+  })
+  // Keep vaults without any measured USD balance. A measured zero is still dust.
+  const eligible = (vault: TPpsVault) => (peaks.get(keyOf(vault)) ?? Infinity) >= bestVaultMinimumUsd
+  if (savedWinner && eligible(savedWinner)) return savedWinner
+  return candidates.reduce<TPpsVault | null>(
+    (best, vault) => (eligible(vault) && (best === null || vault.pct > best.pct) ? vault : best),
+    null
+  )
+}
 type TActivityEvent = { timestamp: number; type: keyof TActivityCounts }
 
 export function localHourClock(timeZone: string): Intl.DateTimeFormat | null {
