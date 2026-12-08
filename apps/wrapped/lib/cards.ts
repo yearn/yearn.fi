@@ -160,8 +160,8 @@ export function buildCards(
       ...common,
       id: 'identity',
       title: 'Your year in yVaults',
-      value: payload.addresses ? name || 'Your wallet bundle' : `Hello ${name || 'Anon'}`,
-      line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story. Here’s yours.`,
+      value: payload.addresses ? name || 'Your wallet bundle' : `Hello ${name?.trim() || shortAddress(payload.address)}`,
+      line: `${isDemo ? 'Fictional demo. ' : ''}Every portfolio has a story.`,
       note: ''
     },
     {

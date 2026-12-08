@@ -384,11 +384,13 @@ function Story({
             ) : (
               <>
                 <TypedGreeting text={card.value} />
-                <p className="wallet-address">
-                  {payload.addresses
-                    ? `${payload.addresses.length} ${payload.addresses.length === 1 ? 'wallet' : 'wallets'}`
-                    : payload.address}
-                </p>
+                {(payload.addresses || name?.trim()) && (
+                  <p className="wallet-address">
+                    {payload.addresses
+                      ? `${payload.addresses.length} ${payload.addresses.length === 1 ? 'wallet' : 'wallets'}`
+                      : payload.address}
+                  </p>
+                )}
                 <p className="slide-line">{card.line}</p>
               </>
             )}
@@ -411,6 +413,7 @@ function Story({
       </div>
       <footer className="story-controls">
         <nav className="slide-nav" aria-label="Slide navigation">
+          {!visual && <p className="slide-nav-prompt">Scroll down to see yours.</p>}
           {[
             { label: 'Previous slide', icon: 'previous', index: active - 1 },
             { label: 'Next slide', icon: 'next', index: active + 1 }
