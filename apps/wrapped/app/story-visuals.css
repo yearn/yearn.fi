@@ -643,20 +643,7 @@
   grid-template-rows: auto;
 }
 
-@property --story-chart-footer {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 144px;
-}
 @media (width > 600px) {
-  .slide-area {
-    --dot-rows-height: min(calc(var(--story-dot-count) * var(--story-dot-step)), calc(100cqh - 8px));
-    /* The slide and dot rail share a center. Reserve enough room below the divider for the legend. */
-    --story-chart-footer: max(
-      120px,
-      calc((var(--slide-height) - var(--dot-rows-height)) / 2 + 1.5 * var(--story-dot-step))
-    );
-  }
   /* Let short landscape viewports scroll the slide before its plot collapses. */
   .slide-visual:has(.timeline-polished, .monthly-activity-chart) {
     min-height: 26rem;
@@ -677,8 +664,13 @@
   flex: 1;
 }
 .slide-visual :is(.timeline-polished, .monthly-activity-chart) > .monthly-activity-details {
-  min-block-size: var(--story-chart-footer);
+  min-block-size: 120px;
   align-content: start;
+}
+@media (max-width: 600px) {
+  .slide-visual :is(.timeline-polished, .monthly-activity-chart) > .monthly-activity-details {
+    min-block-size: 144px;
+  }
 }
 
 .slide.slide-visual:is([data-card="loyalty"], [data-card="snapshot-early"]) {
