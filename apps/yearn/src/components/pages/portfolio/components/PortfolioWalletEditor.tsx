@@ -12,9 +12,11 @@ import { useDebouncedCallback, useUnmountEffect } from '@react-hookz/web'
 import { Button } from '@shared/components/Button'
 import { CompactActionButton } from '@shared/components/CompactActionButton'
 import { toolbarButtonClassName } from '@shared/components/toolbarButtonStyles'
+import { toast } from '@shared/components/yToast'
 import { useWeb3 } from '@shared/contexts/useWeb3'
 import { IconCheckmark } from '@shared/icons/IconCheckmark'
 import { IconClose } from '@shared/icons/IconClose'
+import { IconCopy } from '@shared/icons/IconCopy'
 import { IconPlus } from '@shared/icons/IconPlus'
 import { IconWallet } from '@shared/icons/IconWallet'
 import { cl, truncateHex } from '@shared/utils'
@@ -312,6 +314,15 @@ type TPortfolioWalletListProps = {
 const walletAddRowClassName =
   'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm text-text-secondary hover:bg-surface-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
 
+async function copyWalletAddress(wallet: Address) {
+  try {
+    await navigator.clipboard.writeText(wallet)
+    toast({ content: 'Address copied', type: 'success' })
+  } catch {
+    toast({ content: 'Unable to copy address. Please try again.', type: 'error' })
+  }
+}
+
 function PortfolioWalletList({
   wallets,
   walletNames,
@@ -385,6 +396,15 @@ function PortfolioWalletList({
                   className="min-w-0 flex-1 truncate font-mono"
                 />
               )}
+              <button
+                type="button"
+                aria-label={`Copy wallet address ${wallet}`}
+                title="Copy wallet address"
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-surface-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={() => void copyWalletAddress(wallet)}
+              >
+                <IconCopy className="size-4" aria-hidden="true" />
+              </button>
               {wallet === connected ? <span className="shrink-0 text-text-secondary">Connected wallet</span> : null}
               <button
                 type="button"
