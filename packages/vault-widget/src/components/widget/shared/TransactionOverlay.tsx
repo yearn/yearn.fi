@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getCallsStatus, getPublicClient } from '@wagmi/core'
 import type { VaultWidgetTransactionPlan } from '@yearn/vault-widget/headless'
+import { CloseIcon } from '@yearn/vault-widget/icons'
 import { Button } from '@yearn/vault-widget/internal/components/shared/Button'
 import {
   executePlannedStyledWidgetTransaction,
@@ -1825,12 +1826,11 @@ export const TransactionOverlay: FC<TransactionOverlayProps> = ({
         {(overlayState === 'success' || overlayState === 'error' || overlayState === 'submitted') && (
           <button
             onClick={handleClose}
-            className="absolute top-4 right-4 p-1 hover:bg-surface-secondary rounded-lg transition-colors z-10"
+            aria-label="Close transaction"
+            className="absolute top-4 right-4 z-10 flex size-7 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-secondary"
             type="button"
           >
-            <svg className="w-5 h-5 text-text-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <CloseIcon />
           </button>
         )}
 

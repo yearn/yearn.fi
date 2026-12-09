@@ -124,9 +124,9 @@ export function VaultPicker({
             type="button"
             onClick={onClose}
             aria-label="Close vault picker"
-            className="shrink-0 rounded-lg p-1 hover:bg-surface-secondary"
+            className="flex size-7 shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-secondary"
           >
-            <CloseIcon className="size-5 text-text-secondary" />
+            <CloseIcon />
           </button>
         </div>
         <div className="shrink-0 space-y-3 p-4">
