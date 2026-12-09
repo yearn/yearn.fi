@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { SharedProfile, SharedProfileLoading, SharedRecapPage } from '@wrapped/components/SharedProfile'
-import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
 import { SummaryHeading } from '@wrapped/components/SummaryHeading'
 import { SummaryStyles } from '@wrapped/components/SummaryStyles'
@@ -18,11 +17,9 @@ import {
   shortAddress
 } from '@wrapped/lib/cards'
 import { storyCoverage } from '@wrapped/lib/coverage'
-import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
 import { readSharedRecap } from '@wrapped/lib/recapShare'
-import { recapHref } from '@wrapped/lib/shareLayout'
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
@@ -162,9 +159,8 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
       cards.findIndex(({ id }) => (requestedHourly ? isHourlyActivityCard(id) : id === requestedCard))
     )
   )
-  const [shareFile, setShareFile] = useState<Promise<File> | null>(null)
   const [summaryShareOpen, setSummaryShareOpen] = useState(false)
-  const exporting = shareFile !== null || summaryShareOpen
+  const exporting = summaryShareOpen
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
   const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
@@ -231,25 +227,6 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     return () => document.removeEventListener('keydown', handler)
   }, [cards.length])
   const bundle = Boolean(payload.addresses?.length)
-  const shareCard = bundle || card.id === 'identity' || card.id === 'custom-summary' ? summaryCard : card
-  const shareLabel = bundle ? 'Share summary' : 'Share'
-  const openShare = () => {
-    if (shareCard.id === 'summary') {
-      setSummaryShareOpen(true)
-      return
-    }
-    const layers =
-      shareCard.id === 'return-breakdown'
-        ? breakdown
-        : shareCard.id === 'balance-breakdown'
-          ? balanceBreakdown
-          : shareCard.chainBreakdown
-    setShareFile(
-      renderCard(shareCard, layers).then(
-        (blob) => new File([blob], `yearn-wrapped-2026-${shareCard.id}.png`, { type: 'image/png' })
-      )
-    )
-  }
   return (
     <main className="story" ref={story}>
       {(coverage.rows.length > 0 || coverage.notes.length > 0) && (
@@ -462,11 +439,11 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           <button
             className="share-trigger"
             type="button"
-            aria-label={shareLabel}
+            aria-label="Share summary"
             aria-haspopup="dialog"
-            onClick={openShare}
+            onClick={() => setSummaryShareOpen(true)}
           >
-            <span className="story-share-label">{shareLabel}</span>
+            <span className="story-share-label">Share summary</span>
             <svg
               className="story-share-icon"
               viewBox="0 0 24 24"
@@ -494,15 +471,6 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           ensName={!bundle && name?.toLowerCase().endsWith('.eth') ? name : undefined}
           bundleName={bundle ? name : undefined}
           onShareClose={() => setSummaryShareOpen(false)}
-        />
-      )}
-      {shareFile && (
-        <ShareSheet
-          filePromise={shareFile}
-          cardId={shareCard.id}
-          profileHref={recapHref(payload, { profile: true })}
-          bundle={bundle}
-          onClose={() => setShareFile(null)}
         />
       )}
     </main>

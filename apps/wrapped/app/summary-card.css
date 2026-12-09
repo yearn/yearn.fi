@@ -426,6 +426,15 @@
   flex-wrap: wrap;
   gap: 4px;
 }
+.custom-summary-controls .recap-visibility-legend {
+  font-weight: 400;
+}
+.recap-share-icon {
+  display: none;
+}
+.recap-style-share-actions .recap-native-share {
+  display: none;
+}
 .recap-style-share-actions {
   position: relative;
   display: flex;
@@ -440,12 +449,6 @@
   background: var(--color-surface);
   color: var(--color-text-primary);
   font-size: 14px;
-}
-.recap-style-share-actions .recap-style-post {
-  background: var(--color-primary);
-  border-color: transparent;
-  color: #fff;
-  font-weight: 700;
 }
 
 .recap-share-dialog .share-builder-body {
@@ -485,6 +488,12 @@
 }
 
 @media (max-width: 800px) {
+  .recap-share-dialog .share-builder-header {
+    padding-block: 6px;
+  }
+  .recap-share-dialog .share-builder-close {
+    border: 0;
+  }
   .recap-share-dialog .share-builder-body {
     grid-template:
       "preview"
@@ -493,6 +502,12 @@
       "actions"
       / minmax(0, 1fr);
     padding-top: 12px;
+  }
+  .recap-share-dialog :is(.recap-style-tabs, .recap-identity-toggle) {
+    justify-content: center;
+  }
+  .recap-share-dialog .recap-visibility-legend {
+    margin-inline: auto;
   }
   .recap-share-dialog
     :is(
@@ -504,13 +519,24 @@
     ) {
     min-height: 44px;
   }
-}
-@media (max-width: 420px) {
-  .recap-share-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .recap-share-dialog .recap-style-tabs > span,
+  .recap-share-actions .recap-share-label {
+    display: none;
   }
-  .recap-share-actions .recap-style-feedback {
-    grid-column: 1 / -1;
+  .recap-share-actions .recap-share-icon {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  .recap-share-actions button {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+  }
+  .recap-share-actions .recap-post-x {
+    display: none;
+  }
+  .recap-share-actions .recap-native-share {
+    display: grid;
   }
 }

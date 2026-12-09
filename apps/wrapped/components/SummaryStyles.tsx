@@ -1,6 +1,7 @@
 'use client'
 
 import { defaultRecapHero, RecapPoster } from '@wrapped/components/RecapPoster'
+import { ShareActionIcon } from '@wrapped/components/ShareActionIcon'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
 import type { TWalletPersona } from '@wrapped/lib/persona'
 import { renderRecapPosterImage } from '@wrapped/lib/recapPosterImage'
@@ -172,6 +173,7 @@ export function SummaryStyles({
   const frame = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const modalPreview = useRef<HTMLDivElement>(null)
+  const nativeShareImage = useRef<{ href: string; file: File } | null>(null)
   const dialogTitleId = useId()
   const [mobileShareOpen, setMobileShareOpen] = useState(false)
   const sharing = Boolean(onShareClose) || mobileShareOpen
@@ -231,18 +233,37 @@ export function SummaryStyles({
     />
   )
 
-  const profileUrl = () =>
-    new URL(
-      sharedRecapHref({
-        year: summary.note,
-        persona: trait,
-        walletLabel,
-        hero,
-        selected: slotOptions,
-        sideStats: returnFirst
-      }),
-      window.location.origin
-    )
+  const shareHref = sharedRecapHref({
+    year: summary.note,
+    persona: trait,
+    walletLabel,
+    hero,
+    selected: slotOptions,
+    sideStats: returnFirst
+  })
+  const imageFilename = `yearn-wrapped-${summary.note}.png`
+  const profileUrl = () => new URL(shareHref, window.location.origin)
+
+  useEffect(() => {
+    if (!sharing || !navigator.share || !navigator.canShare) return
+    const currentPoster = modalPreview.current?.querySelector<HTMLElement>('.custom-summary-poster')
+    if (!currentPoster) return
+
+    // Have the PNG ready before the tap so native sharing keeps its user activation.
+    let current = true
+    void document.fonts.ready
+      .then(() => (current ? renderRecapPosterImage(currentPoster) : undefined))
+      .then((blob) => {
+        if (current && blob) {
+          nativeShareImage.current = { href: shareHref, file: new File([blob], imageFilename, { type: 'image/png' }) }
+        }
+      })
+      .catch(() => {}) // The recap link remains shareable if PNG generation fails.
+    return () => {
+      current = false
+      nativeShareImage.current = null
+    }
+  }, [sharing, shareHref, imageFilename])
   const image = async () => {
     const currentPoster = (modalPreview.current ?? frame.current)?.querySelector<HTMLElement>('.custom-summary-poster')
     if (!currentPoster) throw new Error('Card is unavailable.')
@@ -259,24 +280,63 @@ export function SummaryStyles({
     }
   }
 
+  const copyLink = () =>
+    perform(
+      async () => {
+        const url = profileUrl().href
+        try {
+          await navigator.clipboard.writeText(url)
+        } catch (error) {
+          setManualLink(url)
+          throw error
+        }
+      },
+      'Link copied.',
+      'Copy the link below.'
+    )
+
+  const shareNatively = async () => {
+    if (!navigator.share) return copyLink()
+
+    setFeedback('')
+    setManualLink('')
+    const cached = nativeShareImage.current
+    const files = cached?.href === shareHref ? [cached.file] : undefined
+    const link = { title: 'Yearn Wrapped', url: profileUrl().href }
+    const canShareFiles = files && navigator.canShare?.({ files })
+    if (!canShareFiles && navigator.canShare?.(link) === false) return copyLink()
+
+    try {
+      await navigator.share(canShareFiles ? { title: link.title, files } : link)
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        setFeedback('Could not open sharing. Try Save image or Copy link.')
+      }
+    }
+  }
+
   const shareActions = (
     <>
       <button
-        className="recap-style-post"
+        className="recap-post-x"
         type="button"
         onClick={() => window.open(xShareUrl(profileUrl()), '_blank', 'noopener,noreferrer')}
       >
         Post on X
       </button>
+      <button className="recap-native-share" type="button" aria-label="Share card" onClick={() => void shareNatively()}>
+        <ShareActionIcon icon="share" />
+      </button>
       <button
         type="button"
+        aria-label="Save image"
         onClick={() =>
           void perform(
             async () => {
               const url = URL.createObjectURL(await image())
               const link = document.createElement('a')
               link.href = url
-              link.download = `yearn-wrapped-${summary.note}.png`
+              link.download = imageFilename
               link.click()
               window.setTimeout(() => URL.revokeObjectURL(url), 1000)
             },
@@ -285,11 +345,13 @@ export function SummaryStyles({
           )
         }
       >
-        Save image
+        <ShareActionIcon icon="save" className="recap-share-icon" />
+        <span className="recap-share-label">Save image</span>
       </button>
       {typeof ClipboardItem !== 'undefined' && (
         <button
           type="button"
+          aria-label="Copy image"
           onClick={() =>
             void perform(
               () => navigator.clipboard.write([new ClipboardItem({ 'image/png': image() })]),
@@ -298,28 +360,13 @@ export function SummaryStyles({
             )
           }
         >
-          Copy image
+          <ShareActionIcon icon="copy" className="recap-share-icon" />
+          <span className="recap-share-label">Copy image</span>
         </button>
       )}
-      <button
-        type="button"
-        onClick={() =>
-          void perform(
-            async () => {
-              const url = profileUrl().href
-              try {
-                await navigator.clipboard.writeText(url)
-              } catch (error) {
-                setManualLink(url)
-                throw error
-              }
-            },
-            'Link copied.',
-            'Copy the link below.'
-          )
-        }
-      >
-        Copy link
+      <button type="button" aria-label="Copy link" onClick={() => void copyLink()}>
+        <ShareActionIcon icon="link" className="recap-share-icon" />
+        <span className="recap-share-label">Copy link</span>
       </button>
       <div className="recap-style-feedback" role="status">
         {feedback}
@@ -357,7 +404,7 @@ export function SummaryStyles({
   const cardOptions = (
     <aside className="custom-summary-controls recap-style-settings-body" aria-label="Card options">
       <fieldset>
-        <legend>Wallet identity</legend>
+        <legend className="recap-visibility-legend">Wallet visibility</legend>
         <div className="recap-identity-toggle">
           {identityOptions.map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={shownIdentity === id} onClick={() => setIdentity(id)}>
