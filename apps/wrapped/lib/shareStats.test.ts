@@ -43,7 +43,7 @@ describe('Wrapped share stats', () => {
     })
   })
 
-  it('describes coverage limits on the poster', () => {
+  it('labels covered returns and keeps the Vault earnings label', () => {
     const results = demo.highlights!.vaultResults!
     const payload = {
       ...demo,
@@ -60,7 +60,7 @@ describe('Wrapped share stats', () => {
     }
     const stats = shareStats(buildCards(payload), payload)
     expect(stats).toContainEqual({ id: 'portfolio-return', label: 'Return on covered vaults', value: '+4.33%' })
-    expect(stats).toContainEqual({ id: 'vault-earnings', label: 'Known vault earnings', value: '$184.75' })
+    expect(stats).toContainEqual({ id: 'vault-earnings', label: 'Vault earnings', value: '$184.75' })
   })
 
   it('uses vault count when earnings are unavailable', () => {

@@ -29,8 +29,6 @@ export function shareStats(
   const returnValue = coveredReturn
     ? percent(coveredReturn.pct)
     : (summaryFact('Portfolio return') ?? (returnCard?.value.endsWith('%') ? returnCard.value : undefined))
-  const earnings = payload.highlights?.vaultResults
-  const knownEarnings = earnings && earnings.earnings.covered < earnings.vaultCount
   const vaultCount = byId.get('vaults')?.value
   const governance = payload.highlights?.governance
 
@@ -42,7 +40,7 @@ export function shareStats(
     },
     {
       id: 'vault-earnings',
-      label: knownEarnings ? 'Known vault earnings' : 'Vault earnings',
+      label: 'Vault earnings',
       value: byId.get('total-earnings')?.value
     },
     { id: 'longest-hold', label: 'Longest hold', value: summaryFact('Longest hold') },
