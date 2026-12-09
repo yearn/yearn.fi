@@ -6,7 +6,7 @@ function Index(): ReactElement {
     <div
       data-theme={'midnight'}
       className={
-        'dark -mt-[var(--header-height)] bg-gradient-to-b from-[#00051f] to-[#0a1243] pt-[var(--header-height)] text-white'
+        'dark -mt-[var(--header-bar-height)] bg-gradient-to-b from-[#00051f] to-[#0a1243] pt-[var(--header-bar-height)] text-white'
       }
     >
       <main className={'flex w-full flex-col items-center'}>

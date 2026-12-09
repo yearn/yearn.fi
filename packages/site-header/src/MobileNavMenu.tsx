@@ -376,7 +376,11 @@ function OpenMobileNavMenu({
           <div
             className={cl('relative flex min-h-screen w-full flex-col', isDarkTheme ? 'bg-[#0a0a0a]' : 'bg-surface')}
           >
-            <div className={'flex h-[var(--header-height)] items-center justify-between border-b border-border px-4'}>
+            <div
+              className={
+                'flex h-[var(--header-bar-height,var(--header-height))] items-center justify-between border-b border-border px-4'
+              }
+            >
               <a href={`${siteBaseUrl}/`} onClick={onClose} className={'flex items-center'}>
                 <TypeMarkYearn className={'h-8 w-auto'} color={isDarkTheme ? '#FFFFFF' : '#0657F9'} />
               </a>

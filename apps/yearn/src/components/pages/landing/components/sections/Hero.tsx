@@ -96,7 +96,7 @@ export function Hero(): ReactElement {
       {/* Desktop Hero Section */}
       <div
         className={
-          '-mt-[var(--header-height)] hidden w-full justify-center overflow-hidden border-b border-white/10 md:flex'
+          '-mt-[var(--header-bar-height)] hidden w-full justify-center overflow-hidden border-b border-white/10 md:flex'
         }
       >
         <div
@@ -139,7 +139,7 @@ export function Hero(): ReactElement {
       {/* Mobile Hero Section */}
       <div
         className={
-          '-mt-[var(--header-height)] flex w-full flex-col items-center bg-white/5 px-4 py-12 pt-20 sm:py-16 sm:pt-24 md:hidden'
+          '-mt-[var(--header-bar-height)] flex w-full flex-col items-center bg-white/5 px-4 py-12 pt-20 sm:py-16 sm:pt-24 md:hidden'
         }
         style={{
           backgroundImage: "url('/landing/hero-background-mobile.png')",
