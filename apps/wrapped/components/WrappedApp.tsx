@@ -2,10 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
-import { SharedProfile, SharedProfileLoading } from '@wrapped/components/SharedProfile'
+import { SharedProfile, SharedProfileLoading, SharedRecapPage } from '@wrapped/components/SharedProfile'
 import { ShareSheet } from '@wrapped/components/ShareSheet'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
-import { SummaryShare } from '@wrapped/components/SummaryShare'
+import { SummaryHeading } from '@wrapped/components/SummaryHeading'
+import { SummaryStyles } from '@wrapped/components/SummaryStyles'
 import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
 import {
@@ -20,6 +21,7 @@ import { storyCoverage } from '@wrapped/lib/coverage'
 import { renderCard } from '@wrapped/lib/export'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
+import { readSharedRecap } from '@wrapped/lib/recapShare'
 import { recapHref } from '@wrapped/lib/shareLayout'
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
@@ -31,7 +33,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { type Address, getAddress } from 'viem'
+import type { Address } from 'viem'
 import { useAccount, useDisconnect } from 'wagmi'
 
 const orbitLogos = [
@@ -133,7 +135,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
   const coverage = useMemo(() => storyCoverage(payload, vaultData), [payload, vaultData])
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
   const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
-  const cards = buildCards(
+  const storyCards = buildCards(
     payload,
     name,
     payload.activity.localHours,
@@ -142,12 +144,17 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     vaultData?.snapshotStory,
     vaultData?.bundleFacts
   )
+  const summaryCard = storyCards.at(-1)!
+  const cards = [...storyCards.slice(0, -1), { ...summaryCard, id: 'custom-summary', title: 'Your year with Yearn' }]
   const breakdown = useMemo(() => buildPortfolioBreakdown(payload, vaultData), [payload, vaultData])
   const searchParams = useSearchParams()
   const cardParam = searchParams.get('card')
-  const sharedLayout = cardParam === 'summary' ? searchParams.get('poster') : null
   const requestedCard =
-    cardParam === 'summary-overview' ? 'summary' : cardParam === 'rhythm' ? 'rhythm-breakdown' : cardParam
+    cardParam === 'summary' || cardParam === 'summary-overview'
+      ? 'custom-summary'
+      : cardParam === 'rhythm'
+        ? 'rhythm-breakdown'
+        : cardParam
   const requestedHourly = requestedCard !== null && isHourlyActivityCard(requestedCard)
   const [active, setActive] = useState(() =>
     Math.max(
@@ -156,9 +163,8 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     )
   )
   const [shareFile, setShareFile] = useState<Promise<File> | null>(null)
-  const [builderOpen, setBuilderOpen] = useState(sharedLayout !== null)
-  const [posterLayout, setPosterLayout] = useState(sharedLayout)
-  const exporting = shareFile !== null || builderOpen
+  const [summaryShareOpen, setSummaryShareOpen] = useState(false)
+  const exporting = shareFile !== null || summaryShareOpen
   const story = useRef<HTMLElement>(null)
   const gesture = useRef(initialScrollGesture)
   const touch = useRef<{ x: number; y: number; id: number; canScrollUp: boolean; canScrollDown: boolean } | null>(null)
@@ -181,7 +187,8 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     const root = story.current
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('.coverage, .share-builder')) return
+      if (event.target instanceof Element && event.target.closest('.coverage, .share-builder, .recap-style-settings'))
+        return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
       if (canScrollWithin(event.target instanceof Element ? event.target : null, root, delta)) {
@@ -202,7 +209,9 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     const handler = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null
       if (
-        target?.closest('#head,input,summary,textarea,select,[contenteditable=true],dialog,[role=dialog]') ||
+        target?.closest(
+          '#head,input,summary,textarea,select,[contenteditable=true],dialog,[role=dialog],.recap-prompt-select'
+        ) ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
         (target?.closest('.vault-marquee') &&
           ['ArrowUp', 'ArrowDown'].includes(event.key) &&
@@ -222,12 +231,11 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     return () => document.removeEventListener('keydown', handler)
   }, [cards.length])
   const bundle = Boolean(payload.addresses?.length)
-  const shareCard = bundle || card.id === 'identity' ? cards[cards.length - 1]! : card
+  const shareCard = bundle || card.id === 'identity' || card.id === 'custom-summary' ? summaryCard : card
   const shareLabel = bundle ? 'Share summary' : 'Share'
   const openShare = () => {
     if (shareCard.id === 'summary') {
-      setActive(cards.length - 1)
-      setBuilderOpen(true)
+      setSummaryShareOpen(true)
       return
     }
     const layers =
@@ -322,11 +330,11 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           key={slideKey}
           className="slide-area"
           onTouchStart={(event) => {
-            if (event.touches.length !== 1) {
+            const target = event.target instanceof Element ? event.target : null
+            if (event.touches.length !== 1 || target?.closest('.recap-share-dialog')) {
               touch.current = null
               return
             }
-            const target = event.target instanceof Element ? event.target : null
             const finger = event.touches[0]!
             touch.current = {
               x: finger.clientX,
@@ -363,19 +371,20 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
             data-card={card.id}
             aria-label={`Card ${active + 1} of ${cards.length}`}
           >
-            {card.id === 'summary' ? (
-              <SummaryShare
-                cards={cards}
-                payload={payload}
-                identities={vaultData?.identities}
-                name={name}
-                isDemo={false}
-                sharedLayout={posterLayout}
-                onLayoutChange={setPosterLayout}
-                open={builderOpen}
-                onOpen={() => setBuilderOpen(true)}
-                onClose={() => setBuilderOpen(false)}
-              />
+            {card.id === 'custom-summary' ? (
+              <>
+                <SummaryHeading />
+                <SummaryStyles
+                  cards={storyCards}
+                  payload={payload}
+                  summary={summaryCard}
+                  identities={vaultData?.identities}
+                  traits={storyCards.find(({ id }) => id === 'persona')?.personaTraits}
+                  ensName={!bundle && name?.toLowerCase().endsWith('.eth') ? name : undefined}
+                  bundleName={bundle ? name : undefined}
+                  inStory
+                />
+              </>
             ) : visual ? (
               <StoryVisualSlide
                 card={card}
@@ -449,32 +458,44 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
               </button>
             ))}
         </nav>
-        {card.id !== 'summary' && (
-        <button
-          className="share-trigger"
-          type="button"
-          aria-label={shareLabel}
-          aria-haspopup="dialog"
-          onClick={openShare}
-        >
-          <span className="story-share-label">{shareLabel}</span>
-          <svg
-            className="story-share-icon"
-            viewBox="0 0 24 24"
-            width="22"
-            height="22"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {card.id !== 'custom-summary' && (
+          <button
+            className="share-trigger"
+            type="button"
+            aria-label={shareLabel}
+            aria-haspopup="dialog"
+            onClick={openShare}
           >
-            <path d="M12 15V3m-4 4 4-4 4 4M7 10H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
-          </svg>
-        </button>
+            <span className="story-share-label">{shareLabel}</span>
+            <svg
+              className="story-share-icon"
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 15V3m-4 4 4-4 4 4M7 10H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
+            </svg>
+          </button>
         )}
       </footer>
+      {summaryShareOpen && (
+        <SummaryStyles
+          cards={storyCards}
+          payload={payload}
+          summary={summaryCard}
+          identities={vaultData?.identities}
+          traits={storyCards.find(({ id }) => id === 'persona')?.personaTraits}
+          ensName={!bundle && name?.toLowerCase().endsWith('.eth') ? name : undefined}
+          bundleName={bundle ? name : undefined}
+          onShareClose={() => setSummaryShareOpen(false)}
+        />
+      )}
       {shareFile && (
         <ShareSheet
           filePromise={shareFile}
@@ -577,36 +598,21 @@ function Recap({
       </main>
     )
   const { payload, vaultData } = query.data
-  if (profileView)
-    return (
-      <SharedProfile
-        payload={payload}
-        vaultData={vaultData}
-        name={name}
-        isDemo={false}
-        walletLabel={isBundle ? name || 'Wallet bundle' : getAddress(payload.address)}
-        storyHref={recapHref(payload, { bundleName: name })}
-      />
-    )
-  return (
-    <Story
-      key={`${payload.address}:${payload.generatedAt}`}
-      payload={payload}
-      vaultData={vaultData}
-      name={name}
-    />
-  )
+  if (profileView) return <SharedProfile payload={payload} vaultData={vaultData} name={name} isDemo={false} />
+  return <Story key={`${payload.address}:${payload.generatedAt}`} payload={payload} vaultData={vaultData} name={name} />
 }
 
 export function WrappedApp({
   address,
   name,
   profileView,
+  sharedCardView,
   storedRecaps
 }: {
   address?: string
   name?: string
   profileView: boolean
+  sharedCardView: boolean
   storedRecaps: boolean
 }) {
   const hash = useSyncExternalStore(
@@ -614,23 +620,31 @@ export function WrappedApp({
     () => window.location.hash,
     () => null
   )
-  const shared = new URLSearchParams(hash?.slice(1)).get('bundle')
+  const shared = sharedCardView ? null : new URLSearchParams(hash?.slice(1)).get('bundle')
   const bundle = shared ? parseBundleShare(shared) : null
   const { address: connected } = useAccount()
   const { openWalletDrawer } = useWalletDrawer()
   const router = useRouter()
   const connect = () => (connected ? router.push(`/?address=${connected}`) : openWalletDrawer())
-  const viewedWallet = bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined)
+  const viewedWallet = sharedCardView
+    ? undefined
+    : (bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined))
   const goHome = () => (bundle ? window.location.assign('/') : router.push('/'))
   return (
     <div className="wrapped-shell">
       <WrappedHeader
         viewedWallet={viewedWallet}
-        walletTitle={bundle?.name ?? address}
+        walletTitle={sharedCardView ? undefined : (bundle?.name ?? address)}
         onConnect={connect}
         onHome={goHome}
       />
-      {bundle ? (
+      {sharedCardView ? (
+        hash === null ? (
+          <SharedProfileLoading />
+        ) : (
+          <SharedRecapPage card={readSharedRecap(hash)} />
+        )
+      ) : bundle ? (
         <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} profileView={profileView} />
       ) : address ? (
         <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} profileView={profileView} />

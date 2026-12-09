@@ -20,7 +20,8 @@ export function shareStats(
   cards: readonly TCard[],
   payload: TWrapped,
   identities: readonly TVaultIdentity[] = [],
-  isDemo = false
+  isDemo = false,
+  maxHeadlineStats = 3
 ): TShareStat[] {
   const byId = new Map(cards.map((card) => [card.id, card]))
   const summaryFact = (label: string) => byId.get('summary')?.facts.find((fact) => fact.label === label)?.value
@@ -56,7 +57,7 @@ export function shareStats(
     { id: 'governance-votes', label: 'Ballots cast', value: byId.get('governance-votes')?.value }
   ]
     .filter((stat): stat is TShareStat => Boolean(stat.value?.trim()) && stat.value !== 'Unavailable')
-    .slice(0, 3)
+    .slice(0, maxHeadlineStats)
 
   const topVaultStats = [
     { cardId: 'best-pps', id: 'best-vault-return', label: 'Best vault by return' },

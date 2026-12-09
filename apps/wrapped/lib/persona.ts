@@ -85,6 +85,13 @@ const personas = {
 
 type TPersona = keyof typeof personas
 export type TWalletPersona = { name: TPersona; art: string; line: string; reason: string }
+const personaArtPath = (art: string) => `/personas/${art}.svg`
+export const walletPersonaArtwork = Object.entries(personas).map(([name, { art, line }]) => ({
+  name,
+  line,
+  art: personaArtPath(art)
+}))
+
 const keyOf = ({ chainId, address }: { chainId: number; address: string }) =>
   getPortfolioGrowthVaultKey(chainId, address)
 const stableSymbols = new Set([
@@ -179,7 +186,7 @@ export function walletPersonas(
     return {
       name,
       line,
-      art: `/personas/${art}.svg`,
+      art: personaArtPath(art),
       reason: typeof reason === 'function' ? reason({ payload, earlyVault }) : reason
     }
   }

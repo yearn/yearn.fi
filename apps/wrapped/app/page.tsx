@@ -7,6 +7,7 @@ import '@wrapped/app/screen.css'
 import '@wrapped/app/story-visuals.css'
 import '@wrapped/app/share-builder.css'
 import '@wrapped/app/shared-profile.css'
+import '@wrapped/app/summary-card.css'
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
@@ -33,6 +34,7 @@ export default async function Page({ searchParams }: PageProps) {
     <WrappedApp
       address={typeof params.address === 'string' ? params.address : undefined}
       name={typeof params.name === 'string' ? params.name.slice(0, 255) : undefined}
+      sharedCardView={params.view === 'card'}
       profileView={params.view === 'true'}
       storedRecaps={usesStoredRecaps()}
     />
