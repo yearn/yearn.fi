@@ -9,14 +9,25 @@ import {
 } from '@pages/portfolio/components/PortfolioHistoryChart'
 import { PortfolioOverview } from '@pages/portfolio/components/PortfolioOverview'
 import { PortfolioWalletLabel } from '@pages/portfolio/components/PortfolioWalletLabel'
+import { SavedWalletOtherPositions } from '@pages/portfolio/components/SavedWalletOtherPositions'
 import {
   getPortfolioGrowthVaultKey,
   mapPortfolioGrowthVaults,
   type TMappedPortfolioGrowthVault,
   toPortfolioGrowthDisplay
 } from '@pages/portfolio/hooks/usePortfolioGrowth'
+import {
+  buildPortfolioVaultLookup,
+  getLatestYvUsdHistoricalApyValue,
+  getPortfolioVaultFlags
+} from '@pages/portfolio/hooks/usePortfolioModel.helpers'
 import { useSavedWalletGrowth, useSavedWalletPortfolio } from '@pages/portfolio/hooks/useSavedWalletPortfolio'
 import type { TPortfolioHistoryDenomination, TPortfolioHistoryTimeframe } from '@pages/portfolio/types/api'
+import {
+  getSavedPortfolioVaultRows,
+  type TSavedWalletPosition,
+  type TSavedWalletVaultRow
+} from '@pages/portfolio/utils/savedPortfolioVaultRows'
 import { combineWalletHistory, combineWalletPositions } from '@pages/portfolio/utils/savedWalletPortfolio'
 import { ChartContainer, ChartTooltip } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import {
@@ -27,29 +38,26 @@ import {
 } from '@pages/vaults/components/detail/charts/chartLayout'
 import { VaultsListHead } from '@pages/vaults/components/list/VaultsListHead'
 import { formatSignedPortfolioGrowthUsd, VaultsListRowPresentation } from '@pages/vaults/components/list/VaultsListRow'
-import type { TKongVault } from '@pages/vaults/domain/kongVaultSelectors'
+import { useAppSettings } from '@pages/vaults/contexts/useAppSettings'
+import { getVaultAPR } from '@pages/vaults/domain/kongVaultSelectors'
+import { useYvUsdCharts } from '@pages/vaults/hooks/useYvUsdCharts'
 import { useYvUsdVaults } from '@pages/vaults/hooks/useYvUsdVaults'
+import { usePersistedShowHiddenVaults } from '@pages/vaults/hooks/vaultsFiltersStorage'
 import {
   formatChartMonthYearLabel,
   formatChartTooltipDate,
   getChartMonthlyTicks,
   getTimeframeLimit
 } from '@pages/vaults/utils/charts'
-import {
-  getYvUsdPositionApyBreakdown,
-  YVUSD_CHAIN_ID,
-  YVUSD_LOCKED_ADDRESS,
-  YVUSD_UNLOCKED_ADDRESS
-} from '@pages/vaults/utils/yvUsd'
 import { EmptyState } from '@shared/components/EmptyState'
 import { YearnLogoSpinner } from '@shared/components/YearnLogoSpinner'
 import { useYearn } from '@shared/contexts/useYearn'
 import type { TSortDirection } from '@shared/types'
-import { formatAmount, formatTvlDisplay, formatUSD, toAddress, truncateHex } from '@shared/utils'
+import { formatAmount, formatTvlDisplay, formatUSD, truncateHex } from '@shared/utils'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import { calculateVaultEstimatedAPY, calculateVaultHistoricalAPY } from '@shared/utils/vaultApy'
 import Link from 'next/link'
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import { type Address, formatUnits } from 'viem'
 import { canonicalChains } from '@/config/chainDefinitions'
@@ -152,19 +160,12 @@ function SavedWalletHistoryChart({
   )
 }
 
-type TSavedWalletPosition = ReturnType<typeof combineWalletPositions>['rows'][number]
-type TSavedWalletVaultRow = {
-  position: TSavedWalletPosition
-  vault?: TKongVault
-  yvUsdApy?: number | null
-}
-
 function WalletBreakdown({ position }: { position: TSavedWalletPosition }) {
   return (
     <div className="space-y-2 border-border border-t bg-surface-secondary/40 px-4 py-3 text-sm md:px-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <h3 className="font-semibold">Wallet breakdown</h3>
-        {position.decimals !== undefined ? (
+        {position.shares !== undefined && position.decimals !== undefined ? (
           <p className="break-all text-text-secondary">{formatUnits(position.shares, position.decimals)} shares</p>
         ) : null}
       </div>
@@ -248,27 +249,16 @@ function SavedWalletVaultRows({
 
   return (
     <>
-      {sorted.map(({ position, vault, yvUsdApy }) => {
+      {sorted.map(({ position, vault, yvUsdPositionApy }) => {
         const key = `${position.chainId}:${position.vaultAddress}`
         const growth = growthByVault.get(getPortfolioGrowthVaultKey(position))
         if (!vault) return <UncataloguedVaultRow key={key} position={position} growth={growth} />
-        const isLockedYvUsd = toAddress(position.vaultAddress) === YVUSD_LOCKED_ADDRESS
-        const yvUsdPositionApy =
-          yvUsdApy === undefined || position.value === null
-            ? undefined
-            : getYvUsdPositionApyBreakdown(
-                isLockedYvUsd
-                  ? { lockedValue: position.value, lockedApy: yvUsdApy }
-                  : { unlockedValue: position.value, unlockedApy: yvUsdApy }
-              )
-
         return (
           <VaultsListRowPresentation
             key={key}
             currentVault={vault}
-            estimatedApyOverride={yvUsdApy}
             yvUsdPositionApy={yvUsdPositionApy}
-            flags={{ hasHoldings: true }}
+            flags={getPortfolioVaultFlags(vault)}
             hasWalletAddress
             holdingsValue={position.value}
             holdingsBreakdown={<WalletBreakdown position={position} />}
@@ -340,7 +330,11 @@ function WalletVaultGroup({
 
 export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   const { allVaults } = useYearn()
-  const { metrics: yvUsdMetrics } = useYvUsdVaults()
+  const { listVault: yvUsdVault, unlockedVault, lockedVault } = useYvUsdVaults()
+  const { apyData: yvUsdHistoricalApyData } = useYvUsdCharts()
+  const { shouldHideDust } = useAppSettings()
+  const showHiddenVaults = usePersistedShowHiddenVaults()
+  const vaultLookup = useMemo(() => buildPortfolioVaultLookup(allVaults), [allVaults])
   const [denomination, setDenomination] = useState<TPortfolioHistoryDenomination>('usd')
   const [timeframe, setTimeframe] = useState<TPortfolioHistoryChartTimeframe>('1y')
   const [tab, setTab] = useState<TPortfolioHistoryChartTab>('balance')
@@ -350,7 +344,13 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   const showWalletGroups = wallets.length > 1 && viewBy === 'Wallet'
   const settledDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
   const fetchTimeframe = timeframe === 'all' ? 'all' : '1y'
-  const { positions, history, growth } = useSavedWalletPortfolio(wallets, settledDate, denomination, fetchTimeframe)
+  const { positions, history, growth } = useSavedWalletPortfolio(
+    wallets,
+    settledDate,
+    denomination,
+    fetchTimeframe,
+    showHiddenVaults
+  )
   const combined = combineWalletPositions(
     positions.map(({ data }) => data),
     settledDate
@@ -369,37 +369,51 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
       !query.isPending &&
       (query.isError ||
         query.data?.summary.hasIncompleteShares ||
+        query.data?.hiddenVaults?.some((vault) => vault.status !== 'ok') ||
         query.data?.vaults.some((vault) => vault.status !== 'ok'))
   )
-  const yvUsdApyByAddress: Partial<Record<Address, number | null>> = {
-    [YVUSD_LOCKED_ADDRESS]: yvUsdMetrics.locked.apy || null,
-    [YVUSD_UNLOCKED_ADDRESS]: yvUsdMetrics.unlocked.apy || null
+  const vaultRowOptions = {
+    vaultLookup,
+    yvUsdVault,
+    yvUsdCurrentApys: {
+      unlocked: calculateVaultEstimatedAPY(unlockedVault) || null,
+      locked: calculateVaultEstimatedAPY(lockedVault) || null
+    },
+    yvUsdHistoricalApys: {
+      unlocked: getLatestYvUsdHistoricalApyValue(yvUsdHistoricalApyData, 'unlocked'),
+      locked: getLatestYvUsdHistoricalApyValue(yvUsdHistoricalApyData, 'locked')
+    },
+    showHiddenVaults,
+    shouldHideDust
   }
-  function toVaultRow(position: TSavedWalletPosition): TSavedWalletVaultRow {
-    const address = toAddress(position.vaultAddress)
-    const vault = allVaults[address]
-    return {
-      position,
-      vault: vault?.chainId === position.chainId ? vault : undefined,
-      yvUsdApy: position.chainId === YVUSD_CHAIN_ID ? yvUsdApyByAddress[address] : undefined
-    }
-  }
-  const rows = combined.rows.map(toVaultRow)
+  const rows = getSavedPortfolioVaultRows({ positions: combined.rows, ...vaultRowOptions })
   const apy = rows.reduce(
-    (totals, { position: { value }, vault, yvUsdApy }) => {
+    (totals, { position: { value }, vault, yvUsdPositionApy, yvUsdHistoricalApy }) => {
       if (value === null || value <= 0) return totals
       const estimated = vault ? calculateVaultEstimatedAPY(vault) : null
-      const current =
-        yvUsdApy !== undefined ? yvUsdApy : estimated === 0 && !vault?.performance?.historical?.net ? null : estimated
-      const historical = vault ? calculateVaultHistoricalAPY(vault) : null
+      const current = yvUsdPositionApy
+        ? yvUsdPositionApy.blendedApy
+        : estimated === 0 && vault && !getVaultAPR(vault).netAPR
+          ? null
+          : estimated
+      const historical = yvUsdPositionApy
+        ? (yvUsdHistoricalApy ?? null)
+        : vault
+          ? calculateVaultHistoricalAPY(vault)
+          : null
       return {
+        value: totals.value + value,
         current: totals.current !== null && current !== null ? totals.current + current * value : null,
         historical: totals.historical !== null && historical !== null ? totals.historical + historical * value : null
       }
     },
-    { current: 0, historical: 0 } as { current: number | null; historical: number | null }
+    { value: 0, current: 0, historical: 0 } as { value: number; current: number | null; historical: number | null }
   )
-  const completeValue = combined.fullyValuedWallets === wallets.length && combined.value ? combined.value : null
+  const completeValue =
+    combined.fullyValuedWallets === wallets.length &&
+    rows.every(({ position }) => position.wallets.every(({ value }) => value !== null))
+      ? apy.value
+      : 0
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -527,7 +541,7 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
                     <WalletVaultGroup
                       key={wallet}
                       wallet={wallet}
-                      rows={group.rows.map(toVaultRow)}
+                      rows={getSavedPortfolioVaultRows({ positions: group.rows, ...vaultRowOptions })}
                       emptyMessage={getEmptyPositionsMessage(Boolean(query?.isPending), group.fullyValuedWallets === 1)}
                       date={settledDate}
                       timeframe={fetchTimeframe}
@@ -554,6 +568,12 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
           />
         )}
       </section>
+      <SavedWalletOtherPositions
+        wallets={wallets}
+        groupByWallet={showWalletGroups}
+        sortDirection={sortDirection}
+        onSort={setSortDirection}
+      />
     </div>
   )
 }

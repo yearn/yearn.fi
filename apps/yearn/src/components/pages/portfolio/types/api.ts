@@ -173,6 +173,7 @@ export const portfolioBreakdownResponseSchema = z.object({
     hasIncompleteShares: z.literal(true).optional()
   }),
   vaults: z.array(portfolioBreakdownVaultSchema),
+  hiddenVaults: z.array(portfolioBreakdownVaultSchema).optional(),
   issues: z.object({
     missingMetadata: z.array(z.string()),
     missingPps: z.array(z.string()),

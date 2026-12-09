@@ -50,6 +50,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const address = queryValue(request, 'address')
   const dateParam = queryValue(request, 'date')
+  const includeHiddenVaults = queryValue(request, 'includeHidden') === '1'
 
   if (!address || typeof address !== 'string') {
     return json({ error: 'Missing required parameter: address' }, { status: 400, headers: GET_CORS_HEADERS })
@@ -66,7 +67,7 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const { getHoldingsBreakdown } = await import('../lib/holdings')
-    const breakdown = await getHoldingsBreakdown(address, breakdownTimestamp ?? undefined)
+    const breakdown = await getHoldingsBreakdown(address, breakdownTimestamp ?? undefined, includeHiddenVaults)
 
     return json(breakdown, {
       headers: {

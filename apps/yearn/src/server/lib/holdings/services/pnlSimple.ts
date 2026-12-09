@@ -1,3 +1,4 @@
+import { getVaultUserHistoryVaults } from '@pages/vaults/utils/vaultUserHistoryVaults'
 import { formatUnits } from 'viem'
 import { getBundleGrowthIdentity, loadBundleGrowthContext } from '@/server/lib/holdings/services/bundleGrowthContext'
 import { normalizeTokenDecimals } from '@/server/lib/holdings/services/pnlShared'
@@ -3287,9 +3288,7 @@ export async function getHoldingsBundleGrowth(
   if (!first) throw new Error('Bundle growth requires a wallet.')
   const isBundle = members.length > 1
   const identity = isBundle ? getBundleGrowthIdentity(members) : first
-  const requestedVaults = vault
-    ? [{ chainId: vault.chainId, vaultAddress: lowerCaseAddress(vault.vaultAddress) }]
-    : undefined
+  const requestedVaults = vault ? getVaultUserHistoryVaults(vault) : undefined
   const context: { promise?: Promise<TSettledAddressScopedContext> } = {}
   const loadContext = () =>
     (context.promise ??= isBundle

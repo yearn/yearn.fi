@@ -904,9 +904,13 @@ describe('getHistoricalHoldings', () => {
 
     const userAddress = '0x93a62da5a14c80f265dabc077fcee437b1a0efde'
     const vaultAddress = '0x00000000000000000000000000000000000000a2'
+    const hiddenAddress = '0x00000000000000000000000000000000000000a3'
     const tokenAddress = '0x0000000000000000000000000000000000000aa2'
     const timeline = [{ id: 'entry-1' }]
-    const vaults = [{ chainId: 1, vaultAddress }]
+    const vaults = [
+      { chainId: 1, vaultAddress },
+      { chainId: 1, vaultAddress: hiddenAddress }
+    ]
 
     generateDailyTimestampsMock.mockReturnValue([100, 200])
     timestampToDateStringMock.mockImplementation((timestamp: number) => `date-${timestamp}`)
@@ -933,10 +937,26 @@ describe('getHistoricalHoldings', () => {
             },
             decimals: 18
           }
+        ],
+        [
+          `1:${hiddenAddress}`,
+          {
+            address: hiddenAddress,
+            chainId: 1,
+            version: 'v3',
+            token: { address: tokenAddress, symbol: 'TKN', decimals: 18 },
+            decimals: 18,
+            isHidden: true
+          }
         ]
       ])
     )
-    fetchMultipleVaultsPPSMock.mockResolvedValue(new Map([[`1:${vaultAddress}`, new Map([[201, 1.5]])]]))
+    fetchMultipleVaultsPPSMock.mockResolvedValue(
+      new Map([
+        [`1:${vaultAddress}`, new Map([[201, 1.5]])],
+        [`1:${hiddenAddress}`, new Map([[201, 1.5]])]
+      ])
+    )
     fetchHistoricalPricesMock.mockResolvedValue(new Map([[`ethereum:${tokenAddress}`, new Map([[201, 2]])]]))
     getChainPrefixMock.mockReturnValue('ethereum')
     getPPSMock.mockReturnValue(1.5)
@@ -985,6 +1005,11 @@ describe('getHistoricalHoldings', () => {
         missingPrice: []
       }
     })
+
+    const includingHidden = await getHoldingsBreakdown(userAddress, undefined, true)
+    expect(includingHidden.summary).toEqual(response.summary)
+    expect(includingHidden.vaults).toEqual(response.vaults)
+    expect(includingHidden.hiddenVaults).toMatchObject([{ chainId: 1, vaultAddress: hiddenAddress, usdValue: 6 }])
   })
 
   it('builds breakdown for an explicitly requested historical date', async () => {
