@@ -16,7 +16,7 @@ export function getVaultUserHistoryVaults({
 }): TUserHistoryVault[] {
   const normalizedVaultAddress = toAddress(vaultAddress)
 
-  if (isYvUsdAddress(normalizedVaultAddress)) {
+  if (chainId === YVUSD_CHAIN_ID && isYvUsdAddress(normalizedVaultAddress)) {
     return [
       { chainId: YVUSD_CHAIN_ID, vaultAddress: YVUSD_UNLOCKED_ADDRESS },
       { chainId: YVUSD_CHAIN_ID, vaultAddress: YVUSD_LOCKED_ADDRESS }
@@ -24,8 +24,9 @@ export function getVaultUserHistoryVaults({
   }
 
   if (
-    normalizedVaultAddress === toAddress(YBOLD_VAULT_ADDRESS) ||
-    normalizedVaultAddress === toAddress(YBOLD_STAKING_ADDRESS)
+    chainId === 1 &&
+    (normalizedVaultAddress === toAddress(YBOLD_VAULT_ADDRESS) ||
+      normalizedVaultAddress === toAddress(YBOLD_STAKING_ADDRESS))
   ) {
     return [
       { chainId, vaultAddress: YBOLD_VAULT_ADDRESS },

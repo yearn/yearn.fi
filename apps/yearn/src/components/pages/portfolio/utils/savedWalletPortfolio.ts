@@ -1,4 +1,4 @@
-import type { TPortfolioBreakdownResponse } from '@pages/portfolio/types/api'
+import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '@pages/portfolio/types/api'
 import { type Address, isAddress, zeroAddress } from 'viem'
 import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
 
@@ -126,7 +126,7 @@ type TVaultPosition = {
   wallets: TPositionValue[]
 }
 
-function sumKnownValues(values: Array<number | null>): number | null {
+export function sumKnownValues(values: Array<number | null>): number | null {
   const known = values.filter((value) => value !== null)
   return known.length ? known.reduce((total, value) => total + value, 0) : null
 }
@@ -140,7 +140,7 @@ export function combineWalletPositions(snapshots: Array<TPortfolioBreakdownRespo
       snapshot.vaults.every((vault) => vault.status === 'ok' && vault.usdValue !== null)
   ).length
   const knownValues = forDate.map((snapshot) => {
-    const values = snapshot.vaults.map((vault) => {
+    const addPosition = (vault: TPortfolioBreakdownVault) => {
       const vaultAddress = vault.vaultAddress.toLowerCase()
       const key = `${vault.chainId}:${vaultAddress}`
       const position = byVault.get(key) ?? { chainId: vault.chainId, vaultAddress, shares: 0n, wallets: [] }
@@ -151,7 +151,11 @@ export function combineWalletPositions(snapshots: Array<TPortfolioBreakdownRespo
       position.wallets.push({ address: snapshot.address, value })
       byVault.set(key, position)
       return value
+    }
+    snapshot.hiddenVaults?.forEach((vault) => {
+      addPosition(vault)
     })
+    const values = snapshot.vaults.map(addPosition)
     return values.length === 0 && !snapshot.summary.hasIncompleteShares ? 0 : sumKnownValues(values)
   })
   const rows = [...byVault.values()]

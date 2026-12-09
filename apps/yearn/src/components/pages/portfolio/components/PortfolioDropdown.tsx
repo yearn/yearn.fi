@@ -53,6 +53,7 @@ export function PortfolioDropdown<TValue extends string>({
 }: TPortfolioDropdownProps<TValue>) {
   const isDark = useThemePreference() !== 'light'
   const styles = getDropdownStyles(isDark)
+  const isField = variant === 'field'
 
   return (
     <Listbox value={value} onChange={onChange}>
@@ -60,9 +61,7 @@ export function PortfolioDropdown<TValue extends string>({
         aria-label={ariaLabel}
         className={cl(
           'group min-w-0 gap-2',
-          variant === 'field'
-            ? cl(portfolioFieldButtonClassName, 'justify-between px-3')
-            : cl(toolbarButtonClassName, 'px-4'),
+          isField ? cl(portfolioFieldButtonClassName, 'justify-between px-3') : cl(toolbarButtonClassName, 'px-4'),
           buttonClassName
         )}
       >
@@ -91,11 +90,20 @@ export function PortfolioDropdown<TValue extends string>({
                   isDark ? 'data-focus:bg-white/10' : 'data-focus:bg-neutral-100'
                 )}
               >
-                <span className={cl('min-w-0 wrap-anywhere pl-1', styles.itemLabel)}>{option.label}</span>
-                <IconCheck
-                  className="invisible size-4 shrink-0 text-primary group-data-selected:visible"
-                  aria-hidden="true"
-                />
+                <span
+                  className={cl(
+                    'min-w-0 wrap-anywhere pl-1',
+                    isField || option.value === value ? styles.itemLabel : 'text-sm font-normal text-text-secondary'
+                  )}
+                >
+                  {option.label}
+                </span>
+                {isField ? (
+                  <IconCheck
+                    className="invisible size-4 shrink-0 text-primary group-data-selected:visible"
+                    aria-hidden="true"
+                  />
+                ) : null}
               </ListboxOption>
             ))}
           </div>

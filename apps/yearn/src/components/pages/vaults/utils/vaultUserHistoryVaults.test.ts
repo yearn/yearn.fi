@@ -23,4 +23,10 @@ describe('getVaultUserHistoryVaults', () => {
 
     expect(getVaultUserHistoryVaults({ chainId: 10, vaultAddress })).toStrictEqual([{ chainId: 10, vaultAddress }])
   })
+
+  it('does not expand Ethereum vault pairs on another chain', () => {
+    expect(getVaultUserHistoryVaults({ chainId: 10, vaultAddress: YVUSD_UNLOCKED_ADDRESS })).toStrictEqual([
+      { chainId: 10, vaultAddress: YVUSD_UNLOCKED_ADDRESS }
+    ])
+  })
 })

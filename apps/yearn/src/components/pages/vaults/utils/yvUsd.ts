@@ -318,6 +318,7 @@ export function getWeightedYvUsdApy({
 
 export type TYvUsdPositionApyBreakdown = {
   blendedApy: number | null
+  hasIncompleteValue?: boolean
   unlocked: {
     apy: number | null
     value: number

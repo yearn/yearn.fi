@@ -51,6 +51,13 @@ const vault: TPortfolioBreakdownVault = {
 }
 
 describe('saved wallet portfolio', () => {
+  it('returns opted-in hidden positions without adding them to the settled total', () => {
+    const hidden = { ...vault, vaultAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', usdValue: 42 }
+    const result = combineWalletPositions([{ ...snapshot(first, [vault]), hiddenVaults: [hidden] }], day)
+    expect(result.value).toBe(12)
+    expect(result.rows.map(({ value }) => value)).toEqual([42, 12])
+  })
+
   it('puts new wallets first in input order and keeps existing wallets in place', () => {
     const wallets: Address[] = [first, second]
     const another = '0x3333333333333333333333333333333333333333'

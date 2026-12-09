@@ -54,16 +54,17 @@ export function useSavedWalletPortfolio(
   addresses: Address[],
   date: string,
   denomination: TPortfolioHistoryDenomination,
-  timeframe: TPortfolioHistoryTimeframe
+  timeframe: TPortfolioHistoryTimeframe,
+  showHiddenVaults: boolean
 ) {
   const positions = useQueries({
     queries: addresses.map((address) => ({
-      queryKey: ['saved-wallet-positions', address, date],
+      queryKey: ['saved-wallet-positions', address, date, showHiddenVaults],
       queryFn: async ({ signal }) => {
         // The latest breakdown reuses the same settled event snapshot as history.
-        const data = portfolioBreakdownResponseSchema.parse(
-          await fetchWalletData(`breakdown?${new URLSearchParams({ address })}`, { signal })
-        )
+        const params = new URLSearchParams({ address })
+        if (showHiddenVaults) params.set('includeHidden', '1')
+        const data = portfolioBreakdownResponseSchema.parse(await fetchWalletData(`breakdown?${params}`, { signal }))
         verifyAddress(data, address)
         if (data.date !== date) throw new Error('The latest settled positions are unavailable.')
         return data

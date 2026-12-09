@@ -13,13 +13,10 @@ import {
   getVaultInfo,
   getVaultMigration,
   getVaultName,
-  getVaultStaking,
   getVaultTVL,
   type TKongVault,
   type TKongVaultInput
 } from '@pages/vaults/domain/kongVaultSelectors'
-import { getCanonicalHoldingsVaultAddress } from '@pages/vaults/domain/normalizeVault'
-import { isNonYearnErc4626Vault } from '@pages/vaults/domain/vaultWarnings'
 import { type TPossibleSortBy, useSortVaults } from '@pages/vaults/hooks/useSortVaults'
 import { useYvUsdCharts } from '@pages/vaults/hooks/useYvUsdCharts'
 import { useYvUsdVaults } from '@pages/vaults/hooks/useYvUsdVaults'
@@ -41,7 +38,7 @@ import { useYearn } from '@shared/contexts/useYearn'
 import { getVaultKey, isV3Vault, type TVaultFlags } from '@shared/hooks/useVaultFilterUtils'
 import { useYearnSpotPrices } from '@shared/hooks/useYearnSpotPrices'
 import type { TSortDirection } from '@shared/types'
-import { isZeroAddress, toAddress } from '@shared/utils'
+import { toAddress } from '@shared/utils'
 import { ETH_TOKEN_ADDRESS } from '@shared/utils/constants'
 import { numberSort, stringSort } from '@shared/utils/helpers'
 import { calculateVaultEstimatedAPY, calculateVaultHistoricalAPY } from '@shared/utils/vaultApy'
@@ -49,7 +46,14 @@ import { useCallback, useMemo, useState } from 'react'
 import { hasClaimableRewardNotification } from '../claimRewards.helpers'
 import type { TPortfolioLiveBalanceSnapshot } from '../types/api'
 import { filterVisiblePortfolioHoldings } from './portfolioVisibility'
-import { hasYvUsdPortfolioHoldings, resolveYvUsdFollowOnSuggestionVault } from './usePortfolioModel.helpers'
+import {
+  buildPortfolioVaultLookup,
+  getChainAddressKey,
+  getLatestYvUsdHistoricalApyValue,
+  getPortfolioVaultFlags,
+  hasYvUsdPortfolioHoldings,
+  resolveYvUsdFollowOnSuggestionVault
+} from './usePortfolioModel.helpers'
 
 type THoldingsRow =
   | {
@@ -142,26 +146,6 @@ const STABLECOIN_SUGGESTION_SYMBOLS = new Set([
   'USD0'
 ])
 
-function getLatestYvUsdHistoricalApyValue(
-  apyData: ReturnType<typeof useYvUsdCharts>['apyData'],
-  variant: 'locked' | 'unlocked'
-): number | null {
-  if (!apyData || apyData.length === 0) {
-    return null
-  }
-
-  const latestValue = apyData[apyData.length - 1]?.[variant]
-  if (typeof latestValue !== 'number' || !Number.isFinite(latestValue)) {
-    return null
-  }
-
-  return latestValue / 100
-}
-
-function getChainAddressKey(chainID: number | undefined, address: string): string {
-  return `${chainID}_${toAddress(address)}`
-}
-
 function isPortfolioV3Vault(vault: TKongVaultInput): boolean {
   return isV3Vault(vault, isAllocatorVaultOverride(vault))
 }
@@ -238,36 +222,7 @@ export function usePortfolioModel(): TPortfolioModel {
     }
   }, [getBalance, getToken, yvUsdHistoricalApyData, yvUsdLockedVault, yvUsdUnlockedVault])
 
-  const vaultLookup = useMemo(() => {
-    const map = new Map<string, TKongVaultInput>()
-
-    Object.values(allVaults).forEach((vault) => {
-      if (isYvUsdAddress(getVaultAddress(vault))) {
-        return
-      }
-      const canonicalVaultAddress = getCanonicalHoldingsVaultAddress(getVaultAddress(vault))
-      const canonicalVault = allVaults[canonicalVaultAddress] ?? vault
-      const vaultKey = getVaultKey(canonicalVault)
-      if (!map.has(vaultKey)) {
-        map.set(vaultKey, canonicalVault)
-      }
-
-      const staking = getVaultStaking(vault)
-      if (!isZeroAddress(staking.address)) {
-        const stakingKey = getChainAddressKey(getVaultChainID(canonicalVault), staking.address)
-        if (!map.has(stakingKey)) {
-          map.set(stakingKey, canonicalVault)
-        }
-      }
-
-      const directKey = getChainAddressKey(getVaultChainID(canonicalVault), getVaultAddress(vault))
-      if (!map.has(directKey)) {
-        map.set(directKey, canonicalVault)
-      }
-    })
-
-    return map
-  }, [allVaults])
+  const vaultLookup = useMemo(() => buildPortfolioVaultLookup(allVaults), [allVaults])
 
   const holdingsVaults = useMemo(() => {
     const result: TKongVaultInput[] = []
@@ -358,13 +313,7 @@ export function usePortfolioModel(): TPortfolioModel {
 
     visibleHoldingsVaults.forEach((vault) => {
       const key = getVaultKey(vault)
-      flags[key] = {
-        hasHoldings: true,
-        isMigratable: Boolean(getVaultMigration(vault)?.available),
-        isRetired: Boolean(getVaultInfo(vault)?.isRetired),
-        isHidden: Boolean(getVaultInfo(vault)?.isHidden),
-        isNotYearn: isYvUsdVault(vault) ? false : isNonYearnErc4626Vault({ vault: vault as TKongVault })
-      }
+      flags[key] = getPortfolioVaultFlags(vault)
     })
 
     return flags

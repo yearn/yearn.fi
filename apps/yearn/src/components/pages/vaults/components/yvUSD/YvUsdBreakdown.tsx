@@ -140,14 +140,18 @@ export function YvUsdPositionApyTooltipContent({
       )}
     >
       <p className="mb-2 font-semibold text-text-primary">{'Your yvUSD APY breakdown'}</p>
-      <div className="flex flex-col gap-2">
-        <YvUsdPositionApyRow icon={<IconLock className="size-3" />} label="Locked" position={breakdown.locked} />
-        <YvUsdPositionApyRow
-          icon={<IconLockOpen className="h-3 w-4" />}
-          label="Unlocked"
-          position={breakdown.unlocked}
-        />
-      </div>
+      {breakdown.hasIncompleteValue ? (
+        <p>Some yvUSD balances could not be valued.</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <YvUsdPositionApyRow icon={<IconLock className="size-3" />} label="Locked" position={breakdown.locked} />
+          <YvUsdPositionApyRow
+            icon={<IconLockOpen className="h-3 w-4" />}
+            label="Unlocked"
+            position={breakdown.unlocked}
+          />
+        </div>
+      )}
     </div>
   )
 }

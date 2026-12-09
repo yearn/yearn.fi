@@ -51,7 +51,7 @@ The fixed event pipeline fetches both V2 and V3 activity with bounded, count-fre
 - Mint and burn transfers are removed when an indexed deposit or withdrawal already represents them.
 - Transfer-only vaults retain mint and burn transfers.
 - Staking positions are mapped to their underlying vault family.
-- Vaults marked `isHidden=true` by Kong are excluded everywhere.
+- Vaults marked `isHidden=true` by Kong are excluded from totals, history, and activity. The breakdown endpoint can return them separately with `includeHidden=1` for the watched vault list.
 
 Recent activity may use chain receipts to classify zaps, swaps, rewards, and direct V2 vault calls. Receipt enrichment is best effort; indexed events remain authoritative when RPC enrichment is unavailable.
 

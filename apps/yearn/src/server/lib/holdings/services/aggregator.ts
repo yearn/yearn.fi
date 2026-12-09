@@ -97,6 +97,7 @@ export interface HoldingsBreakdownResponse {
     hasIncompleteShares?: true
   }
   vaults: HoldingsBreakdownVaultResponse[]
+  hiddenVaults?: HoldingsBreakdownVaultResponse[]
   issues: {
     missingMetadata: string[]
     missingPps: string[]
@@ -669,7 +670,8 @@ export async function getHistoricalHoldingsChart(
 
 export async function getHoldingsBreakdown(
   userAddress: string,
-  targetTimestamp?: number
+  targetTimestamp?: number,
+  includeHiddenVaults = false
 ): Promise<HoldingsBreakdownResponse> {
   const context = targetTimestamp === undefined ? await getSettledAddressScopedContext({ userAddress }) : null
   const breakdownDayTimestamp = targetTimestamp ?? context!.latestSettledDayTimestamp
@@ -710,13 +712,14 @@ export async function getHoldingsBreakdown(
     metadataResolved: vaultMetadata.size
   })
 
-  if (vaults.length === 0) {
+  const displayVaults = includeHiddenVaults ? rawVaults : vaults
+  if (displayVaults.length === 0) {
     debugLog('breakdown', 'no visible vaults found for breakdown')
     return buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No matching holdings found')
   }
 
   const positionIndex = context ? buildPositionTimelineIndex(timeline) : null
-  const positions = vaults.map((vault) => {
+  const positions = displayVaults.map((vault) => {
     const shares = positionIndex
       ? getIndexedShareBalanceAtTimestamp(positionIndex, vault.vaultAddress, vault.chainId, breakdownTimestamp, true)
       : getShareBalanceAtTimestamp(timeline, vault.vaultAddress, vault.chainId, breakdownTimestamp)
@@ -724,7 +727,7 @@ export async function getHoldingsBreakdown(
     return { ...vault, shares, sharesFormatted: Number(shares) / 10 ** decimals }
   })
   const activeVaults = positions.filter((vault) => vault.shares > 0n)
-  const hasIncompleteShares = positions.some((vault) => vault.shares < 0n)
+  const hasIncompleteShares = filterVisibleVaults(positions, vaultMetadata).some((vault) => vault.shares < 0n)
 
   const seenTokens = new Set<string>()
   const underlyingTokens: Array<{ chainId: number; address: string }> = []
@@ -827,10 +830,14 @@ export async function getHoldingsBreakdown(
 
   results.sort((a, b) => (b.usdValue ?? 0) - (a.usdValue ?? 0))
 
-  const withShares = results.filter((vault) => vault.sharesFormatted > 0)
-  const missingMetadata = results.filter((vault) => vault.status === 'missing_metadata')
-  const missingPps = results.filter((vault) => vault.status === 'missing_pps')
-  const missingPrice = results.filter((vault) => vault.status === 'missing_price')
+  const visibleResults = filterVisibleVaults(results, vaultMetadata)
+  const hiddenVaults = includeHiddenVaults
+    ? results.filter((vault) => vaultMetadata.get(toVaultKey(vault.chainId, vault.vaultAddress))?.isHidden)
+    : []
+  const withShares = visibleResults.filter((vault) => vault.sharesFormatted > 0)
+  const missingMetadata = visibleResults.filter((vault) => vault.status === 'missing_metadata')
+  const missingPps = visibleResults.filter((vault) => vault.status === 'missing_pps')
+  const missingPrice = visibleResults.filter((vault) => vault.status === 'missing_price')
   const totalUsdValue = withShares.reduce((sum, vault) => sum + (vault.usdValue ?? 0), 0)
 
   debugLog('breakdown', 'completed holdings breakdown', {
@@ -858,6 +865,7 @@ export async function getHoldingsBreakdown(
       ...(hasIncompleteShares ? { hasIncompleteShares: true as const } : {})
     },
     vaults: withShares,
+    ...(hiddenVaults.length ? { hiddenVaults } : {}),
     issues: {
       missingMetadata: missingMetadata.map((vault) => `${vault.chainId}:${vault.vaultAddress}`),
       missingPps: missingPps
