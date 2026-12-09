@@ -339,6 +339,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .recap-style-tabs > span {
   margin-inline-end: 4px;

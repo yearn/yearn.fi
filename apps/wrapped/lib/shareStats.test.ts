@@ -1,6 +1,6 @@
 import { buildCards } from '@wrapped/lib/cards'
-import { demo } from '@wrapped/test/fixtures/recap'
 import { shareStats } from '@wrapped/lib/shareStats'
+import { demo } from '@wrapped/test/fixtures/recap'
 import { describe, expect, it } from 'vitest'
 
 describe('Wrapped share stats', () => {

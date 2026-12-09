@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 type TStyle = 'personality' | 'return'
 const earnings = 'vault-earnings'
 const returnHeroIds: readonly string[] = [defaultRecapHero, earnings]
+const statSlotIds = ['stat-1', 'stat-2', 'stat-3'] as const
 const defaultSelections: Record<string, readonly string[]> = {
   personality: [defaultRecapHero, earnings, 'vaults-held'],
   [defaultRecapHero]: [earnings, 'vaults-held'],
@@ -378,7 +379,7 @@ export function SummaryStyles({
   )
 
   const styleTabs = (
-    <div className="recap-style-tabs" role="group" aria-label="Choose style">
+    <fieldset className="recap-style-tabs" aria-label="Choose style">
       <span>Choose style:</span>
       <button
         type="button"
@@ -399,7 +400,7 @@ export function SummaryStyles({
       >
         Return focused
       </button>
-    </div>
+    </fieldset>
   )
   const cardOptions = (
     <aside className="custom-summary-controls recap-style-settings-body" aria-label="Card options">
@@ -433,11 +434,11 @@ export function SummaryStyles({
         />
       )}
       <fieldset aria-label="Secondary stats">
-        {slotOptions.map((option, index) => (
+        {statSlotIds.slice(0, cap).map((slot, index) => (
           <PromptSelect
-            key={index}
+            key={slot}
             prompt={`Change stat ${index + 1}`}
-            value={option?.id ?? ''}
+            value={slotOptions[index]?.id ?? ''}
             onChange={(id) => {
               setSelections({
                 ...selections,

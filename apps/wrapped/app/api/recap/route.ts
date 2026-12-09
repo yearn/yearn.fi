@@ -64,8 +64,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     if (usesStoredRecaps()) {
       const story = await loadStoredBundle(parsed.data.addresses, request, parsed.data.timeZone)
-      if (!story)
-        return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
+      if (!story) return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
       return storedStoryResponse(request, story, headers)
     }
     const url = new URL('/api/holdings/wrapped', process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi')

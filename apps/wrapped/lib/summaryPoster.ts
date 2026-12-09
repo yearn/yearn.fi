@@ -8,7 +8,12 @@ export async function fetchSummaryArtwork(path: string, signal?: AbortSignal): P
   return response.text()
 }
 
-export function summaryPosterSvg(card: TCard, format: 'slide' | 'og' | 'mobile' = 'slide', artwork?: string, walletLabel?: string): string {
+export function summaryPosterSvg(
+  card: TCard,
+  format: 'slide' | 'og' | 'mobile' = 'slide',
+  artwork?: string,
+  walletLabel?: string
+): string {
   const height = format === 'og' ? 630 : 900
   const width = (1200 * 600) / height
   const cellWidth = (width - 90) / Math.max(card.facts.length, 1)

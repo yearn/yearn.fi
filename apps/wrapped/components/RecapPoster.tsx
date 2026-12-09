@@ -57,12 +57,7 @@ export function RecapPoster({
   const hasStats = selected.some(Boolean)
   const personalityStat = secondaryPersona && { ...secondaryPersona, label: persona?.line ?? secondaryPersona.label }
   return (
-    <div
-      className="custom-summary-poster"
-      data-layout={sideStats ? 'side-stats' : undefined}
-      role="region"
-      aria-label={label}
-    >
+    <section className="custom-summary-poster" data-layout={sideStats ? 'side-stats' : undefined} aria-label={label}>
       <Image
         className="custom-summary-art"
         src={persona?.art ?? '/summary-orbits.svg'}
@@ -104,6 +99,6 @@ export function RecapPoster({
           {selected.map((stat, slot) => stat && <PosterStat key={stat.id} stat={stat} slot={slot + 1} />)}
         </dl>
       )}
-    </div>
+    </section>
   )
 }

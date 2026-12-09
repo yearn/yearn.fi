@@ -2,9 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GET } from '@wrapped/app/api/og/[address]/route'
 import { buildCards } from '@wrapped/lib/cards'
-import { demo } from '@wrapped/test/fixtures/recap'
 import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
 import { fetchRecap } from '@wrapped/server/recap'
+import { demo } from '@wrapped/test/fixtures/recap'
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
 
@@ -23,10 +23,10 @@ const imageFor = (address: string) =>
   })
 
 it('renders the blue public overview with the requested wallet label in a 1200 × 630 PNG', async () => {
-  const card = buildCards(demo, undefined, undefined, [], [], undefined, undefined, { forPublicImage: true }).at(
-    -1
-  )!
-  const artwork = card.summaryPersona ? await readFile(join(process.cwd(), 'public', card.summaryPersona.art), 'utf8') : undefined
+  const card = buildCards(demo, undefined, undefined, [], [], undefined, undefined, { forPublicImage: true }).at(-1)!
+  const artwork = card.summaryPersona
+    ? await readFile(join(process.cwd(), 'public', card.summaryPersona.art), 'utf8')
+    : undefined
   const firstSvg = summaryPosterSvg(card, 'og', artwork, '0x0000…0000')
   const secondSvg = summaryPosterSvg(card, 'og', artwork, '0x1111…1111')
   expect(firstSvg).toContain('0x0000…0000')
