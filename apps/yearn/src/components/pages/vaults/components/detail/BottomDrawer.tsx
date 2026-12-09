@@ -70,7 +70,7 @@ export function BottomDrawer({
                       )}
                       aria-label={'Close drawer'}
                     >
-                      <IconClose className={'size-5'} />
+                      <IconClose />
                     </button>
                   </div>
                 </div>

@@ -1,7 +1,7 @@
+import { CloseIcon } from '@yearn/vault-widget/icons'
 import { Button } from '@yearn/vault-widget/internal/components/shared/Button'
 import { cl } from '@yearn/vault-widget/internal/utils/index'
 import type { FC, ReactNode } from 'react'
-import { CloseIcon } from './Icons'
 
 interface InfoOverlayProps {
   isOpen: boolean
@@ -55,10 +55,11 @@ export const InfoOverlay: FC<InfoOverlayProps> = ({
         {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-1 hover:bg-surface-secondary rounded-lg transition-colors z-10"
+          aria-label="Close information"
+          className="absolute top-4 right-4 z-10 flex size-7 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-secondary"
           type="button"
         >
-          <CloseIcon className="w-5 h-5 text-text-secondary" />
+          <CloseIcon />
         </button>
 
         {/* Content */}

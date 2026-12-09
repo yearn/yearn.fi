@@ -15,7 +15,7 @@ import type { TMultiSelectOptionProps } from '@shared/components/MultiSelectDrop
 import { SearchBar } from '@shared/components/SearchBar'
 import { useChainOptions } from '@shared/hooks/useChains'
 import { IconChevron } from '@shared/icons/IconChevron'
-import { IconCross } from '@shared/icons/IconCross'
+import { IconClose } from '@shared/icons/IconClose'
 import { IconSearch } from '@shared/icons/IconSearch'
 import { LogoYearn } from '@shared/icons/LogoYearn'
 import { cl } from '@shared/utils'
@@ -263,7 +263,7 @@ export function VaultsFiltersBar({
                 onClick={(): void => setIsMobileSearchExpanded(false)}
                 aria-label={'Close search'}
               >
-                <IconCross className={'size-3'} />
+                <IconClose />
               </button>
             </div>
           ) : (
@@ -523,8 +523,9 @@ function MobileFiltersDrawer({
                     type={'button'}
                     className={'rounded-full p-2 text-text-primary transition-colors hover:text-text-secondary'}
                     onClick={onClose}
+                    aria-label="Close vault filters"
                   >
-                    <IconCross className={'size-4'} />
+                    <IconClose />
                   </button>
                 </div>
                 {filtersContent}
@@ -640,7 +641,7 @@ function FiltersModal({
                     }
                     aria-label={'Close filters'}
                   >
-                    <IconCross className={'size-4'} />
+                    <IconClose />
                   </button>
                 </div>
                 {renderedContent}
@@ -755,7 +756,7 @@ function ChainSelectionModal({
                     }
                     aria-label={'Close chain selector'}
                   >
-                    <IconCross className={'size-4'} />
+                    <IconClose />
                   </button>
                 </div>
                 <div className={'mt-4 max-h-[400px] space-y-1 overflow-y-auto scrollbar-themed pr-1'}>

@@ -1,5 +1,6 @@
 import { useErc4626WithdrawQuote } from '@yearn/vault-widget/erc4626/useErc4626WithdrawQuote'
 import type { VaultWidgetTransactionPlan } from '@yearn/vault-widget/headless'
+import { CloseIcon } from '@yearn/vault-widget/icons'
 import { Button } from '@yearn/vault-widget/internal/components/shared/Button'
 import { buildEligibleStyledWidgetPlan } from '@yearn/vault-widget/internal/components/widget/shared/plannedTransaction'
 import { buildWithdrawBatch } from '@yearn/vault-widget/internal/components/widget/withdraw/withdrawBatch'
@@ -7,7 +8,6 @@ import { useAtomicBatchCapability } from '@yearn/vault-widget/internal/hooks/use
 import { useDebouncedInput } from '@yearn/vault-widget/internal/hooks/useDebouncedInput'
 import { useVaultWidgetSpotPrices } from '@yearn/vault-widget/internal/hooks/useVaultWidgetSpotPrices'
 import { IconChevron } from '@yearn/vault-widget/internal/icons/IconChevron'
-import { IconCross } from '@yearn/vault-widget/internal/icons/IconCross'
 import { IconSettings } from '@yearn/vault-widget/internal/icons/IconSettings'
 import { cl, formatTAmount, toAddress, toNormalizedBN } from '@yearn/vault-widget/internal/utils'
 import { getBatchReason, type TWidgetAnalyticsContext } from '@yearn/vault-widget/internal/utils/analytics'
@@ -1333,7 +1333,7 @@ export function WidgetWithdraw({
               aria-label="Close transaction details"
               className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
             >
-              <IconCross className="size-3.5" />
+              <CloseIcon />
             </button>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">{detailsSection}</div>

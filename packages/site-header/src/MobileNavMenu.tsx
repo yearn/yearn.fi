@@ -391,7 +391,7 @@ function OpenMobileNavMenu({
                 }
                 aria-label={'Close navigation menu'}
               >
-                <IconClose className={'size-6'} />
+                <IconClose />
               </button>
             </div>
 

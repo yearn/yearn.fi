@@ -235,9 +235,9 @@ function RetiredVaultDisclaimer({
           type="button"
           onClick={onCancel}
           aria-label="Close retired vault disclaimer"
-          className="rounded-lg p-1 hover:bg-surface-secondary"
+          className="flex size-7 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-secondary"
         >
-          <CloseIcon className="size-5 text-text-secondary" />
+          <CloseIcon />
         </button>
       </div>
       <form

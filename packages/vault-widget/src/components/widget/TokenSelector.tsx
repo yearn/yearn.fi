@@ -459,8 +459,13 @@ export const TokenSelector: FC<TokenSelectorProps> = ({
             </button>
           ))}
         </div>
-        <button onClick={onClose} className="p-1 hover:bg-surface-secondary rounded-lg" type="button">
-          <CloseIcon className="w-5 h-5 text-text-secondary" />
+        <button
+          onClick={onClose}
+          aria-label="Close token selector"
+          className="flex size-7 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-secondary"
+          type="button"
+        >
+          <CloseIcon />
         </button>
       </div>
 

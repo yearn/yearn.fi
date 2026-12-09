@@ -436,7 +436,7 @@ export function VaultsCompareModal({ isOpen, onClose, vaults, onRemove }: TVault
                       )}
                       aria-label={'Close comparison'}
                     >
-                      <IconClose className={'size-4'} />
+                      <IconClose />
                     </button>
                   </div>
                 </div>
