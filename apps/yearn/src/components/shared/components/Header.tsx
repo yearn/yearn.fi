@@ -9,6 +9,7 @@ import {
 import { HeaderNavMenu } from '@shared/components/HeaderNavMenu'
 import { MobileNavMenu } from '@shared/components/MobileNavMenu'
 import { HeaderSiteStatus } from '@shared/components/SiteStatus'
+import { YearnWrappedHeaderLink } from '@shared/components/YearnWrappedBanner'
 import { toast } from '@shared/components/yToast'
 import { useTenderlyPanel } from '@shared/contexts/useLocalForkPanel'
 import { useNotifications } from '@shared/contexts/useNotifications'
@@ -252,12 +253,15 @@ function AppHeader(): ReactElement {
       isDarkTheme={isDarkTheme}
       navigation={<HeaderNavMenu isHomePage={isHomePage} isDarkTheme={isDarkTheme} />}
       actions={
-        !isHomePage && (
+        isHomePage ? (
+          <YearnWrappedHeaderLink />
+        ) : (
           <>
             <div className={'flex items-center justify-end gap-2'} data-tour="vaults-header-user">
               <div className="hidden md:block">
                 <TenderlyBadge />
               </div>
+              <YearnWrappedHeaderLink />
               <div className={'hidden items-center gap-4 md:flex'}>
                 <div className={'flex items-center gap-2'}>
                   <HeaderSiteStatus />

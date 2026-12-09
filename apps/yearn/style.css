@@ -127,7 +127,14 @@
   --text-mobile-xs--line-height: 1.25rem; /* 20px */
 
   /* Layout Heights */
-  --header-height: 4.25rem; /* 68px */
+  --header-bar-height: 4.25rem;
+  --header-height: calc(var(--header-bar-height) + var(--yearn-wrapped-banner-height, 4rem));
+}
+
+@keyframes yearnWrappedBannerSpin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 @layer theme {
