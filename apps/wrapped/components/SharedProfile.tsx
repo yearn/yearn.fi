@@ -23,7 +23,6 @@ export function SharedRecapPage({ card }: { card: TSharedRecap | null }) {
       {card ? (
         <RecapPoster
           summary={{ title: 'yearn wrapped', note: card.year }}
-          format="standard"
           persona={card.persona}
           walletLabel={card.walletLabel}
           hero={card.hero}
@@ -45,13 +44,11 @@ export function SharedRecapPage({ card }: { card: TSharedRecap | null }) {
 export function SharedProfile({
   payload,
   vaultData,
-  name,
-  isDemo
+  name
 }: {
   payload: TWrapped
   vaultData?: TStoryVaultData
   name?: string
-  isDemo: boolean
 }) {
   const cards = buildCards(
     payload,
@@ -64,15 +61,13 @@ export function SharedProfile({
   )
   const summary = cards.find(({ id }) => id === 'summary')
   const persona = summary?.summaryPersona
-  const stats = shareStats(cards, payload, vaultData?.identities, isDemo, Infinity)
+  const stats = shareStats(cards, payload, vaultData?.identities)
   return (
     <SharedRecapPage
       card={{
         year: String(payload.period.year),
         persona,
-        walletLabel:
-          name?.trim() ||
-          (isDemo ? 'Demo wallet' : payload.addresses?.length ? 'Wallet bundle' : shortAddress(payload.address)),
+        walletLabel: name?.trim() || (payload.addresses?.length ? 'Wallet bundle' : shortAddress(payload.address)),
         hero: persona ? { id: 'personality', label: persona.line, value: persona.name } : undefined,
         selected: getRecapPosterStats(stats, [defaultRecapHero, 'vault-earnings', 'vaults-held'], 3),
         sideStats: false

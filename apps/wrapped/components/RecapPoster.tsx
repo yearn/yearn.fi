@@ -3,8 +3,7 @@ import type { TShareStat } from '@wrapped/lib/shareStats'
 import Image from 'next/image'
 
 export const defaultRecapHero = 'portfolio-return'
-export const defaultRecapStats: readonly string[] = ['best-vault-return', 'vault-earnings', 'vaults-held']
-export const recapPosterColumns = 3
+const recapPosterColumns = 3
 
 const posterLabel = ({ id, label, detail }: TShareStat): string =>
   detail ? `${detail} · ${label}` : id === 'vault-earnings' && label === 'Vault earnings' ? 'earned' : label
@@ -37,7 +36,6 @@ function PosterStat({
 
 export function RecapPoster({
   summary,
-  format = 'og',
   persona,
   walletLabel,
   hero,
@@ -47,7 +45,6 @@ export function RecapPoster({
   sideStats = false
 }: {
   summary: Pick<TCard, 'title' | 'note'>
-  format?: 'standard' | 'og'
   persona?: { art: string; line: string }
   walletLabel?: string
   hero?: TShareStat
@@ -62,7 +59,6 @@ export function RecapPoster({
   return (
     <div
       className="custom-summary-poster"
-      data-format={format}
       data-layout={sideStats ? 'side-stats' : undefined}
       role="region"
       aria-label={label}

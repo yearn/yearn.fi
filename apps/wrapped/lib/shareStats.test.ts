@@ -5,28 +5,27 @@ import { describe, expect, it } from 'vitest'
 
 describe('Wrapped share stats', () => {
   it('keeps the headline stats first and offers both vault winners at their recap precision', () => {
-    expect(shareStats(buildCards(demo), demo, [], true)).toEqual([
+    expect(shareStats(buildCards(demo), demo)).toEqual([
       { id: 'portfolio-return', label: 'Portfolio return', value: '+7.42%' },
       { id: 'vault-earnings', label: 'Vault earnings', value: '$184.75' },
       { id: 'longest-hold', label: 'Longest hold', value: '320 days' },
+      { id: 'vaults-held', label: 'Vaults held', value: '3' },
       {
         id: 'best-vault-return',
         label: 'Best vault by return',
         value: '+11.80%',
-        detail: 'WETH',
-        vault: { logo: '/landing-orbit/eth.png', symbol: 'WETH' }
+        detail: 'WETH'
       },
       {
         id: 'top-vault-earnings',
         label: 'Best vault by USD earnings',
         value: '$105.24',
-        detail: 'USDC',
-        vault: { logo: '/landing-orbit/usdc.png', symbol: 'USDC' }
+        detail: 'USDC'
       }
     ])
   })
 
-  it('uses the matching vault identity for its display name and logo', () => {
+  it('uses the matching vault identity for its display name', () => {
     const { chainId, address } = demo.highlights!.vaultResults!.pps.winner!
     const matching = {
       chainId,
@@ -38,8 +37,7 @@ describe('Wrapped share stats', () => {
     }
     const stats = shareStats(buildCards(demo), demo, [{ ...matching, chainId: 1, logo: '/other.png' }, matching])
     expect(stats.find(({ id }) => id === 'best-vault-return')).toMatchObject({
-      detail: 'Wrapped Ether',
-      vault: { logo: '/matching.png', symbol: 'WETH' }
+      detail: 'Wrapped Ether'
     })
   })
 
@@ -84,8 +82,7 @@ describe('Wrapped share stats', () => {
       id: 'best-vault-return',
       label: 'Best vault by return',
       value: '+11.80%',
-      detail: 'WETH',
-      vault: { logo: null, symbol: 'WETH' }
+      detail: 'WETH'
     })
     expect(stats.some(({ id }) => id === 'top-vault-earnings')).toBe(false)
   })

@@ -1,6 +1,6 @@
 'use client'
 
-import { defaultRecapHero, getRecapPosterStats, RecapPoster } from '@wrapped/components/RecapPoster'
+import { defaultRecapHero, RecapPoster } from '@wrapped/components/RecapPoster'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
 import type { TWalletPersona } from '@wrapped/lib/persona'
 import { renderRecapPosterImage } from '@wrapped/lib/recapPosterImage'
@@ -156,7 +156,6 @@ export function SummaryStyles({
   traits,
   ensName,
   bundleName,
-  isSample = false,
   inStory = false,
   onShareClose
 }: {
@@ -167,7 +166,6 @@ export function SummaryStyles({
   traits?: readonly TWalletPersona[]
   ensName?: string
   bundleName?: string
-  isSample?: boolean
   inStory?: boolean
   onShareClose?: () => void
 }) {
@@ -195,7 +193,7 @@ export function SummaryStyles({
   const availableTraits = traits ?? (summary.summaryPersona ? [summary.summaryPersona] : [])
   const trait = availableTraits.find(({ name }) => name === personalityName) ?? availableTraits[0]
   const personality = trait ? { id: 'personality', label: trait.line, value: trait.name } : undefined
-  const stats = shareStats(cards, payload, identities, isSample, Infinity)
+  const stats = shareStats(cards, payload, identities)
   const returnHeroes = returnHeroIds.flatMap((id) => stats.find((stat) => stat.id === id) ?? [])
   const numericHero = returnHeroes.find(({ id }) => id === numericHeroId) ?? returnHeroes[0]
   const returnFirst = style === 'return' && Boolean(numericHero)
@@ -206,8 +204,6 @@ export function SummaryStyles({
   const slotOptions = Array.from({ length: cap }, (_, index) =>
     options.find(({ id }) => id === selections[selectionKey]?.[index])
   )
-  const selected = getRecapPosterStats(options, selections[selectionKey] ?? [], cap)
-  const selectedIds = selected.map(({ id }) => id)
   const walletLabel =
     identity === 'hidden'
       ? undefined
@@ -223,98 +219,13 @@ export function SummaryStyles({
     ...(ensName ? [{ id: 'ens', label: 'ENS' }] : [])
   ]
   const shownIdentity = identity === 'ens' && !ensName ? 'wallet' : identity
-  const headlineSelect = returnFirst && (
-    <label className="summary-style-select">
-      Headline
-      <select value={numericHero?.id} onChange={(event) => setNumericHeroId(event.target.value)}>
-        {returnHeroes.map(({ id, label }) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-
-  const controls = (
-    <aside className="custom-summary-controls" aria-label="Card style settings">
-      <label className="summary-style-select">
-        Card style
-        <select
-          value={returnFirst ? 'return' : 'personality'}
-          onChange={(event) => setStyle(event.target.value as TStyle)}
-        >
-          <option value="personality">Personality focused</option>
-          <option value="return" disabled={!numericHero}>
-            Return focused
-          </option>
-        </select>
-      </label>
-      {headlineSelect}
-      <label className="summary-style-select">
-        Personality
-        <select
-          value={trait !== availableTraits[0] && trait?.name === personalityName ? personalityName : ''}
-          disabled={availableTraits.length < 2}
-          onChange={(event) => setPersonalityName(event.target.value)}
-        >
-          <option value="">
-            {availableTraits[0]?.name ?? 'Unavailable'}
-            {availableTraits[0] ? ' (primary)' : ''}
-          </option>
-          {availableTraits.slice(1).map(({ name }) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="summary-style-select">
-        Wallet identity
-        <select
-          value={identity === 'ens' && !ensName ? 'wallet' : identity}
-          onChange={(event) => setIdentity(event.target.value)}
-        >
-          <option value="hidden">Hidden</option>
-          <option value="wallet">{payload.addresses?.length ? 'Bundle name' : 'Wallet address'}</option>
-          {ensName && <option value="ens">ENS name</option>}
-        </select>
-      </label>
-      <fieldset>
-        <legend>Secondary stats</legend>
-        <p>Choose up to {cap} stats.</p>
-        {options.map(({ id, label }) => {
-          const checked = selectedIds.includes(id)
-          return (
-            <label key={id}>
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled={!checked && selectedIds.length >= cap}
-                onChange={() =>
-                  setSelections({
-                    ...selections,
-                    [selectionKey]: checked
-                      ? selectedIds.filter((selectedId) => selectedId !== id)
-                      : [...selectedIds, id]
-                  })
-                }
-              />
-              {label}
-            </label>
-          )
-        })}
-      </fieldset>
-    </aside>
-  )
   const poster = (
     <RecapPoster
       summary={summary}
-      format="standard"
       persona={trait}
       hero={hero}
       secondaryPersona={returnFirst ? personality : undefined}
-      selected={inStory || sharing ? slotOptions : selected}
+      selected={slotOptions}
       walletLabel={walletLabel}
       sideStats={returnFirst}
     />
@@ -547,7 +458,7 @@ export function SummaryStyles({
             <div className="recap-style-share-actions">{shareActions}</div>
           ) : (
             <button
-              className="bento-share-trigger recap-style-desktop-trigger"
+              className="recap-share-trigger recap-style-desktop-trigger"
               type="button"
               aria-expanded={false}
               onClick={() => setEditing(true)}
@@ -556,7 +467,7 @@ export function SummaryStyles({
             </button>
           )}
           <button
-            className="bento-share-trigger recap-style-mobile-trigger"
+            className="recap-share-trigger recap-style-mobile-trigger"
             type="button"
             aria-haspopup="dialog"
             onClick={() => setMobileShareOpen(true)}
@@ -598,10 +509,5 @@ export function SummaryStyles({
     )
   }
 
-  return (
-    <div className="custom-summary-workspace summary-style-workspace">
-      {controls}
-      <div className="custom-summary-previews">{poster}</div>
-    </div>
-  )
+  return null
 }

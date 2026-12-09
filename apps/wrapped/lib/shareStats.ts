@@ -8,20 +8,12 @@ export type TShareStat = {
   label: string
   value: string
   detail?: string
-  vault?: { logo: string | null; symbol: string }
 }
-
-const demoLogos = new Map([
-  ['WETH', '/landing-orbit/eth.png'],
-  ['USDC', '/landing-orbit/usdc.png']
-])
 
 export function shareStats(
   cards: readonly TCard[],
   payload: TWrapped,
-  identities: readonly TVaultIdentity[] = [],
-  isDemo = false,
-  maxHeadlineStats = 3
+  identities: readonly TVaultIdentity[] = []
 ): TShareStat[] {
   const byId = new Map(cards.map((card) => [card.id, card]))
   const summaryFact = (label: string) => byId.get('summary')?.facts.find((fact) => fact.label === label)?.value
@@ -55,9 +47,7 @@ export function shareStats(
     },
     { id: 'governance-rewards', label: 'Governance rewards', value: byId.get('governance-rewards')?.value },
     { id: 'governance-votes', label: 'Ballots cast', value: byId.get('governance-votes')?.value }
-  ]
-    .filter((stat): stat is TShareStat => Boolean(stat.value?.trim()) && stat.value !== 'Unavailable')
-    .slice(0, maxHeadlineStats)
+  ].filter((stat): stat is TShareStat => Boolean(stat.value?.trim()) && stat.value !== 'Unavailable')
 
   const topVaultStats = [
     { cardId: 'best-pps', id: 'best-vault-return', label: 'Best vault by return' },
@@ -70,8 +60,7 @@ export function shareStats(
       identities.find(
         ({ chainId, address }) => chainId === result.chainId && address.toLowerCase() === result.address.toLowerCase()
       ) ?? vaultIdentity(result, null)
-    const logo = vault.logo ?? (isDemo ? demoLogos.get(vault.assetSymbol) : undefined) ?? null
-    return [{ id, label, value: card.value, detail: vault.name, vault: { logo, symbol: vault.assetSymbol } }]
+    return [{ id, label, value: card.value, detail: vault.name }]
   })
 
   return [...headlineStats, ...topVaultStats]

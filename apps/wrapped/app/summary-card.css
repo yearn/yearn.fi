@@ -1,25 +1,19 @@
 .custom-summary-poster {
-  --summary-type-scale: 1;
   position: relative;
   isolation: isolate;
   container-type: inline-size;
   display: grid;
   grid-template-rows: auto 1fr auto;
   align-items: end;
-  row-gap: calc(10px * var(--summary-type-scale));
+  row-gap: 10px;
   min-width: 0;
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: clamp(8px, 1.5vw, 18px);
-  padding: calc(5.625% * var(--summary-type-scale)) 5.625%;
+  padding: 5.625%;
   background: #0657f9;
   color: white;
   font-family: Arial, Helvetica, sans-serif;
-}
-/* The OG canvas is shallower at the same width. Scale its type and vertical spacing to keep both rows readable. */
-.custom-summary-poster[data-format="og"] {
-  --summary-type-scale: 0.72;
-  aspect-ratio: 1200 / 630;
 }
 .custom-summary-art {
   position: absolute;
@@ -35,14 +29,14 @@
 }
 .custom-summary-poster h2 {
   margin: 0;
-  font-size: calc(min(42px, 7.64cqw) * var(--summary-type-scale));
+  font-size: min(42px, 7.64cqw);
   font-weight: 700;
   letter-spacing: -0.055em;
   line-height: 1;
 }
 .custom-summary-wallet {
-  margin: calc(1.5cqw * var(--summary-type-scale)) 0 0;
-  font-size: calc(3.6cqw * var(--summary-type-scale));
+  margin: 1.5cqw 0 0;
+  font-size: 3.6cqw;
   overflow-wrap: anywhere;
 }
 .custom-summary-poster dl,
@@ -53,13 +47,13 @@
   grid-row: 2;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: calc(2cqw * var(--summary-type-scale)) 3cqw;
+  gap: 2cqw 3cqw;
 }
 .custom-summary-stats > div {
   display: flex;
   flex-direction: column;
   align-items: start;
-  padding-top: calc(0.9cqw * var(--summary-type-scale));
+  padding-top: 0.9cqw;
 }
 .custom-summary-personality {
   grid-column: 1 / -1;
@@ -71,7 +65,7 @@
   grid-row: 2;
 }
 .custom-summary-stats dt {
-  font-size: calc(2.35cqw * var(--summary-type-scale));
+  font-size: 2.35cqw;
   line-height: 1.15;
 }
 .custom-summary-vault-label {
@@ -82,7 +76,7 @@
 }
 .custom-summary-stats dd {
   order: -1;
-  font-size: calc(5cqw * var(--summary-type-scale));
+  font-size: 5cqw;
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -95,21 +89,21 @@
   grid-row: 3;
   display: flex;
   flex-direction: column;
-  padding-top: calc(2.2cqw * var(--summary-type-scale));
+  padding-top: 2.2cqw;
 }
 .custom-summary-hero dt {
-  font-size: calc(4cqw * var(--summary-type-scale));
+  font-size: 4cqw;
   line-height: 1.15;
 }
 .custom-summary-hero dd {
   order: -1;
-  font-size: calc(16cqw * var(--summary-type-scale));
+  font-size: 16cqw;
   font-weight: 700;
   line-height: 0.95;
   letter-spacing: normal;
 }
 .custom-summary-hero[data-hero="personality"] dd {
-  font-size: calc(11cqw * var(--summary-type-scale));
+  font-size: 11cqw;
   letter-spacing: -0.035em;
   line-height: 0.98;
 }
@@ -134,13 +128,13 @@
   grid-column: 1 / -1;
 }
 .custom-summary-poster .custom-summary-personality-row {
-  margin-block-start: calc(2.6cqw * var(--summary-type-scale));
+  margin-block-start: 2.6cqw;
 }
 [data-layout="side-stats"] .custom-summary-hero {
   grid-column: 1;
 }
 [data-layout="side-stats"] .custom-summary-hero dd {
-  font-size: calc(14cqw * var(--summary-type-scale));
+  font-size: 14cqw;
   overflow-wrap: anywhere;
 }
 .custom-summary-side-stats {
@@ -454,9 +448,6 @@
   font-weight: 700;
 }
 
-dialog.recap-share-dialog[open] {
-  grid-template-rows: auto minmax(0, 1fr);
-}
 .recap-share-dialog .share-builder-body {
   grid-template:
     "styles styles" auto

@@ -598,7 +598,7 @@ function Recap({
       </main>
     )
   const { payload, vaultData } = query.data
-  if (profileView) return <SharedProfile payload={payload} vaultData={vaultData} name={name} isDemo={false} />
+  if (profileView) return <SharedProfile payload={payload} vaultData={vaultData} name={name} />
   return <Story key={`${payload.address}:${payload.generatedAt}`} payload={payload} vaultData={vaultData} name={name} />
 }
 
