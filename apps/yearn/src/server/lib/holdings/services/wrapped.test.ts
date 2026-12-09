@@ -143,6 +143,7 @@ describe('Wrapped holding spans from the existing normalized timeline', () => {
       chainId: 1,
       heldDays: 10,
       longestStreakDays: 10,
+      longestOverlappingStreakDays: 30,
       stillHolding: true,
       hasDailyPosition: true
     })
@@ -172,7 +173,45 @@ describe('Wrapped holding spans from the existing normalized timeline', () => {
       START,
       START + 10 * DAY - 1
     )
-    expect(rows[0]).toMatchObject({ heldDays: 5, longestStreakDays: 5, stillHolding: false, isComplete: true })
+    expect(rows[0]).toMatchObject({
+      heldDays: 5,
+      longestStreakDays: 5,
+      longestOverlappingStreakDays: 6,
+      stillHolding: false,
+      isComplete: true
+    })
+  })
+  it('counts an overlapping streak in full without reviving an older streak in the same vault', () => {
+    const rows = summarizeWrappedPositions(
+      buildPositionTimelineIndex([
+        event(-400, 100n),
+        event(-200, -100n),
+        event(-80, 100n),
+        event(5, 50n),
+        event(8, -150n),
+        event(10, 50n),
+        event(40, -50n)
+      ]),
+      new Map([[`1:${VAULT}`, meta(1)]]),
+      START,
+      START + 30 * DAY - 1
+    )
+    expect(rows[0]).toMatchObject({
+      heldDays: 28,
+      longestStreakDays: 20,
+      longestOverlappingStreakDays: 88,
+      stillHolding: true
+    })
+  })
+  it('treats a streak ending exactly at the start as outside the recap', () => {
+    const rows = summarizeWrappedPositions(
+      buildPositionTimelineIndex([event(-80, 100n), event(0, -100n), event(2, 100n)]),
+      new Map([[`1:${VAULT}`, meta(1)]]),
+      START,
+      START + 10 * DAY - 1,
+      new Map()
+    )
+    expect(rows[0]).toMatchObject({ longestStreakDays: 8, longestOverlappingStreakDays: 8 })
   })
   it('does not include positions closed before the recap year', () => {
     expect(

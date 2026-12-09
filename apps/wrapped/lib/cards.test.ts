@@ -44,7 +44,7 @@ describe('Wrapped summary', () => {
       facts: [
         { label: 'Vaults held', value: '3' },
         { label: 'Portfolio return', value: '+7.42%' },
-        { label: 'Longest hold', value: '320 days' }
+        { label: 'Longest hold in 2026', value: '320 days' }
       ]
     })
   })
@@ -88,7 +88,7 @@ describe('Wrapped summary', () => {
 })
 
 describe('Wrapped longest hold', () => {
-  it('falls back to an eligible annual streak when the saved lifetime winner is dust', () => {
+  it('ignores dust and labels legacy durations as recap-only', () => {
     const dust = demo.vaults[0]!
     const eligible = demo.vaults[1]!
     const snapshot = snapshotWith({
@@ -124,9 +124,39 @@ describe('Wrapped longest hold', () => {
     expect(card).toMatchObject({
       title: 'Your longest hold:',
       loyalty: { days: eligible.longestStreakDays, vault: { address: eligible.address } },
-      line: 'Just hanging out, compounding.'
+      line: 'Based on holds within the recap year only.'
     })
     expect(card?.loyalty?.period).toBeUndefined()
+  })
+
+  it('prefers a closed full streak over a longer in-year streak and an unverified lifetime rank', () => {
+    const [annualWinner, other, closedWinner] = demo.vaults
+    const snapshot = snapshotWith({
+      loyalty: {
+        kind: 'rank',
+        metric: 'longest_hold_days_lifetime',
+        value: 800,
+        beaten: 90,
+        population: 100,
+        share: 0.1
+      }
+    })
+    snapshot.presentation.longestHold = { days: 800, label: annualWinner!.label }
+    snapshot.story.longestHoldVault = annualWinner!
+    const payload = {
+      ...demo,
+      vaults: [
+        { ...annualWinner!, longestOverlappingStreakDays: 320 },
+        { ...other!, longestOverlappingStreakDays: 150 },
+        { ...closedWinner!, longestOverlappingStreakDays: 515.8 }
+      ]
+    }
+    const cards = buildCards(payload, undefined, undefined, [], [], snapshot)
+    expect(cards.find(({ id }) => id === 'loyalty')).toMatchObject({
+      loyalty: { days: 515, vault: { address: closedWinner!.address } },
+      line: 'Just hanging out, compounding.'
+    })
+    expect(cards.at(-1)?.facts).toContainEqual({ label: 'Longest hold', value: '515 days' })
   })
 
   it('respects a light snapshot with no qualifying hold', () => {

@@ -26,6 +26,9 @@ export function shareStats(
   const knownEarnings = earnings && earnings.earnings.covered < earnings.vaultCount
   const vaultCount = byId.get('vaults')?.value
   const governance = payload.highlights?.governance
+  const longestHold = byId
+    .get('summary')
+    ?.facts.find(({ label }) => ['Longest hold', 'Longest hold in 2026'].includes(label))
 
   const headlineStats = [
     {
@@ -38,7 +41,7 @@ export function shareStats(
       label: knownEarnings ? 'Known vault earnings' : 'Vault earnings',
       value: byId.get('total-earnings')?.value
     },
-    { id: 'longest-hold', label: 'Longest hold', value: summaryFact('Longest hold') },
+    { id: 'longest-hold', label: longestHold?.label ?? 'Longest hold', value: longestHold?.value },
     { id: 'vaults-held', label: vaultCount === '1' ? 'Vault held' : 'Vaults held', value: vaultCount },
     {
       id: 'governance-positions',

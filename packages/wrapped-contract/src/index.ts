@@ -223,6 +223,9 @@ export const wrappedSchema = z
           label: z.string().max(200),
           heldDays: finite.nonnegative(),
           longestStreakDays: finite.nonnegative(),
+          // Full duration of the longest positive streak intersecting the recap.
+          // Null means the opening streak cannot be dated; absent in old snapshots.
+          longestOverlappingStreakDays: finite.nonnegative().nullable().optional(),
           stillHolding: z.boolean(),
           hasDailyPosition: z.boolean().optional(),
           isComplete: z.boolean()

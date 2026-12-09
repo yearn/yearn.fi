@@ -29,6 +29,10 @@ The headline is a calendar-year **Growth Index percentage return**, as selected 
 
 The holdings timeline supplies positive holding spans, longest streak, still-held vaults and chain counts. Home base means most time held, not highest monetary value. Flow counts are indexed events, not unique transactions, and omit direct staking deposit/withdrawal events. Self transfers net at the same timestamp. Raw share amounts remain `bigint` inside the existing engine and are never serialized as unsafe JavaScript numbers.
 
+The longest-hold slide counts the full uninterrupted positive-share streak that overlaps the recap, even if it opened
+before January 1 or closed during the year. Open streaks stop at the recap cutoff. The in-year streak remains separate
+for calculations that only use the recap window.
+
 Incomplete metadata/share histories suppress rankings that require complete comparisons. The response carries explicit coverage reasons. Unsupported years, no indexed history, unavailable upstreams and invalid addresses remain separate HTTP outcomes. Wallet responses use private/no-store headers. Upstream coordination for live lookups stays with the main site.
 
 The first version intentionally has no annual USD earnings, withdrawal counterfactual, population/cohort comparison or independent market-price collector. Those require separately defined and validated data. The original prototype's Three.js dependency is not required for this version: the official symbol uses CSS perspective/motion with a static reduced-motion state. Existing Yearn fonts and lockup are retained.
@@ -51,6 +55,12 @@ cutoff. They read the member pages and the matching `bundle-inputs` archive to r
 and select the strongest eligible comparisons. The browser receives one response. Together with
 the private pages, publish the output of `scripts/pack-bundle-inputs.ts` from the export repository under
 `bundle-inputs/`.
+
+For full hold duration, single-wallet exports need `longestOverlappingStreakDays` on each vault row. Bundle exports need
+`preYearPositionDeltas` for each member, with complete normalized pre-year `[chainId, vaultAddress, timestamp, sharesDelta]`
+entries, including vaults exited before the year. An empty array means the member has no pre-year changes. Deltas are
+serialized as signed integer strings. Legacy snapshots without enough history instead show a clearly labeled recap-only
+streak. The undated lifetime winner is not used to select the slide.
 
 ## Checks and review
 

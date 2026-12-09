@@ -38,6 +38,9 @@ export const bundleReplayWalletSchema = z.object({
       incomplete: z.boolean()
     })
   ),
+  // Complete pre-year share deltas, including positions a member closed before January 1.
+  // Those can bridge another member's opening streak in the pooled timeline.
+  preYearPositionDeltas: z.array(z.tuple([count, address, count, shares.transform(BigInt)])).optional(),
   events: z.array(pnlEvent),
   activity: z.array(
     z.tuple([

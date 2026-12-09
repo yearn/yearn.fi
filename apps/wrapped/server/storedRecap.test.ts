@@ -126,9 +126,8 @@ describe('stored wallet shards', () => {
     )
     expect(hold).toMatchObject({
       title: 'Your longest hold:',
-      value: lifetimeHold.label,
-      line: 'You held longer than 86% of active Yearn users.',
-      loyalty: { vault: lifetimeVault, days: lifetimeHold.days }
+      line: 'Based on holds within the recap year only.',
+      loyalty: { vault: { address: demo.vaults[0]!.address }, days: demo.vaults[0]!.longestStreakDays }
     })
     expect(hold?.loyalty?.period).toBeUndefined()
     expect(body.payload.highlights.vaultResults.pps.winner).toEqual(demo.highlights?.vaultResults?.pps.winner)
@@ -232,7 +231,7 @@ describe('stored wallet shards', () => {
     }
   })
 
-  it('reads each shared index once and returns the strongest eligible facts alongside the pooled story', async () => {
+  it.each([true, false])('replays a pooled story with pre-year events available: %s', async (withPreYearHistory) => {
     const other = '0x12' + 'b'.repeat(38)
     const bundle = 'bundle-growth:v1:' + createHash('sha256').update([wallet, other].join(',')).digest('hex')
     const rank = (metric: string, value: number, beaten: number, population = 100) => ({
@@ -340,6 +339,9 @@ describe('stored wallet shards', () => {
       events: [transfer],
       activity: [[ts, 'transfers', 'internal', counterparty]]
     })
+    const openingDay = Date.UTC(2026, 0, 1) / 1000
+    const transferredBeforeYear = openingDay - 90 * 86_400
+    const beganBeforeYear = openingDay - 180 * 86_400
     const days = (Date.parse(through) - Date.UTC(2026, 0, 1)) / 86_400_000 + 1
     const ones = Array<number>(days + 1).fill(1)
     const market = {
@@ -371,7 +373,21 @@ describe('stored wallet shards', () => {
         case '/release/bundle-inputs/12.json.gz':
           return gzip({
             ...envelope,
-            wallets: { [wallet]: replay('1', '0', other), [other]: replay('0', '1', wallet) }
+            wallets: {
+              [wallet]: {
+                ...replay('1', '0', other),
+                ...(withPreYearHistory && { preYearPositionDeltas: [[1, vault, transferredBeforeYear, '1']] })
+              },
+              [other]: {
+                ...replay('0', '1', wallet),
+                ...(withPreYearHistory && {
+                  preYearPositionDeltas: [
+                    [1, vault, beganBeforeYear, '1'],
+                    [1, vault, transferredBeforeYear, '-1']
+                  ]
+                })
+              }
+            }
           })
         default:
           throw Error(`Unexpected path ${url.pathname}`)
@@ -395,7 +411,14 @@ describe('stored wallet shards', () => {
         source: 'wrapped-snapshot',
         period: { end: through },
         activity: { transfers: 0 },
-        vaults: [{ address: vault, longestStreakDays: days, stillHolding: true }]
+        vaults: [
+          {
+            address: vault,
+            longestStreakDays: days,
+            longestOverlappingStreakDays: withPreYearHistory ? days + 180 : null,
+            stillHolding: true
+          }
+        ]
       },
       bundleFacts: {
         through,
@@ -414,9 +437,8 @@ describe('stored wallet shards', () => {
       body.bundleFacts
     ).find(({ id }) => id === 'loyalty')
     expect(holdCard).toMatchObject({
-      value: hold.label,
-      line: 'You held longer than 89% of active Yearn users.',
-      loyalty: { vault: lifetimeVault, days: hold.days }
+      line: withPreYearHistory ? 'Just hanging out, compounding.' : 'Based on holds within the recap year only.',
+      loyalty: { vault: { address: vault }, days: withPreYearHistory ? days + 180 : days }
     })
     expect(holdCard?.loyalty?.period).toBeUndefined()
     expect(body.payload.return.pct).toBeCloseTo(10)

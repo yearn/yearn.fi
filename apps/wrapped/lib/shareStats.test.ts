@@ -8,7 +8,7 @@ describe('Wrapped share stats', () => {
     expect(shareStats(buildCards(demo), demo)).toEqual([
       { id: 'portfolio-return', label: 'Portfolio return', value: '+7.42%' },
       { id: 'vault-earnings', label: 'Vault earnings', value: '$184.75' },
-      { id: 'longest-hold', label: 'Longest hold', value: '320 days' },
+      { id: 'longest-hold', label: 'Longest hold in 2026', value: '320 days' },
       { id: 'vaults-held', label: 'Vaults held', value: '3' },
       {
         id: 'best-vault-return',
@@ -23,6 +23,18 @@ describe('Wrapped share stats', () => {
         detail: 'USDC'
       }
     ])
+  })
+
+  it('keeps the full overlapping hold under the same stat ID', () => {
+    const payload = {
+      ...demo,
+      vaults: demo.vaults.map((vault) => ({ ...vault, longestOverlappingStreakDays: vault.longestStreakDays + 200 }))
+    }
+    expect(shareStats(buildCards(payload), payload)).toContainEqual({
+      id: 'longest-hold',
+      label: 'Longest hold',
+      value: '520 days'
+    })
   })
 
   it('uses the matching vault identity for its display name', () => {

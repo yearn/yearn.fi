@@ -2,7 +2,11 @@ import { summarizeFamilyPerformance } from '@wrapped/lib/livePerformance'
 import type { TBundleReplayMarket, TBundleReplayWallet } from '@wrapped/server/bundleReplayInputs'
 import { buildLocalActivityHours, emptyActivityCounts, localHourClock, type TWrapped } from '@yearn/wrapped-contract'
 import { classifyIndexedRecapActivity } from '@/server/lib/holdings/services/activity'
-import { getIndexedShareBalanceAtTimestamp, type TPositionTimelineIndex } from '@/server/lib/holdings/services/holdings'
+import {
+  buildPositionTimelineIndex,
+  getIndexedShareBalanceAtTimestamp,
+  type TPositionTimelineIndex
+} from '@/server/lib/holdings/services/holdings'
 import { projectBundleGrowthEvents } from '@/server/lib/holdings/services/pnlEvents'
 import {
   buildProtocolReturnHistoryWithFamilies,
@@ -57,6 +61,21 @@ function mergePositions(members: TReplayMember[]) {
   return { index, incomplete: new Set([...positions].filter(([, value]) => value.incomplete).map(([key]) => key)) }
 }
 
+function bundleOpeningHistory(members: TReplayMember[]): TPositionTimelineIndex {
+  if (members.some(({ wallet }) => !wallet.preYearPositionDeltas)) return new Map()
+  const events = members.flatMap(({ wallet }) =>
+    (wallet.preYearPositionDeltas ?? []).map(([chainId, vaultAddress, blockTimestamp, sharesChange]) => ({
+      chainId,
+      vaultAddress,
+      blockNumber: 0,
+      blockTimestamp,
+      sharesChange
+    }))
+  )
+  if (events.some(({ blockTimestamp }) => blockTimestamp >= start)) return new Map()
+  return buildPositionTimelineIndex(events.sort((a, b) => a.blockTimestamp - b.blockTimestamp))
+}
+
 export async function replayStoredBundle(
   address: string,
   addresses: string[],
@@ -89,7 +108,7 @@ export async function replayStoredBundle(
     )
   )
   const { index, incomplete } = mergePositions(members)
-  const vaults = summarizeWrappedPositions(index, metadata, start, end).map((vault) =>
+  const vaults = summarizeWrappedPositions(index, metadata, start, end, bundleOpeningHistory(members)).map((vault) =>
     incomplete.has(keyOf(vault)) ? { ...vault, isComplete: false } : vault
   )
   const wallets = new Set(addresses)

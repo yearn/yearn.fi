@@ -10,7 +10,12 @@ export function annualizeReturn(pct: number | null | undefined, days: number | n
 }
 
 export function longestHold(vaults: TWrapped['vaults']) {
-  return vaults.filter((vault) => vault.isComplete).toSorted((a, b) => b.longestStreakDays - a.longestStreakDays)[0]
+  const complete = vaults.filter((vault) => vault.isComplete)
+  const recapOnly = complete.some((vault) => vault.longestOverlappingStreakDays == null)
+  const winner = complete
+    .map((vault) => ({ vault, days: recapOnly ? vault.longestStreakDays : vault.longestOverlappingStreakDays! }))
+    .toSorted((a, b) => b.days - a.days)[0]
+  return winner && { ...winner, days: Math.floor(winner.days), recapOnly }
 }
 
 export function snapshotLoyalty(snapshot: TSnapshotStory | undefined, eligible: ReturnType<typeof vaultDustFilter>) {

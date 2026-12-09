@@ -71,27 +71,36 @@ export function buildCards(
 ): TCard[] {
   const { highlights } = payload
   const eligibleHold = vaultDustFilter(highlights?.vaultBalances)
-  const savedLoyalty = snapshotLoyalty(snapshot, eligibleHold)
-  const lifetimeHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
-  // Light snapshots omit balance observations and use the eligibility decided at export time.
-  const canUseAnnualHold = !snapshot?.insights.dust || Boolean(highlights?.vaultBalances?.length)
-  const annualHold = !lifetimeHold && canUseAnnualHold ? longestHold(payload.vaults.filter(eligibleHold)) : undefined
-  const longest = lifetimeHold ?? annualHold
+  const lightDust = snapshot?.insights.dust && !highlights?.vaultBalances?.length
+  const selectedHold = lightDust ? undefined : longestHold(payload.vaults.filter(eligibleHold))
+  const longest = selectedHold?.vault
   const longestVault =
     longest &&
     (identities.find(
       (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
     ) ??
       vaultIdentity(longest, null))
-  const hold = lifetimeHold?.days ?? Math.floor(annualHold?.longestStreakDays ?? 0)
-  const holdComparison = bundleFacts?.longestHold ? bundleFacts.comparisons.loyalty : savedLoyalty?.rank
+  const hold = selectedHold?.days ?? 0
+  const savedLoyalty = snapshotLoyalty(snapshot, eligibleHold)
+  const rankedHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
+  const holdComparison =
+    !selectedHold?.recapOnly &&
+    longest &&
+    rankedHold?.days === hold &&
+    rankedHold.chainId === longest.chainId &&
+    rankedHold.address.toLowerCase() === longest.address.toLowerCase()
+      ? bundleFacts?.longestHold
+        ? bundleFacts.comparisons.loyalty
+        : savedLoyalty?.rank
+      : undefined
   const holdLine =
-    lifetimeHold &&
     holdComparison?.kind === 'rank' &&
     holdComparison.metric === 'longest_hold_days_lifetime' &&
     holdComparison.value === hold
       ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
-      : 'Just hanging out, compounding.'
+      : selectedHold?.recapOnly
+        ? 'Based on holds within the recap year only.'
+        : 'Just hanging out, compounding.'
   const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
   const ppsWinner = results?.pps.winner
@@ -384,7 +393,14 @@ export function buildCards(
                   value: (payload.return.pct > 0 ? '+' : '') + payload.return.pct.toFixed(2) + '%'
                 }
               ]),
-          ...(hold > 0 ? [{ label: 'Longest hold', value: hold + (hold === 1 ? ' day' : ' days') }] : [])
+          ...(hold > 0
+            ? [
+                {
+                  label: selectedHold?.recapOnly ? 'Longest hold in 2026' : 'Longest hold',
+                  value: `${hold} ${hold === 1 ? 'day' : 'days'}`
+                }
+              ]
+            : [])
         ]
   }
   const personaCard: TCard = {
