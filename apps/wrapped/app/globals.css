@@ -269,27 +269,27 @@ h1 {
 .entry-panel > .primary {
   width: 100%;
 }
-.entry-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-  margin: 18px 0;
-}
-.entry-divider::before,
-.entry-divider::after {
-  content: "";
-  height: 1px;
-  flex: 1;
-  background: var(--color-border);
-}
 .entry-bundle-trigger {
   border: 0;
   padding: 2px 0;
   background: transparent;
   color: var(--color-primary);
   white-space: nowrap;
+}
+.entry-panel > .entry-bundle-trigger {
+  width: 100%;
+  min-height: 44px;
+  margin-block: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.entry-panel > .entry-bundle-trigger:hover {
+  background: var(--color-surface-secondary);
 }
 .bundle-picker {
   width: min(calc(100% - 24px), 448px);
@@ -436,6 +436,11 @@ h1 {
   border-radius: 12px;
   padding: 3px;
 }
+:root[data-theme]:not([data-theme="light"]) .entry-panel > .wallet-lookup {
+  padding: 2px;
+  border: 1px solid #363636;
+  background: #262626;
+}
 .wallet-lookup input {
   width: 0;
   flex: 1;
@@ -458,6 +463,9 @@ h1 {
   color: var(--color-text-primary);
   background: var(--color-surface-secondary);
   font-size: 23px;
+}
+:root[data-theme]:not([data-theme="light"]) .entry-panel > .wallet-lookup button {
+  background: #404040;
 }
 .entry-status {
   font-size: 12px;
@@ -967,10 +975,6 @@ h1 {
     line-height: 1.4;
     margin-bottom: 26px;
   }
-  .entry-divider {
-    margin: 12px 0;
-    gap: 8px;
-  }
   .story {
     min-height: 0;
     padding: 0 3%;
@@ -1059,8 +1063,8 @@ h1 {
     width: 42px;
     height: 40px;
   }
-  .entry-divider {
-    margin: 7px 0;
+  .entry-panel > .entry-bundle-trigger {
+    margin-block: 7px;
   }
   .entry-status {
     min-height: 0;

@@ -81,9 +81,7 @@ function Entry({ onConnect }: { onConnect: () => void }) {
         <p className="intro">A visual overview of your year using Yearn Vaults.</p>
         <div className="entry-panel">
           <WalletLookup placeholder="enter a wallet or ENS name here." />
-          <div className="entry-divider">
-            <BundlePicker />
-          </div>
+          <BundlePicker />
           <button type="button" className="primary" onClick={onConnect}>
             {address ? `Wrap ${shortAddress(address)}` : 'Connect wallet'}
           </button>
