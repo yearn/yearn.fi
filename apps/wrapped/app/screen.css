@@ -1909,7 +1909,7 @@
   border: 0;
   border-radius: 6px;
   background: var(--color-surface-secondary);
-  color: var(--color-primary);
+  color: var(--color-text-secondary);
   font-size: 11px;
   line-height: 1.2;
 }
