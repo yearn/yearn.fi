@@ -6,7 +6,15 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { usePublicClient } from 'wagmi'
 
-export function WalletLookup({ onSelect, inputId = 'address-input' }: { onSelect?: () => void; inputId?: string }) {
+export function WalletLookup({
+  onSelect,
+  inputId = 'address-input',
+  placeholder = '0x… or yourname.eth'
+}: {
+  onSelect?: () => void
+  inputId?: string
+  placeholder?: string
+}) {
   const router = useRouter()
   const [input, setInput] = useState('')
   const client = usePublicClient()
@@ -44,7 +52,7 @@ export function WalletLookup({ onSelect, inputId = 'address-input' }: { onSelect
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          placeholder="0x… or yourname.eth"
+          placeholder={placeholder}
           value={input}
           onChange={(event) => {
             setInput(event.target.value)

@@ -83,7 +83,7 @@ function Entry({ onConnect }: { onConnect: () => void }) {
         </div>
         <p className="intro">A visual overview of your year using Yearn Vaults.</p>
         <div className="entry-panel">
-          <WalletLookup />
+          <WalletLookup placeholder="enter a wallet or ENS name here." />
           <div className="entry-divider">
             <BundlePicker />
           </div>
