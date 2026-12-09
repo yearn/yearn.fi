@@ -21,6 +21,7 @@
     "paths": {
       "@wrapped/*": ["./*"],
       "@/*": ["../yearn/src/*"],
+      "@pages/*": ["../yearn/src/components/pages/*"],
       "@shared/*": ["../yearn/src/components/shared/*"]
     }
   },
