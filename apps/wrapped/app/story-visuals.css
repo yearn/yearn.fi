@@ -348,6 +348,7 @@
   }
   .slide-visual .vault-marquee .marquee-card {
     --marquee-logo-size: calc(49 * var(--marquee-unit));
+    flex: none;
     width: calc(300 * var(--marquee-unit));
     min-height: 0;
     padding: calc(18 * var(--marquee-unit));
@@ -407,20 +408,44 @@
 .slide-visual .vault-marquee-single .marquee-card {
   width: min(100cqw, var(--single-vault-width, 100cqw));
 }
+.marquee-measure {
+  display: none;
+}
 @media (max-width: 600px) {
+  .slide-visual .screen-content[data-view="vaults"] {
+    position: relative;
+  }
   .slide-visual .vault-marquee {
-    --marquee-card-height: clamp(60px, 15cqh, 112px);
     --marquee-mobile-gap: 10px;
+    --marquee-portrait-scale: 1;
+    --marquee-portrait-badge-size: 18px;
+    --marquee-portrait-chain-font: 11px;
     display: flex;
+    flex: 1;
+    align-items: center;
     gap: var(--marquee-mobile-gap);
     min-height: 0;
-    max-height: calc(var(--marquee-mobile-rows) * (var(--marquee-card-height) + var(--marquee-mobile-gap)));
     overflow: clip;
     touch-action: pan-y pinch-zoom;
   }
   .slide-visual .vault-marquee-single {
-    flex-shrink: 0;
-    max-height: none;
+    --marquee-portrait-scale: 1.45;
+    flex: none;
+    width: 100%;
+  }
+  @media (max-height: 670px) {
+    .slide-visual .vault-marquee {
+      --marquee-portrait-badge-size: 16px;
+      --marquee-portrait-chain-font: 10px;
+    }
+  }
+  .marquee-measure {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 0;
+    overflow: clip;
+    visibility: hidden;
   }
   .slide-visual .vault-marquee:has(> .marquee-lane:not([data-fits])) {
     mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent);
@@ -428,6 +453,10 @@
   .slide-visual .marquee-lane {
     mask-image: none;
     flex: none;
+    width: min(
+      calc(190px * var(--marquee-portrait-scale)),
+      calc((100% - var(--marquee-mobile-gap)) / 2 * var(--marquee-portrait-scale))
+    );
     overflow: visible;
   }
   .slide-visual .marquee-track {
@@ -439,77 +468,80 @@
   .slide-visual .vault-marquee-columns .reverse .marquee-track {
     animation-direction: reverse;
   }
-  .slide-visual .marquee-track .marquee-group {
+  .slide-visual .vault-marquee .marquee-group {
     display: flex;
     flex-direction: column;
     width: 100%;
     padding: 0 0 var(--marquee-mobile-gap);
     gap: var(--marquee-mobile-gap);
   }
-  .slide-visual .marquee-card {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
+  .slide-visual .vault-marquee .marquee-card {
+    flex: none;
+    aspect-ratio: 4 / 5;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    justify-items: center;
     align-items: center;
     width: 100%;
-    min-height: var(--marquee-card-height);
-    padding: 10px;
-    gap: 8px;
-    border-radius: 10px;
+    min-height: auto;
+    padding: calc(12px * var(--marquee-portrait-scale)) calc(8px * var(--marquee-portrait-scale));
+    gap: 0;
+    border-radius: calc(10px * var(--marquee-portrait-scale));
+    text-align: center;
   }
-  .slide-visual .marquee-logo,
-  .slide-visual .marquee-logo > .marquee-asset {
-    width: 36px;
-    height: 36px;
+  .slide-visual .marquee-identity {
+    display: grid;
+    justify-items: center;
+    gap: calc(6px * var(--marquee-portrait-scale));
+    min-width: 0;
+    padding-block: calc(6px * var(--marquee-portrait-scale));
+  }
+  .slide-visual .vault-marquee .marquee-logo,
+  .slide-visual .vault-marquee .marquee-asset {
+    width: calc(36px * var(--marquee-portrait-scale));
+    height: calc(36px * var(--marquee-portrait-scale));
+  }
+  .slide-visual .vault-marquee .marquee-chain {
+    width: calc(var(--marquee-portrait-badge-size) * var(--marquee-portrait-scale));
+    height: calc(var(--marquee-portrait-badge-size) * var(--marquee-portrait-scale));
+    inset-inline-start: calc(-3px * var(--marquee-portrait-scale));
+    bottom: calc(-3px * var(--marquee-portrait-scale));
+    border-width: calc(2px * var(--marquee-portrait-scale));
+  }
+  .slide-visual .vault-marquee .marquee-logo > span {
+    font-size: calc(18px * var(--marquee-portrait-scale));
   }
   .slide-visual .marquee-name strong {
-    font-size: 14px;
+    font-size: calc(14px * var(--marquee-portrait-scale));
   }
   .slide-visual .marquee-name small {
-    margin-top: 3px;
+    margin-top: calc(3px * var(--marquee-portrait-scale));
+    font-size: calc(var(--marquee-portrait-chain-font) * var(--marquee-portrait-scale));
   }
   .slide-visual .marquee-return {
     grid-column: auto;
-    max-width: 104px;
-    padding: 0;
-    gap: 2px;
-    border: 0;
-    text-align: right;
+    align-self: end;
+    width: 100%;
+    padding: calc(7px * var(--marquee-portrait-scale)) 0 0;
+    gap: calc(2px * var(--marquee-portrait-scale));
+    border-top: calc(1px * var(--marquee-portrait-scale)) solid var(--color-border);
+    text-align: center;
   }
   .slide-visual .marquee-return-line {
     flex-direction: column-reverse;
-    align-items: flex-end;
-    gap: 2px;
+    align-items: center;
+    gap: calc(2px * var(--marquee-portrait-scale));
   }
   .slide-visual .marquee-return small {
-    font-size: 9px;
+    font-size: calc(9px * var(--marquee-portrait-scale));
   }
   .slide-visual .marquee-return b {
-    font-size: 14px;
+    font-size: calc(14px * var(--marquee-portrait-scale));
   }
   .slide-visual .vault-marquee-columns {
-    --marquee-card-height: clamp(138px, 32cqh, 224px);
     flex-direction: row;
     align-items: flex-start;
-  }
-  .slide-visual .vault-marquee-columns .marquee-lane {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .slide-visual .vault-marquee-columns .marquee-card {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
-    justify-items: center;
-    text-align: center;
-    padding: 12px 8px;
-  }
-  .slide-visual .vault-marquee-columns .marquee-return-line {
-    align-items: center;
-  }
-  .slide-visual .vault-marquee-columns .marquee-return {
-    width: 100%;
-    max-width: none;
-    padding-top: 7px;
-    border-top: 1px solid var(--color-border);
-    text-align: center;
+    justify-content: center;
   }
 }
 @keyframes vault-marquee-vertical {

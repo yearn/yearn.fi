@@ -1052,6 +1052,9 @@
   animation: none;
   will-change: auto;
 }
+.marquee-lane[data-fits] .marquee-group {
+  padding-inline: 0;
+}
 .vault-marquee .marquee-lane[data-fits] .marquee-group[aria-hidden="true"] {
   display: none;
 }
@@ -1065,6 +1068,9 @@
   border: 1px solid var(--color-border);
   border-radius: 16px;
   background: var(--color-surface);
+}
+.marquee-identity {
+  display: contents;
 }
 .marquee-logo {
   position: relative;
