@@ -70,28 +70,24 @@
 }
 
 .shared-profile-stats {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(10.5rem, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
   padding: 0 var(--profile-gutter) var(--profile-gutter);
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: var(--profile-gutter);
-  scrollbar-color: #ffffff91 #113c9a;
 }
 
 .shared-profile-stat {
   display: flex;
+  flex: 1 1 10.5rem;
   flex-direction: column;
   justify-content: space-between;
   gap: 16px;
+  min-inline-size: 0;
   min-block-size: 150px;
   background: #1646ab;
   padding: 16px;
   overflow-wrap: anywhere;
-  scroll-snap-align: start;
 }
 
 .shared-profile-stat:nth-child(even) {
@@ -137,4 +133,17 @@
 
 .shared-profile-story:hover {
   background: #0849d0;
+}
+
+@media (max-width: 600px) {
+  .shared-profile-stat {
+    flex-basis: max(7rem, calc((100% - 8px) / 2));
+    min-block-size: 120px;
+    padding: 12px;
+  }
+
+  .shared-profile-vault img {
+    inline-size: 24px;
+    block-size: 24px;
+  }
 }
