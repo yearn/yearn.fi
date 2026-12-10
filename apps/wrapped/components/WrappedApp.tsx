@@ -16,13 +16,11 @@ import {
   isReturnCard,
   shortAddress
 } from '@wrapped/lib/cards'
-import { storyCoverage } from '@wrapped/lib/coverage'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { readSharedRecap } from '@wrapped/lib/recapShare'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
-import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
 import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
@@ -127,7 +125,6 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     () => buildVaultBalanceBreakdown(payload.highlights?.vaultBalances, payload.vaults, vaultData?.identities),
     [payload, vaultData]
   )
-  const coverage = useMemo(() => storyCoverage(payload, vaultData), [payload, vaultData])
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
   const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
   const storyCards = buildCards(
@@ -182,7 +179,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
       const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('.coverage, .share-builder, .recap-style-settings')) return
+      if (target?.closest('.share-builder, .recap-style-settings')) return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
       if (target?.closest('.persona-picker') || canScrollWithin(target, root, delta)) {
@@ -228,79 +225,6 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
   const bundle = Boolean(payload.addresses?.length)
   return (
     <main className="story" ref={story}>
-      {(coverage.rows.length > 0 || coverage.notes.length > 0) && (
-        <>
-          <button
-            className="coverage-toggle"
-            type="button"
-            popoverTarget="story-coverage"
-            aria-label="Missing vault data"
-            title="Missing vault data"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M10.4 4.2a1.85 1.85 0 0 1 3.2 0l8.1 14a1.85 1.85 0 0 1-1.6 2.8H3.9a1.85 1.85 0 0 1-1.6-2.8z"
-                fill="#ffcb52"
-                stroke="#805300"
-                strokeWidth="1.4"
-              />
-              <path d="M12 8v5" stroke="#493200" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="12" cy="16.5" r="1.2" fill="#493200" />
-            </svg>
-          </button>
-          <section
-            id="story-coverage"
-            popover="auto"
-            role="dialog"
-            aria-labelledby="story-coverage-title"
-            className="coverage"
-          >
-            <header>
-              <h2 id="story-coverage-title">Missing vault data</h2>
-              <button
-                type="button"
-                popoverTarget="story-coverage"
-                popoverTargetAction="hide"
-                aria-label="Close missing vault data"
-              >
-                ×
-              </button>
-            </header>
-            {coverage.notes.map((issue) => (
-              <p key={issue}>{issue}</p>
-            ))}
-            {coverage.rows.length > 0 && (
-              <>
-                <p>Each total includes the vaults we could measure on that date.</p>
-                <ul className="coverage-vaults">
-                  {coverage.rows.map(({ key, name, chain, href, effects }) => (
-                    <li key={key}>
-                      <details>
-                        <summary>
-                          <strong>{name}</strong> · {chain}{' '}
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`View ${name} on ${chain} at yearn.fi`}
-                          >
-                            <IconLinkOut width={15} height={15} aria-hidden="true" />
-                          </a>
-                        </summary>
-                        <ul>
-                          {effects.map((effect) => (
-                            <li key={effect}>{effect}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        </>
-      )}
       <div className="story-stage">
         <section
           key={slideKey}

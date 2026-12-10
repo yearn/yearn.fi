@@ -1105,8 +1105,7 @@
     /* Reserve the 29px dot row plus a 5px gap below the controls. */
     --story-nav-bottom-offset: 34px;
   }
-  .story-controls,
-  .coverage-toggle {
+  .story-controls {
     bottom: var(--story-nav-bottom);
   }
   .story-controls .share-trigger {
