@@ -181,11 +181,11 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     const root = story.current
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('.coverage, .share-builder, .recap-style-settings'))
-        return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('.coverage, .share-builder, .recap-style-settings')) return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
-      if (canScrollWithin(event.target instanceof Element ? event.target : null, root, delta)) {
+      if (target?.closest('.persona-picker') || canScrollWithin(target, root, delta)) {
         gesture.current = initialScrollGesture
         return
       }
@@ -207,6 +207,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           '#head,input,summary,textarea,select,[contenteditable=true],dialog,[role=dialog],.recap-prompt-select'
         ) ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
+        (target?.closest('.persona-picker') && ['ArrowUp', 'ArrowDown'].includes(event.key)) ||
         (target?.closest('.vault-marquee') &&
           ['ArrowUp', 'ArrowDown'].includes(event.key) &&
           window.matchMedia('(max-width: 600px)').matches)
@@ -306,7 +307,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           className="slide-area"
           onTouchStart={(event) => {
             const target = event.target instanceof Element ? event.target : null
-            if (event.touches.length !== 1 || target?.closest('.recap-share-dialog')) {
+            if (event.touches.length !== 1 || target?.closest('.recap-share-dialog, .persona-picker')) {
               touch.current = null
               return
             }
