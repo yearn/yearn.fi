@@ -3250,6 +3250,9 @@ function PortfolioPage(): ReactElement {
   )
   const {
     data: historyData,
+    cashFlows,
+    openingNetDeposits,
+    netDepositsExcludedVaultCount,
     denomination: resolvedHistoryDenomination,
     isLoading: historyLoading,
     progress: historyProgress,
@@ -3273,6 +3276,9 @@ function PortfolioPage(): ReactElement {
   const historyChartElement = (
     <PortfolioHistoryChart
       balanceData={historyData}
+      cashFlows={cashFlows}
+      openingNetDeposits={openingNetDeposits}
+      netDepositsExcludedVaultCount={netDepositsExcludedVaultCount}
       protocolReturnData={protocolReturnHistoryData}
       protocolReturnSummary={protocolReturnHistorySummary}
       protocolReturnFamilySeries={protocolReturnHistoryFamilySeries}

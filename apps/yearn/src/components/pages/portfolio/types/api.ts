@@ -5,6 +5,13 @@ const portfolioHistorySimpleDataPointSchema = z.object({
   value: z.number()
 })
 
+const portfolioDailyCashFlowSchema = z.object({
+  date: z.string(),
+  inflow: z.number().nonnegative(),
+  outflow: z.number().nonnegative(),
+  isComplete: z.boolean()
+})
+
 const portfolioProtocolReturnHistoryDataPointSchema = z.object({
   date: z.string(),
   growthWeightUsd: z.number().nullable(),
@@ -116,7 +123,11 @@ export const portfolioResponseSchema = z.object({
   version: z.literal('all'),
   denomination: z.enum(['usd', 'eth']),
   timeframe: z.enum(['1y', 'all']),
-  balance: portfolioHistorySimpleResponseSchema,
+  balance: portfolioHistorySimpleResponseSchema.extend({
+    cashFlows: z.array(portfolioDailyCashFlowSchema).optional(),
+    openingNetDeposits: z.number().nullable().optional(),
+    netDepositsExcludedVaultCount: z.number().int().positive().optional()
+  }),
   protocolReturn: portfolioProtocolReturnHistoryResponseSchema,
   growth: z.object({
     generatedAt: z.string(),
@@ -223,6 +234,7 @@ export const portfolioActivityFacetsResponseSchema = z.object({
 
 export type TPortfolioHistorySimpleResponse = z.infer<typeof portfolioHistorySimpleResponseSchema>
 export type TPortfolioProtocolReturnHistoryResponse = z.infer<typeof portfolioProtocolReturnHistoryResponseSchema>
+export type TPortfolioDailyCashFlow = z.infer<typeof portfolioDailyCashFlowSchema>
 export type TPortfolioResponse = z.infer<typeof portfolioResponseSchema>
 export type TPortfolioGrowthVault = z.infer<typeof portfolioGrowthVaultSchema>
 export type TPortfolioHistoryProgressResponse = z.infer<typeof portfolioHistoryProgressResponseSchema>

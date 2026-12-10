@@ -90,12 +90,24 @@ describe('getHoldingsPortfolio', () => {
       timeframe: 'all',
       denomination: 'eth',
       hasActivity: true,
+      cashFlowEthPrices: new Map([
+        ['2026-08-11', 1_000],
+        ['2026-08-13', 2_000]
+      ]),
       dataPoints: [
         { date: '2026-08-12', timestamp: 1_754_956_799, value: 1 },
         { date: '2026-08-13', timestamp: 1_755_043_199, value: 1.1 }
       ]
     })
-    getHoldingsProtocolReturnPortfolioMock.mockResolvedValue({ protocolReturn, growth })
+    getHoldingsProtocolReturnPortfolioMock.mockResolvedValue({
+      protocolReturn,
+      growth,
+      lifetimeCashFlowsUsd: [
+        { date: '2026-08-11', inflow: 1_000, outflow: 100, isComplete: true },
+        { date: '2026-08-12', inflow: 200, outflow: 0, isComplete: true },
+        { date: '2026-08-13', inflow: 400, outflow: 200, isComplete: true }
+      ]
+    })
 
     const { getHoldingsPortfolio } = await import('./portfolio')
     const response = await getHoldingsPortfolio(USER, 'eth', 'all')
@@ -109,6 +121,11 @@ describe('getHoldingsPortfolio', () => {
         address: USER,
         denomination: 'eth',
         timeframe: 'all',
+        openingNetDeposits: 0.9,
+        cashFlows: [
+          { date: '2026-08-12', inflow: 0, outflow: 0, isComplete: false },
+          { date: '2026-08-13', inflow: 0.2, outflow: 0.1, isComplete: true }
+        ],
         dataPoints: [
           { date: '2026-08-12', value: 1 },
           { date: '2026-08-13', value: 1.1 }
@@ -123,6 +140,7 @@ describe('getHoldingsPortfolio', () => {
       'all',
       undefined,
       expect.any(Function),
+      expect.any(Function),
       expect.any(Function)
     )
     expect(getHoldingsProtocolReturnPortfolioMock).toHaveBeenCalledWith(USER, 'all', undefined, expect.any(Function))
@@ -132,6 +150,8 @@ describe('getHoldingsPortfolio', () => {
     )
     const loadCacheValidationVaults = getHistoricalHoldingsChartMock.mock.calls[0]?.[5] as () => Promise<unknown>
     await expect(loadCacheValidationVaults()).resolves.toEqual([{ chainId: 1, vaultAddress: VAULT }])
+    const loadCashFlowDates = getHistoricalHoldingsChartMock.mock.calls[0]?.[6] as () => Promise<string[]>
+    await expect(loadCashFlowDates()).resolves.toEqual(['2026-08-11', '2026-08-12', '2026-08-13'])
   })
 
   it.each([false, true])('preserves zero balances only when the wallet has activity: %s', async (hasActivity) => {
@@ -153,6 +173,33 @@ describe('getHoldingsPortfolio', () => {
 
     expect(response.balance.dataPoints).toEqual(hasActivity ? [{ date: '2026-08-13', value: 0 }] : [])
   })
+
+  it.each([true, false])(
+    'reports cash-flow coverage in the balance response (included vaults: %s)',
+    async (included) => {
+      getHistoricalHoldingsChartMock.mockResolvedValue({
+        address: USER,
+        hasActivity: true,
+        dataPoints: [{ date: '2026-08-13', value: 200 }]
+      })
+      getHoldingsProtocolReturnPortfolioMock.mockResolvedValue({
+        protocolReturn: { dataPoints: [] },
+        growth: { vaults: [] },
+        lifetimeCashFlowsUsd: included ? [{ date: '2026-08-12', inflow: 100, outflow: 20, isComplete: true }] : [],
+        cashFlowCoverage: { excludedVaultCount: 1, hasIncludedVaults: included }
+      })
+
+      const { getHoldingsPortfolio } = await import('@/server/lib/holdings/services/portfolio')
+      const response = await getHoldingsPortfolio(USER)
+
+      expect(response.balance).toMatchObject({
+        openingNetDeposits: included ? 80 : null,
+        netDepositsExcludedVaultCount: 1,
+        cashFlows: [],
+        dataPoints: [{ date: '2026-08-13', value: 200 }]
+      })
+    }
+  )
 
   it('constructs the shared settled context once when both cold paths request it', async () => {
     const generatedAt = '2026-08-14T00:00:00.000Z'

@@ -61,6 +61,7 @@ export interface HoldingsHistoryChartResponse {
   denomination: HoldingsHistoryDenomination
   hasActivity: boolean
   dataPoints: Array<{ date: string; timestamp: number; value: number }>
+  cashFlowEthPrices?: ReadonlyMap<string, number>
 }
 
 const ETHEREUM_WETH_ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
@@ -598,7 +599,8 @@ export async function getHistoricalHoldingsChart(
   timeframe: HoldingsHistoryTimeframe = '1y',
   requestedVaults?: HoldingsVaultFilter[],
   settledContext?: TSettledAddressScopedContextSource,
-  loadCacheValidationVaults?: () => Promise<HoldingsVaultFilter[]>
+  loadCacheValidationVaults?: () => Promise<HoldingsVaultFilter[]>,
+  loadCashFlowDates?: () => Promise<string[]>
 ): Promise<HoldingsHistoryChartResponse> {
   const holdings = await getHistoricalHoldings(
     userAddress,
@@ -623,9 +625,17 @@ export async function getHistoricalHoldingsChart(
     }
   }
 
-  const timestamps = holdings.dataPoints.map((point) => point.timestamp)
+  const chartTimestamps = new Map(holdings.dataPoints.map((point) => [point.date, point.timestamp]))
+  const cashFlowTimestamps = ((await loadCashFlowDates?.()) ?? []).map((date) => ({
+    date,
+    timestamp: chartTimestamps.get(date) ?? toSettledDayTimestamp(Date.parse(date) / 1000)
+  }))
+  const timestamps = [...new Set([...chartTimestamps.values(), ...cashFlowTimestamps.map((point) => point.timestamp)])]
   const ethPriceMap = await fetchHistoricalPrices([{ chainId: 1, address: ETHEREUM_WETH_ADDRESS }], timestamps)
   const ethPrices = ethPriceMap.get(`${getChainPrefix(1)}:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`)
+  const cashFlowEthPrices = new Map(
+    cashFlowTimestamps.map(({ date, timestamp }) => [date, ethPrices?.get(timestamp) ?? 0])
+  )
 
   return {
     address: holdings.address,
@@ -633,6 +643,7 @@ export async function getHistoricalHoldingsChart(
     timeframe: holdings.timeframe,
     denomination,
     hasActivity: holdings.hasActivity,
+    ...(loadCashFlowDates ? { cashFlowEthPrices } : {}),
     dataPoints: holdings.dataPoints.map((point) => {
       const ethPriceUsd = ethPrices ? getPriceAtTimestamp(ethPrices, point.timestamp) : 0
       return {
