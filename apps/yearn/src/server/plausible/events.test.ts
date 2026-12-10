@@ -50,7 +50,7 @@ describe('Plausible event relay', () => {
       'user-agent': 'Browser analytics test',
       'x-forwarded-for': '203.0.113.42'
     })
-    expect(options).toMatchObject({ method: 'POST', redirect: 'error', cache: 'no-store' })
+    expect(options).toMatchObject({ method: 'POST', redirect: 'manual', cache: 'no-store' })
     expect(options.signal).toBeInstanceOf(AbortSignal)
     expect(response.status).toBe(202)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
@@ -135,7 +135,19 @@ describe('Plausible event relay', () => {
     await expect(response.text()).resolves.toBe('')
   })
 
-  it('returns an empty gateway error on network or redirect failure', async () => {
+  it('refuses an upstream redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 302, headers: { Location: 'https://example.com/' } }))
+    )
+
+    const response = await POST(eventRequest())
+
+    expect(response.status).toBe(502)
+    expect(response.headers.get('Location')).toBeNull()
+  })
+
+  it('returns an empty gateway error on network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('upstream failed')))
 
     const response = await POST(eventRequest())
