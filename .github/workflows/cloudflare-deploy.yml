@@ -33,9 +33,6 @@ cache-mode: none
 
 jobs:
   yearn:
-    if: >-
-      (github.event_name == 'pull_request' && github.head_ref == 'matheus1lva/migrate-to-cloudflare') ||
-      (github.event_name == 'push' && github.actor == 'matheus1lva' && github.triggering_actor == 'matheus1lva')
     uses: yearn/yearn-gha/.github/workflows/cloudflare-deploy.yml@30eb0a155b1b257160d3307b63994f1f705f5fc8
     with:
       project: yearn-fi
