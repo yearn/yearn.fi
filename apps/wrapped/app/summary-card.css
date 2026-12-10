@@ -382,9 +382,7 @@
   color: var(--color-text-primary);
   text-align: start;
 }
-.recap-prompt-button:focus-visible,
 .recap-prompt-button[aria-expanded="true"] {
-  outline: none;
   border-color: var(--color-accent);
 }
 .recap-prompt-menu {
@@ -420,10 +418,6 @@
 }
 .recap-prompt-menu button:is(:hover, :focus-visible):not(:disabled) {
   background: var(--color-surface-secondary);
-}
-.recap-prompt-menu button:focus-visible {
-  outline: none;
-  border-color: var(--color-accent);
 }
 .recap-identity-toggle {
   display: flex;

@@ -827,10 +827,6 @@
 .persona-mini:is(:hover, :focus-visible) img {
   transform: scale(1.1);
 }
-.persona-mini:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -4px;
-}
 @property --persona-glow-angle {
   syntax: "<angle>";
   inherits: false;

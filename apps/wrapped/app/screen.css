@@ -1204,9 +1204,6 @@
   border-radius: 12px;
   padding: 0;
 }
-.governance-snapshot:focus-visible + svg {
-  outline: 2px solid var(--color-primary);
-}
 .performance-timeline svg {
   display: block;
   touch-action: pan-y;

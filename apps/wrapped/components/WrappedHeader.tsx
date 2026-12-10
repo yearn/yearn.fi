@@ -104,11 +104,7 @@ export function WrappedHeader({
               </div>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={onConnect}
-              className="flex h-11 shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
-            >
+            <button type="button" onClick={onConnect} className="flex h-11 shrink-0 items-center rounded-lg">
               <span className="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-text-primary px-3 text-sm text-surface transition-colors hover:bg-text-primary/90 md:w-36">
                 <IconWallet aria-hidden="true" className="size-4" />
                 Connect wallet
