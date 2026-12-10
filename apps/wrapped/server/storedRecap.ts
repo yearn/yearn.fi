@@ -41,13 +41,37 @@ const snapshotPointerSchema = z.object({
 
 type TSnapshotSource = { root: string; end: string } | { url: URL; token: string; end: string; digest?: string }
 
-function fetchBlob(request: Request, url: URL, token: string, range?: string) {
-  return fetch(url, {
-    cache: 'no-store',
-    redirect: 'error',
-    headers: { Authorization: 'Bearer ' + token, ...(range ? { Range: range, 'Accept-Encoding': 'identity' } : {}) },
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
-  })
+export class SnapshotBlobUnavailableError extends Error {}
+
+async function readBlob<T>(request: Request, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    request.signal.throwIfAborted()
+    throw new SnapshotBlobUnavailableError('Snapshot storage is unavailable', { cause: error })
+  }
+}
+
+async function fetchBlob(
+  request: Request,
+  url: URL,
+  token: string,
+  { range, allowMissing = false }: { range?: string; allowMissing?: boolean } = {}
+) {
+  const response = await readBlob(request, () =>
+    fetch(url, {
+      cache: 'no-store',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + token, ...(range ? { Range: range, 'Accept-Encoding': 'identity' } : {}) },
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
+    })
+  )
+  if (response.ok) return response
+
+  await response.body?.cancel().catch(() => {})
+  request.signal.throwIfAborted()
+  if (allowMissing && response.status === 404) return response
+  throw new SnapshotBlobUnavailableError(`Snapshot storage returned HTTP ${response.status}`)
 }
 
 async function resolveSnapshot(request: Request): Promise<TSnapshotSource> {
@@ -85,8 +109,9 @@ async function resolveSnapshot(request: Request): Promise<TSnapshotSource> {
   // Bypass the Blob CDN for the mutable pointer. All release objects use immutable paths.
   url.searchParams.set('cache', '0')
   const response = await fetchBlob(request, url, token)
-  if (!response.ok) throw Error('Snapshot pointer is unavailable')
-  const { through: end, digest } = snapshotPointerSchema.parse(await response.json())
+  const { through: end, digest } = snapshotPointerSchema.parse(
+    JSON.parse(await readBlob(request, () => response.text()))
+  )
   return { url: new URL(`packed-${digest}/`, url), token, end, digest }
 }
 
@@ -124,7 +149,7 @@ async function readStoredStory(
   if (!/^0x[a-f0-9]{40}$/.test(wallet)) throw Error('Invalid wallet address')
   const source = resolvedSnapshot ?? (await resolveSnapshot(request))
   const { end } = source
-  const loadJson = async (path: string): Promise<unknown> => {
+  const loadJson = async (path: string, allowMissing = false): Promise<unknown> => {
     if ('root' in source) {
       try {
         const bytes = await readFile(join(source.root, path), { signal: request.signal })
@@ -134,25 +159,28 @@ async function readStoredStory(
         throw error
       }
     }
-    const response = await fetchBlob(request, new URL(path, source.url), source.token)
+    const response = await fetchBlob(request, new URL(path, source.url), source.token, { allowMissing })
     if (response.status === 404) return null
-    if (!response.ok) throw Error('Snapshot storage is unavailable')
     return path.endsWith('.gz')
-      ? JSON.parse((await decompress(Buffer.from(await response.arrayBuffer()))).toString('utf8'))
-      : response.json()
+      ? JSON.parse(
+          (await decompress(Buffer.from(await readBlob(request, () => response.arrayBuffer())))).toString('utf8')
+        )
+      : JSON.parse(await readBlob(request, () => response.text()))
   }
 
   const loadRange = async (path: string, start: number, last: number) => {
     if ('root' in source) {
       return streamBuffer(createReadStream(join(source.root, path), { start, end: last, signal: request.signal }))
     }
-    const response = await fetchBlob(request, new URL(path, source.url), source.token, `bytes=${start}-${last}`)
+    const response = await fetchBlob(request, new URL(path, source.url), source.token, {
+      range: `bytes=${start}-${last}`
+    })
     const range = response.headers.get('Content-Range')
     if (response.status !== 206 || !range?.startsWith(`bytes ${start}-${last}/`)) {
       await response.body?.cancel()
       throw Error('Snapshot storage did not return the requested byte range')
     }
-    return Buffer.from(await response.arrayBuffer())
+    return Buffer.from(await readBlob(request, () => response.arrayBuffer()))
   }
 
   const loadSharedJson = (path: string) => {
@@ -181,7 +209,7 @@ async function readStoredStory(
 
   const folder = 'pages/' + wallet.slice(2, 4)
   const loadWallet = async (): Promise<unknown> => {
-    if (!isPacked) return loadJson(`${folder}/${wallet}.json`)
+    if (!isPacked) return loadJson(`${folder}/${wallet}.json`, true)
     const path = `${folder}/index.json`
     const index = await loadMetadata(path)
     if (!index || typeof index !== 'object' || Array.isArray(index)) throw Error('Snapshot shard index is unavailable')

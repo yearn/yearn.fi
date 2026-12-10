@@ -6,6 +6,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { POST as bundleRecap, GET as recap } from '@wrapped/app/api/recap/route'
 import { buildCards } from '@wrapped/lib/cards'
 import { demo } from '@wrapped/test/fixtures/recap'
+import { wrappedBundleStorySchema } from '@yearn/wrapped-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const wallet = '0x12' + 'a'.repeat(38)
@@ -540,6 +541,109 @@ describe('stored wallet shards', () => {
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect((await recap(request())).status).toBe(503)
     expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['an HTTP outage', () => new Response(null, { status: 503 })],
+    ['a timeout', () => Promise.reject(new DOMException('Blob read timed out', 'TimeoutError'))],
+    [
+      'a failed response body',
+      () =>
+        new Response(
+          new ReadableStream({ start: (controller) => controller.error(new TypeError('Connection closed')) })
+        )
+    ]
+  ])('serves a complete live story after %s at the Blob pointer', async (_, blobResponse) => {
+    vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', new URL('/latest.json', process.env.WRAPPED_SNAPSHOT_BLOB_URL).href)
+    vi.stubEnv('YEARN_HOLDINGS_URL', 'https://holdings.test')
+    const liveThrough = '2026-12-09'
+    const balancePoint = { date: liveThrough, value: 246, coverage: 'complete' }
+    const fetcher = vi.fn(async (input: URL | string) => {
+      const url = new URL(input)
+      if (url.pathname === '/latest.json') return blobResponse()
+      if (url.pathname === '/api/holdings/wrapped') {
+        expect(url.searchParams.get('highlights')).toBe('1')
+        expect(url.searchParams.get('timeZone')).toBe('Asia/Kathmandu')
+        return Response.json({
+          ...demo,
+          address: wallet.toUpperCase().replace('0X', '0x'),
+          period: { ...demo.period, end: liveThrough }
+        })
+      }
+      if (url.pathname === '/api/holdings/history') {
+        return Response.json({ address: wallet, dataPoints: [balancePoint] })
+      }
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetcher)
+
+    const response = await recap(request())
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/gzip')
+    const story = wrappedBundleStorySchema.parse(
+      JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString())
+    )
+    expect(story.payload).toMatchObject({ address: wallet, source: 'yearn-holdings', period: { end: liveThrough } })
+    expect(story.payload.addresses).toBeUndefined()
+    expect(story.performance).toMatchObject({ address: wallet, end: liveThrough, balance: [balancePoint] })
+    expect(story.identities).toHaveLength(demo.vaults.length)
+    expect(story.snapshotStory).toBeUndefined()
+  })
+
+  it.each([
+    [502, 503],
+    [404, 404]
+  ])('returns live status %i as %i after a Blob outage', async (upstream, status) => {
+    vi.stubEnv('YEARN_HOLDINGS_URL', 'https://holdings.test')
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: upstream }))
+    vi.stubGlobal('fetch', fetcher)
+
+    const response = await recap(request('application/json'))
+    expect(response.status).toBe(status)
+    expect(response.headers.get('retry-after')).toBe(status === 503 ? '5' : null)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('recalculates the whole bundle when only one stored wallet fails to load', async () => {
+    vi.stubEnv('YEARN_HOLDINGS_URL', 'https://holdings.test')
+    const other = '0x34' + 'b'.repeat(38)
+    const addresses = [wallet, other]
+    const address = 'bundle-growth:v1:' + 'e'.repeat(64)
+    const timeZone = 'Asia/Kathmandu'
+    const liveThrough = '2026-12-09'
+    const livePayload = { ...demo, address, addresses, period: { ...demo.period, end: liveThrough } }
+    const liveHistory = { address, summary: { isComplete: true, totalVaults: 0 }, dataPoints: [], familySeries: [] }
+    const fetcher = vi.fn(async (input: URL | string, _options?: RequestInit) => {
+      const { pathname } = new URL(input)
+      if (pathname === '/release/manifest.json') return Response.json({ through })
+      if (pathname === `/release/pages/12/${wallet}.json`) return Response.json({ ...record, ...snapshotStory })
+      if (pathname === `/release/pages/34/${other}.json`) return new Response(null, { status: 503 })
+      if (pathname === '/api/holdings/wrapped') return Response.json({ payload: livePayload, history: liveHistory })
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetcher)
+
+    const response = await bundleRecap(
+      new Request('https://wrapped.test/api/recap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-vercel-oidc-token': 'oidc-test' },
+        body: JSON.stringify({ addresses, timeZone })
+      })
+    )
+    expect(response.status).toBe(200)
+    const story = wrappedBundleStorySchema.parse(await response.json())
+    expect(story.payload).toMatchObject({ address, addresses, source: 'yearn-holdings', period: { end: liveThrough } })
+    expect(story.performance).toMatchObject({ address, end: liveThrough })
+    expect(story.snapshotStory).toBeUndefined()
+    expect(fetcher.mock.calls.filter(([url]) => new URL(url).hostname === 'holdings.test')).toEqual([
+      [
+        new URL('https://holdings.test/api/holdings/wrapped'),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ addresses, timeZone }) })
+      ]
+    ])
   })
 
   it('keeps reading an individual JSON page and honors a client that declines gzip', async () => {

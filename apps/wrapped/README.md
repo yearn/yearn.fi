@@ -71,6 +71,10 @@ and select the strongest eligible comparisons. The browser receives one response
 the private pages, publish the output of `scripts/pack-bundle-inputs.ts` from the export repository under
 `bundle-inputs/`.
 
+If a remote Blob read fails, Wrapped requests live Yearn history for the wallet or the entire bundle. Live results
+use the live cutoff and omit snapshot rankings. A wallet missing from a healthy snapshot still returns `404`. If live
+history is also unavailable, the API returns `503` so the user can retry.
+
 For full hold duration, single-wallet exports need `longestOverlappingStreakDays` on each vault row. Bundle exports need
 `preYearPositionDeltas` for each member, with complete normalized pre-year `[chainId, vaultAddress, timestamp, sharesDelta]`
 entries, including vaults exited before the year. An empty array means the member has no pre-year changes. Deltas are
