@@ -17,7 +17,7 @@
       }
     ]
   },
-  "exclude": ["node_modules", "_app", "worktrees", "vitest.config.mts", "src/server/**/*.test.ts"],
+  "exclude": ["node_modules", ".open-next", "_app", "worktrees", "vitest.config.mts", "src/server/**/*.test.ts"],
   "include": [
     "**/*.css",
     "**/*.ts",

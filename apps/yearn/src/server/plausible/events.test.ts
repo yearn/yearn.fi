@@ -50,7 +50,7 @@ describe('Plausible event relay', () => {
       'user-agent': 'Browser analytics test',
       'x-forwarded-for': '203.0.113.42'
     })
-    expect(options).toMatchObject({ method: 'POST', redirect: 'error', cache: 'no-store' })
+    expect(options).toMatchObject({ method: 'POST', redirect: 'manual', cache: 'no-store' })
     expect(options.signal).toBeInstanceOf(AbortSignal)
     expect(response.status).toBe(202)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
@@ -74,6 +74,20 @@ describe('Plausible event relay', () => {
       expect(fetchStub.mock.calls[0][1].headers.get('x-forwarded-for')).toBeNull()
     }
   )
+
+  it.each([
+    { userAgent: 'Cloudflare-Workers', forwarded: '203.0.113.99' },
+    { userAgent: 'Node.js/22', forwarded: null }
+  ])('only trusts the Cloudflare IP header on Workers ($userAgent)', async ({ userAgent, forwarded }) => {
+    const fetchStub = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
+    vi.stubGlobal('fetch', fetchStub)
+    vi.stubGlobal('navigator', { userAgent })
+    vi.stubEnv('VERCEL', '')
+
+    await POST(eventRequest(JSON.stringify(EVENT), { 'CF-Connecting-IP': '203.0.113.99' }))
+
+    expect(fetchStub.mock.calls[0][1].headers.get('x-forwarded-for')).toBe(forwarded)
+  })
 
   it.each(['application/javascript', 'text/html'])('discards upstream %s content and headers', async (contentType) => {
     const upstream = new Response('<script>globalThis.untrusted = true</script>', {
@@ -121,7 +135,19 @@ describe('Plausible event relay', () => {
     await expect(response.text()).resolves.toBe('')
   })
 
-  it('returns an empty gateway error on network or redirect failure', async () => {
+  it('refuses an upstream redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 302, headers: { Location: 'https://example.com/' } }))
+    )
+
+    const response = await POST(eventRequest())
+
+    expect(response.status).toBe(502)
+    expect(response.headers.get('Location')).toBeNull()
+  })
+
+  it('returns an empty gateway error on network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('upstream failed')))
 
     const response = await POST(eventRequest())
