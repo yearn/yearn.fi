@@ -7,7 +7,7 @@ describe('Wrapped share stats', () => {
   it('keeps the headline stats first and offers both vault winners at their recap precision', () => {
     expect(shareStats(buildCards(demo), demo)).toEqual([
       { id: 'portfolio-return', label: 'Portfolio return', value: '+7.42%' },
-      { id: 'vault-earnings', label: 'Vault earnings', value: '$184.75' },
+      { id: 'vault-earnings', label: 'Earned', value: '$184.75' },
       { id: 'longest-hold', label: 'Longest hold in 2026', value: '320 days' },
       { id: 'vaults-held', label: 'Vaults held', value: '3' },
       {
@@ -53,7 +53,7 @@ describe('Wrapped share stats', () => {
     })
   })
 
-  it('describes coverage limits on the poster', () => {
+  it('uses standard labels when coverage is incomplete', () => {
     const results = demo.highlights!.vaultResults!
     const payload = {
       ...demo,
@@ -69,8 +69,16 @@ describe('Wrapped share stats', () => {
       }
     }
     const stats = shareStats(buildCards(payload), payload)
-    expect(stats).toContainEqual({ id: 'portfolio-return', label: 'Return on covered vaults', value: '+4.33%' })
-    expect(stats).toContainEqual({ id: 'vault-earnings', label: 'Known vault earnings', value: '$184.75' })
+    expect(stats).toContainEqual({
+      id: 'portfolio-return',
+      label: 'Portfolio return',
+      value: '+4.33%'
+    })
+    expect(stats).toContainEqual({
+      id: 'vault-earnings',
+      label: 'Earned',
+      value: '$184.75'
+    })
   })
 
   it('uses vault count when earnings are unavailable', () => {

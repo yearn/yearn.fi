@@ -594,9 +594,7 @@ export function SummaryStyles({
     return (
       <div className="recap-style-slide" data-editing={editing || undefined}>
         <div className="recap-style-actions">
-          {editing ? (
-            <div className="recap-style-share-actions">{shareActions}</div>
-          ) : (
+          {!editing && (
             <button
               className="recap-share-trigger recap-style-desktop-trigger"
               type="button"
@@ -641,7 +639,12 @@ export function SummaryStyles({
               </>
             )}
             {poster}
-            {editing && <div className="recap-style-settings">{cardOptions}</div>}
+            {editing && (
+              <>
+                <div className="recap-style-settings">{cardOptions}</div>
+                <div className="recap-style-share-actions recap-style-card-actions">{shareActions}</div>
+              </>
+            )}
           </div>
         </div>
         {shareModal}

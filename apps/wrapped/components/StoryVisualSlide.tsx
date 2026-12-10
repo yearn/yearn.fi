@@ -137,7 +137,7 @@ export function StoryVisualSlide({
                 title="Growth Index return compounded over 365 days from the portfolio baseline"
               >
                 <strong>
-                  <TimelineCounter revealRef={revealRef} unit="percent" value={card.annualizedPct ?? null} />
+                  <TimelineCounter revealRef={revealRef} unit="apy" value={card.annualizedPct ?? null} />
                 </strong>
                 <span>Annualized</span>
               </div>

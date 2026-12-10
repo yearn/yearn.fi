@@ -126,7 +126,7 @@ describe('stored wallet shards', () => {
     )
     expect(hold).toMatchObject({
       title: 'Your longest hold:',
-      line: 'Based on holds within the recap year only.',
+      line: 'Just hanging out, compounding.',
       loyalty: { vault: { address: demo.vaults[0]!.address }, days: demo.vaults[0]!.longestStreakDays }
     })
     expect(hold?.loyalty?.period).toBeUndefined()
@@ -437,7 +437,7 @@ describe('stored wallet shards', () => {
       body.bundleFacts
     ).find(({ id }) => id === 'loyalty')
     expect(holdCard).toMatchObject({
-      line: withPreYearHistory ? 'Just hanging out, compounding.' : 'Based on holds within the recap year only.',
+      line: 'Just hanging out, compounding.',
       loyalty: { vault: { address: vault }, days: withPreYearHistory ? days + 180 : days }
     })
     expect(holdCard?.loyalty?.period).toBeUndefined()

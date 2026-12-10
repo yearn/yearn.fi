@@ -132,11 +132,18 @@ it('still reads version 1 fragment links', () => {
     version: 1,
     year: '2026',
     persona: 'Steady Stacker',
-    stats: [{ id: 'vaults-held', label: 'Vaults held', value: '3' }],
+    stats: [
+      { id: 'vaults-held', label: 'Vaults held', value: '3' },
+      { id: 'vault-earnings', label: 'Known vault earnings', value: '$1.89', caveat: 'Legacy coverage note' },
+      { id: 'portfolio-return', label: 'Return on covered vaults', value: '+4.33%' }
+    ],
     sideStats: false
   })
-  expect(readSharedRecap('#' + new URLSearchParams({ recap }))).toMatchObject({
-    persona: { name: 'Steady Stacker' },
-    selected: [{ value: '3' }]
-  })
+  const card = readSharedRecap('#' + new URLSearchParams({ recap }))
+  expect(card?.persona?.name).toBe('Steady Stacker')
+  expect(card?.selected).toEqual([
+    { id: 'vaults-held', label: 'Vaults held', value: '3' },
+    { id: 'vault-earnings', label: 'Earned', value: '$1.89' },
+    { id: 'portfolio-return', label: 'Portfolio return', value: '+4.33%' }
+  ])
 })

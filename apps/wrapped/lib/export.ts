@@ -65,14 +65,14 @@ function drawVaultBreakdown(
   ctx.textAlign = 'left'
   const unit = isBalanceCard(card.id) || card.chainBreakdown ? 'usd' : 'index'
   const legendSeries = unit === 'usd' ? vaultsByClosingBalance(breakdown) : breakdown.series
-  legendSeries.forEach(({ key, color, label, partialAtClose }, index) => {
+  legendSeries.forEach(({ key, color, label }, index) => {
     const x = 120 + (index % 3) * 330
     const y = 836 + Math.floor(index / 3) * 36
     ctx.fillStyle = color
     ctx.fillRect(x, y - 11, 10, 10)
     ctx.fillStyle = text
     ctx.fillText(label, x + 16, y, 184)
-    ctx.fillText(formatStackValue(cutoff?.[key], unit, partialAtClose), x + 205, y, 100)
+    ctx.fillText(formatStackValue(cutoff?.[key], unit), x + 205, y, 100)
   })
   ctx.textAlign = 'center'
 }

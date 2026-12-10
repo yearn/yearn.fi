@@ -124,7 +124,7 @@ describe('Wrapped longest hold', () => {
     expect(card).toMatchObject({
       title: 'Your longest hold:',
       loyalty: { days: eligible.longestStreakDays, vault: { address: eligible.address } },
-      line: 'Based on holds within the recap year only.'
+      line: 'Just hanging out, compounding.'
     })
     expect(card?.loyalty?.period).toBeUndefined()
   })

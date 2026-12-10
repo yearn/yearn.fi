@@ -89,7 +89,7 @@ export function VaultResultSlide({ card, vaultData }: { card: TCard; vaultData?:
                         title="Price per share growth compounded over 365 days using the time you held this vault"
                       >
                         <strong>
-                          <TimelineCounter revealRef={revealRef} unit="percent" value={card.annualizedPct ?? null} />
+                          <TimelineCounter revealRef={revealRef} unit="apy" value={card.annualizedPct ?? null} />
                         </strong>
                         <span>Annualized</span>
                       </div>

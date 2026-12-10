@@ -70,9 +70,7 @@
 }
 .custom-summary-vault-label {
   max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .custom-summary-stats dd {
   order: -1;
@@ -252,6 +250,16 @@
   .recap-style-slide[data-editing] .recap-poster-frame {
     left: calc((var(--recap-editor-width) + var(--recap-editor-gap)) / -2);
   }
+  .recap-style-slide[data-editing] .recap-style-actions {
+    min-height: 76px;
+  }
+  .recap-poster-frame .recap-style-card-actions {
+    position: absolute;
+    inset: calc(100% + 12px) 0 auto auto;
+    max-inline-size: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
   .slide[data-card="custom-summary"]:has(.recap-style-slide[data-editing]) .story-visual-title {
     transform: translateY(-36px);
   }
@@ -325,8 +333,8 @@
 }
 
 @media (max-width: 800px) {
-  .recap-style-actions > :is(.recap-style-desktop-trigger, .recap-style-share-actions),
-  .recap-poster-frame > .recap-style-tabs {
+  .recap-style-actions > .recap-style-desktop-trigger,
+  .recap-poster-frame > :is(.recap-style-tabs, .recap-style-card-actions) {
     display: none;
   }
   .recap-style-slide .recap-style-mobile-trigger {
@@ -453,7 +461,7 @@
   grid-template:
     "styles styles" auto
     "preview options" auto
-    "actions actions" auto
+    "actions options" auto
     / minmax(0, 3fr) minmax(0, 2fr);
   align-content: start;
 }
@@ -469,7 +477,7 @@
 }
 .recap-share-actions {
   grid-area: actions;
-  justify-content: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
 }
 .recap-share-actions .recap-style-feedback:empty {

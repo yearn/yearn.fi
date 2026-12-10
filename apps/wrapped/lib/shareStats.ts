@@ -3,6 +3,9 @@ import { formatNumber, percent } from '@wrapped/lib/experiments'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type { TVaultIdentity, TWrapped } from '@yearn/wrapped-contract'
 
+export const portfolioReturnLabel = 'Portfolio return'
+export const vaultEarningsLabel = 'Earned'
+
 export type TShareStat = {
   id: string
   label: string
@@ -18,12 +21,11 @@ export function shareStats(
   const byId = new Map(cards.map((card) => [card.id, card]))
   const summaryFact = (label: string) => byId.get('summary')?.facts.find((fact) => fact.label === label)?.value
   const returnCard = byId.get('return')
-  const coveredReturn = returnCard && payload.return.partial
-  const returnValue = coveredReturn
-    ? percent(coveredReturn.pct)
-    : (summaryFact('Portfolio return') ?? (returnCard?.value.endsWith('%') ? returnCard.value : undefined))
-  const earnings = payload.highlights?.vaultResults
-  const knownEarnings = earnings && earnings.earnings.covered < earnings.vaultCount
+  const partialReturn = returnCard && payload.return.partial
+  const returnValue = partialReturn
+    ? percent(partialReturn.pct)
+    : (summaryFact(portfolioReturnLabel) ?? (returnCard?.value.endsWith('%') ? returnCard.value : undefined))
+  const earningsCard = byId.get('total-earnings')
   const vaultCount = byId.get('vaults')?.value
   const governance = payload.highlights?.governance
   const longestHold = byId
@@ -33,13 +35,13 @@ export function shareStats(
   const headlineStats = [
     {
       id: 'portfolio-return',
-      label: coveredReturn ? 'Return on covered vaults' : 'Portfolio return',
+      label: portfolioReturnLabel,
       value: returnValue
     },
     {
       id: 'vault-earnings',
-      label: knownEarnings ? 'Known vault earnings' : 'Vault earnings',
-      value: byId.get('total-earnings')?.value
+      label: vaultEarningsLabel,
+      value: earningsCard?.value
     },
     { id: 'longest-hold', label: longestHold?.label ?? 'Longest hold', value: longestHold?.value },
     { id: 'vaults-held', label: vaultCount === '1' ? 'Vault held' : 'Vaults held', value: vaultCount },

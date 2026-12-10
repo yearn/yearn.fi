@@ -109,12 +109,6 @@
 .slide-visual .screen-content[data-view="activity"] > .monthly-activity-chart {
   background: transparent;
 }
-.timeline-coverage-note {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: 10px;
-  text-align: center;
-}
 .portfolio-return-value {
   display: inline-block;
   position: relative;

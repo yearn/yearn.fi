@@ -13,6 +13,7 @@ import {
   type TWrapped,
   vaultIdentitiesSchema
 } from '@yearn/wrapped-contract'
+import { formatApyDisplay } from '@yearn/wrapped-contract/format-apy'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 export function VaultMarquee({
@@ -158,7 +159,7 @@ export function VaultMarquee({
             <span className="marquee-return-line">
               <small>Annualized return</small>
               <b className={annualized !== undefined && annualized < 0 ? 'screen-negative' : undefined}>
-                {loading ? 'Loading…' : annualized === undefined ? 'Unavailable' : percent(annualized)}
+                {loading ? 'Loading…' : annualized === undefined ? 'Unavailable' : formatApyDisplay(annualized / 100)}
               </b>
             </span>
           </span>

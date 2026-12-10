@@ -1,5 +1,5 @@
 import { walletPersonaArtwork } from '@wrapped/lib/persona'
-import type { TShareStat } from '@wrapped/lib/shareStats'
+import { portfolioReturnLabel, type TShareStat, vaultEarningsLabel } from '@wrapped/lib/shareStats'
 
 export const shareIdPattern = /^[A-Za-z0-9_-]{16}$/
 export const returnHeroIds: readonly string[] = ['portfolio-return', 'vault-earnings']
@@ -32,9 +32,10 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
 function readStat(value: unknown): TPosterStat | undefined {
   const row = asRecord(value)
   if (!row || !boundedText(row.id, 64) || !boundedText(row.label, 160) || !boundedText(row.value, 160)) return
+  const legacyReturn = row.id === 'portfolio-return' && row.label === 'Return on covered vaults'
   return {
     id: row.id,
-    label: row.label,
+    label: row.id === 'vault-earnings' ? vaultEarningsLabel : legacyReturn ? portfolioReturnLabel : row.label,
     value: row.value,
     detail: boundedText(row.detail, 200) ? row.detail : undefined
   }
