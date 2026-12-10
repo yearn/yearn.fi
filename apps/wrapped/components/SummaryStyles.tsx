@@ -612,6 +612,9 @@ export function SummaryStyles({
           >
             Customize and share card
           </button>
+          <a className="recap-share-trigger recap-new-wallet" href="/">
+            Wrap new wallet
+          </a>
         </div>
         <div className="recap-poster-stage">
           <div className="recap-poster-frame" ref={frame}>

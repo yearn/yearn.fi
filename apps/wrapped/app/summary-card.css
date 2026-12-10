@@ -226,9 +226,26 @@
   position: relative;
   grid-area: action;
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
   place-items: center;
-  width: 100%;
+  gap: 8px;
+  width: min(100%, 568px);
   min-height: 52px;
+}
+.recap-style-actions > .recap-share-trigger {
+  white-space: nowrap;
+}
+.recap-style-actions > .recap-new-wallet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  text-align: center;
+}
+.recap-style-actions > .recap-new-wallet:hover {
+  background: var(--color-surface-secondary);
 }
 .recap-style-slide .recap-style-mobile-trigger,
 .recap-style-close,
@@ -252,6 +269,9 @@
   }
   .recap-style-slide[data-editing] .recap-style-actions {
     min-height: 76px;
+  }
+  .recap-style-slide[data-editing] .recap-new-wallet {
+    display: none;
   }
   .recap-poster-frame .recap-style-card-actions {
     position: absolute;
