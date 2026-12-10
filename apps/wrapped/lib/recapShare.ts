@@ -1,6 +1,18 @@
 import { walletPersonaArtwork } from '@wrapped/lib/persona'
 import type { TShareStat } from '@wrapped/lib/shareStats'
 
+export const shareIdPattern = /^[A-Za-z0-9_-]{16}$/
+export const returnHeroIds: readonly string[] = ['portfolio-return', 'vault-earnings']
+
+export type TRecapShareSelection = {
+  wallet: string | string[]
+  through: string
+  persona?: string
+  hero: string
+  stats: (string | null)[]
+  identity: 'hidden' | 'address' | { name: string }
+}
+
 type TPosterStat = Pick<TShareStat, 'id' | 'label' | 'value' | 'detail'>
 
 export type TSharedRecap = {
@@ -28,9 +40,8 @@ function readStat(value: unknown): TPosterStat | undefined {
   }
 }
 
-export function sharedRecapHref({ year, persona, walletLabel, hero, selected, sideStats }: TSharedRecap): string {
-  // A share URL describes only the poster. It needs no wallet lookup or stored recap.
-  const recap = JSON.stringify({
+export function serializeSharedRecap({ year, persona, walletLabel, hero, selected, sideStats }: TSharedRecap): string {
+  return JSON.stringify({
     version: 1,
     year,
     persona: persona?.name,
@@ -39,19 +50,20 @@ export function sharedRecapHref({ year, persona, walletLabel, hero, selected, si
     stats: selected.map((stat) => (stat ? snapshotStat(stat) : null)),
     sideStats
   })
-  return `/?view=card#${new URLSearchParams({ recap })}`
 }
 
 export function readSharedRecap(hash: string): TSharedRecap | null {
   if (hash.length > 12000) return null
   const recap = new URLSearchParams(hash.slice(1)).get('recap')
-  if (!recap) return null
+  return recap ? parseSharedRecap(recap) : null
+}
 
+export function parseSharedRecap(recap: string): TSharedRecap | null {
+  if (recap.length > 12000) return null
   try {
     const data = asRecord(JSON.parse(recap))
     if (
-      !data ||
-      data.version !== 1 ||
+      data?.version !== 1 ||
       typeof data.year !== 'string' ||
       !/^\d{4}$/.test(data.year) ||
       typeof data.sideStats !== 'boolean' ||

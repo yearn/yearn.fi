@@ -21,6 +21,17 @@ The main app loads root environment configuration. Its existing `ENVIO_GRAPHQL_U
 
 Injected wallets work without WalletConnect configuration. For WalletConnect, provide an app-specific project ID and allowed domain. ENS uses the configured Ethereum RPC through Viem. It tries the universal resolver first, then the resolver registered for the exact name when a legacy Ethereum address record is missed. Registry ownership is never substituted for an address record; RPC failures remain distinct from missing records. Connecting only supplies an address; no signature or transaction is requested.
 
+## Share links
+
+Configure `WRAPPED_RATE_LIMIT_REDIS_URL` and `WRAPPED_RATE_LIMIT_REDIS_TOKEN` with the Upstash REST URL and its
+read/write token in the Wrapped deployment or `apps/wrapped/.env.local`. Copy link and the sharing actions create a
+`/s/<id>` URL from the selected card. Wrapped resolves the stats from the recap and saves the visible card in Redis
+indefinitely. Anyone with the link can view it. Hidden wallet labels are omitted. Existing `?view=card#recap=…`
+links also work.
+
+Short links use the generic Wrapped image for social previews. Set `NEXT_PUBLIC_APP_URL` to the public origin
+of a custom deployment. Wrapped uses the deployment's Vercel URL by default on Vercel.
+
 ## Data and meaning
 
 The main Yearn server adds a small recap adapter around its existing settled holdings context and protocol-return history. It reuses normalized V2/V3 events, staking-family mappings, hidden-vault filtering, Kong PPS, yearn-prices historical prices and the existing event/result caches and request limits. Wrapped does not implement a second indexer, pricing collector or yield engine. Both apps validate the version-2 response with `@yearn/wrapped-contract`.

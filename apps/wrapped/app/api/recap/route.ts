@@ -1,14 +1,7 @@
-import { summarizeFamilyPerformance } from '@wrapped/lib/livePerformance'
-import { fetchRecap, RecapError } from '@wrapped/server/recap'
+import { fetchRecap, loadLiveBundle, RecapError } from '@wrapped/server/recap'
 import { loadStoredBundle } from '@wrapped/server/storedBundle'
 import { loadStoredStory, storedStoryResponse, usesStoredRecaps } from '@wrapped/server/storedRecap'
-import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
-import {
-  localHourClock,
-  wrappedBundleRequestSchema,
-  wrappedBundleSourceSchema,
-  wrappedBundleStorySchema
-} from '@yearn/wrapped-contract'
+import { localHourClock, wrappedBundleRequestSchema } from '@yearn/wrapped-contract'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -62,50 +55,11 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'Provide valid bundle wallet addresses and time zone.' }, { status: 400, headers })
 
   try {
-    if (usesStoredRecaps()) {
-      const story = await loadStoredBundle(parsed.data.addresses, request, parsed.data.timeZone)
-      if (!story) return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
-      return storedStoryResponse(request, story, headers)
-    }
-    const url = new URL('/api/holdings/wrapped', process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi')
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(parsed.data),
-      cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(180000)])
-    })
-    if (response.status === 404) {
-      return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
-    }
-    if (!response.ok) throw new Error('Bundle source unavailable')
-    const { payload, history } = wrappedBundleSourceSchema.parse(await response.json())
-    if (payload.addresses?.join() !== parsed.data.addresses.join() || history.address !== payload.address) {
-      throw new Error('Bundle source does not match the requested wallets')
-    }
-    const { vaults: identities } = await loadVaultIdentities(payload.vaults, request.signal)
-    const families = summarizeFamilyPerformance(
-      history,
-      payload.period.end,
-      payload.return.baselineDate,
-      Boolean(payload.return.partial)
-    )
-    return Response.json(
-      wrappedBundleStorySchema.parse({
-        payload,
-        identities,
-        performance: {
-          address: payload.address,
-          generatedAt: payload.generatedAt,
-          end: payload.period.end,
-          balance: [],
-          snapshots: [],
-          families,
-          issues: payload.coverage.issues
-        }
-      }),
-      { headers }
-    )
+    const stored = usesStoredRecaps()
+    const { addresses, timeZone } = parsed.data
+    const story = await (stored ? loadStoredBundle : loadLiveBundle)(addresses, request, timeZone)
+    if (!story) return Response.json({ error: 'No Yearn history found for this bundle.' }, { status: 404, headers })
+    return stored ? storedStoryResponse(request, story, headers) : Response.json(story, { headers })
   } catch {
     return Response.json(
       { error: 'Bundle history is temporarily unavailable. Please try again.' },

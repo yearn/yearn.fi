@@ -89,8 +89,7 @@ function Entry({ onConnect }: { onConnect: () => void }) {
             </button>
           )}
           <p className="entry-status">
-            Yearn Wrapped fetches wallet data on demand and temporarily caches it. We do not collect or store any data
-            beyond what is publicly available onchain.
+            Yearn Wrapped fetches public onchain data on demand. Shared cards are stored indefinitely.
           </p>
         </div>
       </section>
@@ -526,7 +525,6 @@ export function WrappedApp({
       <WrappedHeader
         viewedWallet={viewedWallet}
         walletTitle={sharedCardView ? undefined : (bundle?.name ?? address)}
-        onConnect={connect}
         onHome={goHome}
       />
       {sharedCardView ? (

@@ -1,4 +1,11 @@
-import { parseWrapped, type TWrapped } from '@yearn/wrapped-contract'
+import { summarizeFamilyPerformance } from '@wrapped/lib/livePerformance'
+import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
+import {
+  parseWrapped,
+  type TWrapped,
+  wrappedBundleSourceSchema,
+  wrappedBundleStorySchema
+} from '@yearn/wrapped-contract'
 
 export class RecapError extends Error {
   constructor(
@@ -40,4 +47,41 @@ export async function fetchRecap(
   if (payload.address.toLowerCase() !== address.toLowerCase())
     throw new RecapError('The recap address did not match the request.', 502)
   return payload
+}
+
+export async function loadLiveBundle(addresses: string[], request: Request, timeZone?: string) {
+  const url = new URL('/api/holdings/wrapped', process.env.YEARN_HOLDINGS_URL ?? 'https://yearn.fi')
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ addresses, timeZone }),
+    cache: 'no-store',
+    signal: AbortSignal.any([request.signal, AbortSignal.timeout(180000)])
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error('Bundle source unavailable')
+  const { payload, history } = wrappedBundleSourceSchema.parse(await response.json())
+  if (payload.addresses?.join() !== addresses.join() || history.address !== payload.address) {
+    throw new Error('Bundle source does not match the requested wallets')
+  }
+  const { vaults: identities } = await loadVaultIdentities(payload.vaults, request.signal)
+  const families = summarizeFamilyPerformance(
+    history,
+    payload.period.end,
+    payload.return.baselineDate,
+    Boolean(payload.return.partial)
+  )
+  return wrappedBundleStorySchema.parse({
+    payload,
+    identities,
+    performance: {
+      address: payload.address,
+      generatedAt: payload.generatedAt,
+      end: payload.period.end,
+      balance: [],
+      snapshots: [],
+      families,
+      issues: payload.coverage.issues
+    }
+  })
 }

@@ -5,7 +5,7 @@ import { ShareActionIcon } from '@wrapped/components/ShareActionIcon'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
 import type { TWalletPersona } from '@wrapped/lib/persona'
 import { renderRecapPosterImage } from '@wrapped/lib/recapPosterImage'
-import { sharedRecapHref } from '@wrapped/lib/recapShare'
+import { returnHeroIds, shareIdPattern, type TRecapShareSelection } from '@wrapped/lib/recapShare'
 import { xShareUrl } from '@wrapped/lib/shareLayout'
 import { shareStats } from '@wrapped/lib/shareStats'
 import type { TVaultIdentity, TWrapped } from '@yearn/wrapped-contract'
@@ -13,7 +13,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 type TStyle = 'personality' | 'return'
 const earnings = 'vault-earnings'
-const returnHeroIds: readonly string[] = [defaultRecapHero, earnings]
 const statSlotIds = ['stat-1', 'stat-2', 'stat-3'] as const
 const defaultSelections: Record<string, readonly string[]> = {
   personality: [defaultRecapHero, earnings, 'vaults-held'],
@@ -174,7 +173,8 @@ export function SummaryStyles({
   const frame = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const modalPreview = useRef<HTMLDivElement>(null)
-  const nativeShareImage = useRef<{ href: string; file: File } | null>(null)
+  const nativeShareImage = useRef<{ selection: string; file: File } | null>(null)
+  const savedLink = useRef<{ selection: string; url: URL } | null>(null)
   const dialogTitleId = useId()
   const [mobileShareOpen, setMobileShareOpen] = useState(false)
   const sharing = Boolean(onShareClose) || mobileShareOpen
@@ -187,6 +187,7 @@ export function SummaryStyles({
   const [editing, setEditing] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [manualLink, setManualLink] = useState('')
+  const [creatingLink, setCreatingLink] = useState(false)
   const [style, setStyle] = useState<TStyle>('personality')
   const [numericHeroId, setNumericHeroId] = useState(defaultRecapHero)
   const [personalityName, setPersonalityName] = useState('')
@@ -211,9 +212,9 @@ export function SummaryStyles({
     identity === 'hidden'
       ? undefined
       : identity === 'ens' && ensName
-        ? ensName
+        ? ensName.slice(0, 255)
         : payload.addresses?.length
-          ? bundleName || 'Wallet bundle'
+          ? bundleName?.slice(0, 255) || 'Wallet bundle'
           : shortAddress(payload.address)
 
   const identityOptions = [
@@ -234,16 +235,20 @@ export function SummaryStyles({
     />
   )
 
-  const shareHref = sharedRecapHref({
-    year: summary.note,
-    persona: trait,
-    walletLabel,
-    hero,
-    selected: slotOptions,
-    sideStats: returnFirst
-  })
+  const selection: TRecapShareSelection = {
+    wallet: payload.addresses ?? payload.address,
+    through: payload.period.end,
+    persona: trait?.name,
+    hero: hero?.id ?? 'personality',
+    stats: slotOptions.map((stat) => stat?.id ?? null),
+    identity: !walletLabel
+      ? 'hidden'
+      : shownIdentity === 'ens' || payload.addresses?.length
+        ? { name: walletLabel }
+        : 'address'
+  }
+  const shareBody = JSON.stringify(selection)
   const imageFilename = `yearn-wrapped-${summary.note}.png`
-  const profileUrl = () => new URL(shareHref, window.location.origin)
 
   useEffect(() => {
     if (!sharing || !navigator.share || !navigator.canShare) return
@@ -256,7 +261,10 @@ export function SummaryStyles({
       .then(() => (current ? renderRecapPosterImage(currentPoster) : undefined))
       .then((blob) => {
         if (current && blob) {
-          nativeShareImage.current = { href: shareHref, file: new File([blob], imageFilename, { type: 'image/png' }) }
+          nativeShareImage.current = {
+            selection: shareBody,
+            file: new File([blob], imageFilename, { type: 'image/png' })
+          }
         }
       })
       .catch(() => {}) // The recap link remains shareable if PNG generation fails.
@@ -264,7 +272,7 @@ export function SummaryStyles({
       current = false
       nativeShareImage.current = null
     }
-  }, [sharing, shareHref, imageFilename])
+  }, [sharing, shareBody, imageFilename])
   const image = async () => {
     const currentPoster = (modalPreview.current ?? frame.current)?.querySelector<HTMLElement>('.custom-summary-poster')
     if (!currentPoster) throw new Error('Card is unavailable.')
@@ -281,51 +289,135 @@ export function SummaryStyles({
     }
   }
 
-  const copyLink = () =>
-    perform(
-      async () => {
-        const url = profileUrl().href
-        try {
-          await navigator.clipboard.writeText(url)
-        } catch (error) {
-          setManualLink(url)
-          throw error
-        }
-      },
-      'Link copied.',
-      'Copy the link below.'
-    )
+  const existingLink = () => {
+    const cached = savedLink.current
+    return cached?.selection === shareBody ? cached.url : undefined
+  }
+
+  const createLink = async () => {
+    setManualLink('')
+    setFeedback('Creating link…')
+    setCreatingLink(true)
+    try {
+      const response = await fetch('/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: shareBody
+      })
+      const result: { id?: unknown; error?: unknown } = await response.json()
+      if (!response.ok && typeof result.error === 'string') {
+        setFeedback(result.error)
+        return
+      }
+      if (!response.ok || typeof result.id !== 'string' || !shareIdPattern.test(result.id)) {
+        throw new Error('Invalid share response')
+      }
+      const url = new URL('/s/' + result.id, window.location.origin)
+      savedLink.current = { selection: shareBody, url }
+      setFeedback('')
+      return url
+    } catch {
+      setFeedback('Could not create a short link. Try again or share an image.')
+    } finally {
+      setCreatingLink(false)
+    }
+  }
+
+  const copyLink = async () => {
+    setFeedback('')
+    setManualLink('')
+    const pendingLink = Promise.resolve(existingLink() ?? createLink())
+
+    // Start the clipboard write on the click while the browser still has user activation.
+    const clipboard = navigator.clipboard
+    const copied =
+      typeof ClipboardItem !== 'undefined' && clipboard?.write
+        ? clipboard
+            .write([
+              new ClipboardItem({
+                'text/plain': pendingLink.then((url) => {
+                  if (!url) throw new Error('Share link unavailable')
+                  return new Blob([url.href], { type: 'text/plain' })
+                })
+              })
+            ])
+            .then(
+              () => true,
+              () => false
+            )
+        : false
+    const url = await pendingLink
+    if (!url) return
+    try {
+      if (!(await copied)) await navigator.clipboard.writeText(url.href)
+      setFeedback('Link copied.')
+    } catch {
+      setManualLink(url.href)
+      setFeedback('Copy the link below.')
+    }
+  }
 
   const shareNatively = async () => {
     if (!navigator.share) return copyLink()
 
     setFeedback('')
     setManualLink('')
+    const url = existingLink() ?? (await createLink())
+    if (!url) return
+    if (navigator.userActivation?.isActive === false) {
+      setManualLink(url.href)
+      setFeedback('Link ready. Tap Share again.')
+      return
+    }
+    const link = { title: 'Yearn Wrapped', url: url.href }
     const cached = nativeShareImage.current
-    const files = cached?.href === shareHref ? [cached.file] : undefined
-    const link = { title: 'Yearn Wrapped', url: profileUrl().href }
-    const canShareFiles = files && navigator.canShare?.({ files })
-    if (!canShareFiles && navigator.canShare?.(link) === false) return copyLink()
+    const withImage = cached?.selection === shareBody ? { ...link, files: [cached.file] } : link
+    if (navigator.canShare?.(link) === false) return copyLink()
 
     try {
-      await navigator.share(canShareFiles ? { title: link.title, files } : link)
+      await navigator.share(navigator.canShare?.(withImage) ? withImage : link)
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        setFeedback('Could not open sharing. Try Save image or Copy link.')
+        setManualLink(url.href)
+        setFeedback('Could not open sharing. Copy the link below or save an image.')
       }
+    }
+  }
+
+  const postOnX = async () => {
+    const cached = existingLink()
+    if (cached) {
+      window.open(xShareUrl(cached), '_blank', 'noopener,noreferrer')
+      return
+    }
+    // Reserve the tab on the click so the asynchronous save cannot trigger the popup blocker.
+    const popup = window.open('about:blank', '_blank')
+    if (popup) popup.opener = null
+    const url = await createLink()
+    if (!url) {
+      popup?.close()
+      return
+    }
+    if (popup && !popup.closed) {
+      popup.location.replace(xShareUrl(url))
+    } else {
+      setManualLink(url.href)
+      setFeedback('Link ready. Select Post on X again.')
     }
   }
 
   const shareActions = (
     <>
-      <button
-        className="recap-post-x"
-        type="button"
-        onClick={() => window.open(xShareUrl(profileUrl()), '_blank', 'noopener,noreferrer')}
-      >
+      <button className="recap-post-x" type="button" disabled={creatingLink} onClick={() => void postOnX()}>
         Post on X
       </button>
-      <button className="recap-native-share" type="button" aria-label="Share card" onClick={() => void shareNatively()}>
+      <button
+        className="recap-native-share"
+        type="button"
+        aria-label="Share card"
+        disabled={creatingLink}
+        onClick={() => void shareNatively()}
+      >
         <ShareActionIcon icon="share" />
       </button>
       <button
@@ -365,7 +457,7 @@ export function SummaryStyles({
           <span className="recap-share-label">Copy image</span>
         </button>
       )}
-      <button type="button" aria-label="Copy link" onClick={() => void copyLink()}>
+      <button type="button" aria-label="Copy link" disabled={creatingLink} onClick={() => void copyLink()}>
         <ShareActionIcon icon="link" className="recap-share-icon" />
         <span className="recap-share-label">Copy link</span>
       </button>

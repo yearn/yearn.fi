@@ -17,13 +17,11 @@ import { useAccount } from 'wagmi'
 export function WrappedHeader({
   viewedWallet,
   walletTitle,
-  onConnect,
   onHome
 }: {
   viewedWallet?: string
   walletTitle?: string
-  onConnect: () => void
-  onHome: () => void
+  onHome?: () => void
 }) {
   const walletMenu = useRef<HTMLDivElement>(null)
   const closeWalletMenu = () => walletMenu.current?.hidePopover()
@@ -33,6 +31,8 @@ export function WrappedHeader({
   const { address: connected } = useAccount()
   const { openWalletDrawer } = useWalletDrawer()
   const router = useRouter()
+  const connect = () => (connected ? router.push(`/?address=${connected}`) : openWalletDrawer())
+  const goHome = onHome ?? (() => router.push('/'))
   return (
     <SiteHeader
       siteBaseUrl="https://yearn.fi"
@@ -87,7 +87,7 @@ export function WrappedHeader({
                   type="button"
                   onClick={() => {
                     closeWalletMenu()
-                    onConnect()
+                    connect()
                   }}
                 >
                   {connected ? `Use connected wallet · ${formatWalletAddress(connected)}` : 'Connect wallet'}
@@ -96,7 +96,7 @@ export function WrappedHeader({
                   type="button"
                   onClick={() => {
                     closeWalletMenu()
-                    onHome()
+                    goHome()
                   }}
                 >
                   Back to home
@@ -104,7 +104,7 @@ export function WrappedHeader({
               </div>
             </>
           ) : (
-            <button type="button" onClick={onConnect} className="flex h-11 shrink-0 items-center rounded-lg">
+            <button type="button" onClick={connect} className="flex h-11 shrink-0 items-center rounded-lg">
               <span className="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-text-primary px-3 text-sm text-surface transition-colors hover:bg-text-primary/90 md:w-36">
                 <IconWallet aria-hidden="true" className="size-4" />
                 Connect wallet
@@ -133,8 +133,7 @@ export function WrappedHeader({
         walletIdentity={connected && formatWalletAddress(connected)}
         onWalletClick={() => {
           setMenuOpen(false)
-          if (connected) router.push(`/?address=${connected}`)
-          else openWalletDrawer()
+          connect()
         }}
       />
     </SiteHeader>
