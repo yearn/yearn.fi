@@ -1,0 +1,34 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "yearn-fi",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "workers_dev": true,
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true },
+  "vars": { "VERCEL_ENV": "production" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "yearn-fi" }],
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "yearn-fi-opennext-cache" }],
+  "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "ratelimits": [
+    { "name": "RL_HOLDINGS", "namespace_id": "1001", "simple": { "limit": 50, "period": 60 } },
+    { "name": "RL_HOLDINGS_PORTFOLIO", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_HOLDINGS_PROGRESS", "namespace_id": "1003", "simple": { "limit": 240, "period": 60 } },
+    { "name": "RL_ENSO", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_ENSO_BRIDGE_STATUS", "namespace_id": "1005", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_MERKL", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_STATUS", "namespace_id": "1007", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_OPTIMIZATION", "namespace_id": "1008", "simple": { "limit": 60, "period": 60 } }
+  ],
+  "env": {
+    "preview": {
+      "workers_dev": true,
+      "vars": { "VERCEL_ENV": "preview" },
+      "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "yearn-fi-preview-opennext-cache" }],
+      "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] }
+    }
+  }
+}

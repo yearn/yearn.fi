@@ -1,6 +1,8 @@
 import type { MetadataRoute } from 'next'
 
 const SITE_URL = 'https://yearn.fi'
+export const dynamic = 'force-dynamic'
+
 const isBlockedDeployment = process.env.VERCEL_ENV === 'preview' || process.env.VERCEL_ENV === 'development'
 
 export default function robots(): MetadataRoute.Robots {
