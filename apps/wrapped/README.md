@@ -50,10 +50,14 @@ The first version intentionally has no annual USD earnings, withdrawal counterfa
 
 ## Snapshot previews
 
-Set the UTC cutoff in WRAPPED_SNAPSHOT_END and point WRAPPED_SNAPSHOT_BLOB_URL to the private prefix containing
-manifest.json. A linked Vercel project can authenticate with OIDC. For local development, supply a server-only
-BLOB_READ_WRITE_TOKEN or use a Vercel development token for a linked store. WRAPPED_SNAPSHOT_DIR can point to
-a packed or unpacked local export as an alternative. Use a release-specific Blob prefix so each snapshot has its own URL.
+For a deployment that follows published releases, set `WRAPPED_SNAPSHOT_BLOB_URL` to the private `latest.json` URL.
+The app reads the UTC cutoff and digest from this pointer and pins each request to the matching `packed-<digest>/`
+prefix in the same directory. The publisher updates the pointer after uploading and verifying the entire release.
+
+A pinned preview can set `WRAPPED_SNAPSHOT_END` to its UTC cutoff and `WRAPPED_SNAPSHOT_BLOB_URL` to its private
+release prefix. For a packed or unpacked local export, use `WRAPPED_SNAPSHOT_DIR` with `WRAPPED_SNAPSHOT_END`.
+A linked Vercel project can authenticate with OIDC. For local Blob development, supply a server-only
+`BLOB_READ_WRITE_TOKEN` or use a Vercel development token for a linked store.
 
 The gzip-shards-v1 format keeps a byte index for each shard. The recap API reads one wallet, and the browser
 decodes the gzip response with DecompressionStream. The API can also return plain JSON. Each server process reuses the

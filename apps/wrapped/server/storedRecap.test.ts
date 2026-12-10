@@ -157,6 +157,63 @@ describe('stored wallet shards', () => {
     ])
   })
 
+  it('refreshes the latest pointer and its shard index when a cutoff is rebuilt', async () => {
+    vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', new URL('/latest.json', process.env.WRAPPED_SNAPSHOT_BLOB_URL).href)
+    vi.stubEnv('WRAPPED_SNAPSHOT_END', '')
+    const first = 'a'.repeat(64)
+    const second = 'b'.repeat(64)
+    const member = gzipSync(JSON.stringify(record))
+    const part = (offset: number) =>
+      new Response(new Uint8Array(member), {
+        status: 206,
+        headers: { 'Content-Range': `bytes ${offset}-${offset + member.length - 1}/*` }
+      })
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ version: 1, through, digest: first }))
+      .mockResolvedValueOnce(Response.json({ through, digest: first, pageFormat: 'gzip-shards-v1' }))
+      .mockResolvedValueOnce(Response.json({ [wallet]: [0, member.length] }))
+      .mockResolvedValueOnce(part(0))
+      .mockResolvedValueOnce(Response.json({ version: 1, through, digest: second }))
+      .mockResolvedValueOnce(Response.json({ through, digest: second, pageFormat: 'gzip-shards-v1' }))
+      .mockResolvedValueOnce(Response.json({ [wallet]: [10, member.length] }))
+      .mockResolvedValueOnce(part(10))
+    vi.stubGlobal('fetch', fetcher)
+
+    const responses = [await recap(request('application/json')), await recap(request('application/json'))]
+    expect(responses.map(({ status }) => status)).toEqual([200, 200])
+    expect(await responses[1]?.json()).toMatchObject({ payload: { period: { end: through } } })
+    expect(fetcher.mock.calls.map(([url]) => url.pathname + url.search)).toEqual(
+      [first, second].flatMap((digest) => [
+        '/latest.json?cache=0',
+        `/packed-${digest}/manifest.json`,
+        `/packed-${digest}/pages/12/index.json`,
+        `/packed-${digest}/pages/12/data.bin`
+      ])
+    )
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
+      cache: 'no-store',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer oidc-test' }
+    })
+  })
+
+  it.each([
+    { through, digest: 'b'.repeat(64) },
+    { through: '2026-01-01', digest: 'a'.repeat(64) }
+  ])('rejects a release manifest that disagrees with the latest pointer', async (manifest) => {
+    vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', new URL('/latest.json', process.env.WRAPPED_SNAPSHOT_BLOB_URL).href)
+    vi.stubEnv('WRAPPED_SNAPSHOT_END', '')
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ version: 1, through, digest: 'a'.repeat(64) }))
+      .mockResolvedValueOnce(Response.json(manifest))
+    vi.stubGlobal('fetch', fetcher)
+
+    expect((await recap(request('application/json'))).status).toBe(503)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
   it('replaces a dust Best Vault winner when reading the requested local gzip member', async () => {
     const root = await mkdtemp(join(tmpdir(), 'wrapped-shards-'))
     try {
@@ -232,6 +289,7 @@ describe('stored wallet shards', () => {
   })
 
   it.each([true, false])('replays a pooled story with pre-year events available: %s', async (withPreYearHistory) => {
+    const useLatest = withPreYearHistory
     const other = '0x12' + 'b'.repeat(38)
     const bundle = 'bundle-growth:v1:' + createHash('sha256').update([wallet, other].join(',')).digest('hex')
     const rank = (metric: string, value: number, beaten: number, population = 100) => ({
@@ -313,6 +371,15 @@ describe('stored wallet shards', () => {
       })
     const digest = 'd'.repeat(64)
     const envelope = { version: 1, through, digest }
+    const prefix = useLatest ? `/packed-${digest}` : '/release'
+    const pointer = vi
+      .fn()
+      .mockImplementationOnce(() => Response.json(envelope))
+      .mockImplementation(() => Response.json({ ...envelope, digest: 'e'.repeat(64) }))
+    if (useLatest) {
+      vi.stubEnv('WRAPPED_SNAPSHOT_BLOB_URL', new URL('/latest.json', process.env.WRAPPED_SNAPSHOT_BLOB_URL).href)
+      vi.stubEnv('WRAPPED_SNAPSHOT_END', '')
+    }
     const gzip = (body: unknown) => new Response(new Uint8Array(gzipSync(JSON.stringify(body))))
     const vault = demo.vaults[0]!.address
     const tx = '0x' + '1'.repeat(64)
@@ -360,17 +427,19 @@ describe('stored wallet shards', () => {
     }
     const fetcher = vi.fn(async (url: URL, init?: RequestInit) => {
       switch (url.pathname) {
-        case '/release/manifest.json':
+        case '/latest.json':
+          return pointer()
+        case prefix + '/manifest.json':
           return Response.json({ through, digest, pageFormat: 'gzip-shards-v1' })
-        case '/release/pages/12/index.json':
+        case prefix + '/pages/12/index.json':
           return Response.json({ [wallet]: [0, first.length], [other]: [first.length, second.length] })
-        case '/release/pages/12/data.bin':
+        case prefix + '/pages/12/data.bin':
           return new Headers(init?.headers).get('Range') === `bytes=0-${first.length - 1}`
             ? part(first, 0)
             : part(second, first.length)
-        case '/release/bundle-inputs/market.json.gz':
+        case prefix + '/bundle-inputs/market.json.gz':
           return gzip({ ...envelope, market })
-        case '/release/bundle-inputs/12.json.gz':
+        case prefix + '/bundle-inputs/12.json.gz':
           return gzip({
             ...envelope,
             wallets: {
@@ -446,14 +515,17 @@ describe('stored wallet shards', () => {
       new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10)
     )
     expect(body.payload.highlights.vaultBalances.map(({ date }: { date: string }) => date)).toEqual(balanceDates)
-    expect(fetcher.mock.calls.map(([url]) => url.pathname).sort()).toEqual([
-      '/release/bundle-inputs/12.json.gz',
-      '/release/bundle-inputs/market.json.gz',
-      '/release/manifest.json',
-      '/release/pages/12/data.bin',
-      '/release/pages/12/data.bin',
-      '/release/pages/12/index.json'
-    ])
+    expect(fetcher.mock.calls.map(([url]) => url.pathname).sort()).toEqual(
+      [
+        ...(useLatest ? ['/latest.json'] : []),
+        prefix + '/bundle-inputs/12.json.gz',
+        prefix + '/bundle-inputs/market.json.gz',
+        prefix + '/manifest.json',
+        prefix + '/pages/12/data.bin',
+        prefix + '/pages/12/data.bin',
+        prefix + '/pages/12/index.json'
+      ].sort()
+    )
   })
 
   it('distinguishes a missing wallet from a shard that failed to return a byte range', async () => {
