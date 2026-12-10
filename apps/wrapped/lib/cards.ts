@@ -168,9 +168,9 @@ export function buildCards(
     {
       ...common,
       id: 'identity',
-      title: 'Your year in yVaults',
-      value: payload.addresses
-        ? name || 'Your wallet bundle'
+      title: payload.addresses?.length ? 'Oh hey... a bundle!' : 'Your year in yVaults',
+      value: payload.addresses?.length
+        ? name?.trim() || 'Wallet bundle'
         : `Hello ${name?.trim() || shortAddress(payload.address)}`,
       line: 'Every portfolio has a story.',
       note: ''

@@ -119,6 +119,28 @@ function TypedGreeting({ text }: { text: string }) {
   )
 }
 
+function BundleMarquee({ wallets }: { wallets: readonly string[] }) {
+  return (
+    <div className="wallet-address bundle-marquee">
+      <div
+        className="marquee-track"
+        style={{ '--marquee-duration': `${Math.max(14, wallets.length * 5)}s` } as React.CSSProperties}
+      >
+        {['original', 'repeat'].map((copy) => (
+          <ul className="marquee-group" key={copy} aria-label="Bundle wallets" aria-hidden={copy === 'repeat'}>
+            {wallets.map((wallet) => (
+              <li key={wallet} title={wallet} aria-label={wallet}>
+                <span aria-hidden="true">{formatWalletAddress(wallet)}</span>
+                <span aria-hidden="true">·</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string; vaultData?: TStoryVaultData }) {
   const vaultBalance = useMemo(
     () => buildVaultBalanceBreakdown(payload.highlights?.vaultBalances, payload.vaults, vaultData?.identities),
@@ -293,16 +315,18 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
                 breakdown={breakdown}
                 balanceBreakdown={balanceBreakdown}
               />
+            ) : payload.addresses?.length ? (
+              <div className="bundle-intro">
+                <div>
+                  <p className="bundle-greeting">{card.title}</p>
+                  <h1 className="bundle-title">{card.value}</h1>
+                </div>
+                <BundleMarquee wallets={payload.addresses} />
+              </div>
             ) : (
               <>
                 <TypedGreeting text={card.value} />
-                {(payload.addresses || name?.trim()) && (
-                  <p className="wallet-address">
-                    {payload.addresses
-                      ? `${payload.addresses.length} ${payload.addresses.length === 1 ? 'wallet' : 'wallets'}`
-                      : payload.address}
-                  </p>
-                )}
+                {name?.trim() && <p className="wallet-address">{payload.address}</p>}
                 <p className="slide-line">{card.line}</p>
               </>
             )}
@@ -325,7 +349,9 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
       </div>
       <footer className="story-controls">
         <nav className="slide-nav" aria-label="Slide navigation">
-          {!visual && <p className="slide-nav-prompt">Scroll down to see yours.</p>}
+          {!visual && (
+            <p className="slide-nav-prompt">{bundle ? 'Scroll down for your recap.' : 'Scroll down to see yours.'}</p>
+          )}
           {[
             { label: 'Previous slide', icon: 'previous', index: active - 1 },
             { label: 'Next slide', icon: 'next', index: active + 1 }
