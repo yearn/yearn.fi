@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { SharedProfile, SharedProfileLoading, SharedRecapPage } from '@wrapped/components/SharedProfile'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
@@ -22,6 +22,7 @@ import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wr
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
+import { resolveEnsName } from '@yearn/wallet-ui/ens'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
@@ -29,7 +30,8 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Address } from 'viem'
-import { useAccount, useDisconnect } from 'wagmi'
+import { mainnet } from 'viem/chains'
+import { useAccount, useDisconnect, usePublicClient } from 'wagmi'
 
 const orbitLogos = [
   '/landing-orbit/usdc.png',
@@ -119,7 +121,18 @@ function TypedGreeting({ text }: { text: string }) {
   )
 }
 
-function BundleMarquee({ wallets }: { wallets: readonly string[] }) {
+function BundleMarquee({ name, wallets }: { name: string; wallets: readonly string[] }) {
+  const client = usePublicClient({ chainId: mainnet.id })
+  const ensNames = useQueries({
+    queries: wallets.map((wallet) => ({
+      queryKey: ['wrapped-bundle-ens', wallet.toLowerCase()],
+      queryFn: () => (client ? resolveEnsName(client, wallet as Address) : null),
+      enabled: Boolean(client),
+      staleTime: 10 * 60 * 1000,
+      retry: false
+    }))
+  })
+  const members = wallets.map((wallet, index) => ({ wallet, ensName: ensNames[index]?.data }))
   return (
     <div className="wallet-address bundle-marquee">
       <div
@@ -127,10 +140,14 @@ function BundleMarquee({ wallets }: { wallets: readonly string[] }) {
         style={{ '--marquee-duration': `${Math.max(14, wallets.length * 5)}s` } as React.CSSProperties}
       >
         {['original', 'repeat'].map((copy) => (
-          <ul className="marquee-group" key={copy} aria-label="Bundle wallets" aria-hidden={copy === 'repeat'}>
-            {wallets.map((wallet) => (
-              <li key={wallet} title={wallet} aria-label={wallet}>
-                <span aria-hidden="true">{formatWalletAddress(wallet)}</span>
+          <ul className="marquee-group" key={copy} aria-label="Bundle details" aria-hidden={copy === 'repeat'}>
+            <li>
+              <strong>{name}</strong>
+              <span aria-hidden="true">·</span>
+            </li>
+            {members.map(({ wallet, ensName }) => (
+              <li key={wallet} title={wallet} aria-label={ensName ?? wallet}>
+                <span aria-hidden="true">{ensName ?? formatWalletAddress(wallet)}</span>
                 <span aria-hidden="true">·</span>
               </li>
             ))}
@@ -317,11 +334,8 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
               />
             ) : payload.addresses?.length ? (
               <div className="bundle-intro">
-                <div>
-                  <p className="bundle-greeting">{card.title}</p>
-                  <h1 className="bundle-title">{card.value}</h1>
-                </div>
-                <BundleMarquee wallets={payload.addresses} />
+                <TypedGreeting text={card.title} />
+                <BundleMarquee name={card.value} wallets={payload.addresses} />
               </div>
             ) : (
               <>

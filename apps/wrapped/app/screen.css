@@ -1128,23 +1128,12 @@
 }
 .bundle-intro {
   display: grid;
-  gap: clamp(22px, 4vw, 34px);
+  gap: clamp(16px, 3vw, 24px);
   width: min(100%, 860px);
   margin-inline: auto;
 }
-.bundle-greeting {
-  margin: 0 0 10px;
-  color: var(--wrapped-heading);
-  font-size: clamp(22px, 3vw, 36px);
-  font-weight: 600;
-  line-height: 1.12;
-}
-.slide .bundle-title {
+.bundle-intro .greeting {
   margin: 0;
-  font-size: clamp(38px, 7vw, 84px);
-  font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.055em;
   text-wrap: balance;
 }
 .bundle-marquee {
@@ -1172,12 +1161,21 @@
 .bundle-marquee li span:last-child {
   color: var(--wrapped-accent);
 }
+.bundle-marquee strong {
+  color: var(--color-text-primary);
+}
 @media (hover: hover) {
   .bundle-marquee:hover .marquee-track {
     animation-play-state: paused;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .bundle-intro .greeting-space {
+    visibility: visible;
+  }
+  .bundle-intro .greeting-space + span {
+    visibility: hidden;
+  }
   .bundle-marquee {
     mask-image: none;
   }
@@ -1194,6 +1192,8 @@
   }
   .bundle-marquee li {
     flex: 0 0 auto;
+    max-width: 100%;
+    white-space: normal;
   }
   .bundle-marquee li:last-child span:last-child,
   .bundle-marquee .marquee-group[aria-hidden="true"] {
