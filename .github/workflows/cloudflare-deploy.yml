@@ -1,0 +1,45 @@
+name: Deploy to Cloudflare Workers
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'apps/yearn/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '.bunfig.toml'
+      - 'tsconfig.base.json'
+      - '.github/workflows/cloudflare-deploy.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/yearn/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '.bunfig.toml'
+      - 'tsconfig.base.json'
+      - '.github/workflows/cloudflare-deploy.yml'
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+cache-mode: none
+
+jobs:
+  yearn:
+    if: >-
+      (github.event_name == 'pull_request' && github.head_ref == 'matheus1lva/migrate-to-cloudflare') ||
+      (github.event_name == 'push' && github.actor == 'matheus1lva' && github.triggering_actor == 'matheus1lva')
+    uses: yearn/yearn-gha/.github/workflows/cloudflare-deploy.yml@30eb0a155b1b257160d3307b63994f1f705f5fc8
+    with:
+      project: yearn-fi
+      sync-secrets: true
+      working-directory: apps/yearn
+      identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
+      build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
