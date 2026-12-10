@@ -442,6 +442,10 @@ describe('stored wallet shards', () => {
     })
     expect(holdCard?.loyalty?.period).toBeUndefined()
     expect(body.payload.return.pct).toBeCloseTo(10)
+    const balanceDates = Array.from({ length: days }, (_, i) =>
+      new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10)
+    )
+    expect(body.payload.highlights.vaultBalances.map(({ date }: { date: string }) => date)).toEqual(balanceDates)
     expect(fetcher.mock.calls.map(([url]) => url.pathname).sort()).toEqual([
       '/release/bundle-inputs/12.json.gz',
       '/release/bundle-inputs/market.json.gz',
