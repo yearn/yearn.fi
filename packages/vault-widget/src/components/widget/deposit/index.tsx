@@ -216,7 +216,6 @@ export function WidgetDeposit({
   const [showVaultShareValueModal, setShowVaultShareValueModal] = useState(false)
   const [showAnnualReturnModal, setShowAnnualReturnModal] = useState(false)
   const [showApprovalOverlay, setShowApprovalOverlay] = useState(false)
-  const [disableApprovalOverlaySetUnlimited, setDisableApprovalOverlaySetUnlimited] = useState(false)
   const [showTransactionOverlay, setShowTransactionOverlay] = useState(false)
   const [activeTransactionPlan, setActiveTransactionPlan] = useState<VaultWidgetTransactionPlan | undefined>()
   const [isDetailsPanelOpen, setIsDetailsPanelOpen] = useState(false)
@@ -761,7 +760,7 @@ export function WidgetDeposit({
   })
   const formattedDepositAmount = formatTAmount({ value: depositAmount.bn, decimals: inputToken?.decimals ?? 18 })
   const needsApproval = !isNativeToken && !activeFlow.periphery.isAllowanceSufficient
-  const shouldDisableSetUnlimitedForAllowanceReset =
+  const requiresApprovalOverlayAllowanceReset =
     !isNativeToken && activeFlow.periphery.allowance > 0n && requiresAllowanceResetBeforeApproval(depositToken)
   const hasSyncedDepositAmount = !depositAmount.isDebouncing && depositAmount.bn === depositAmount.debouncedBn
   const shouldBlockApprovalForAllowanceReset =
@@ -1055,18 +1054,11 @@ export function WidgetDeposit({
   }, [refetchActiveAllowance])
 
   const openApprovalOverlay = useCallback(() => {
-    setDisableApprovalOverlaySetUnlimited(shouldDisableSetUnlimitedForAllowanceReset)
-    setShowApprovalOverlay(true)
-  }, [shouldDisableSetUnlimitedForAllowanceReset])
-
-  const openApprovalResetOverlay = useCallback(() => {
-    setDisableApprovalOverlaySetUnlimited(true)
     setShowApprovalOverlay(true)
   }, [])
 
   const closeApprovalOverlay = useCallback(() => {
     setShowApprovalOverlay(false)
-    setDisableApprovalOverlaySetUnlimited(false)
   }, [])
 
   const handleDepositSuccess = useCallback(
@@ -1306,7 +1298,7 @@ export function WidgetDeposit({
     <ApprovalResetWarning
       tokenSymbol={inputToken?.symbol}
       spenderName={approvalSpenderName}
-      onManageApproval={openApprovalResetOverlay}
+      onManageApproval={openApprovalOverlay}
     />
   ) : null
   const shouldRenderYBoldAutoStakeWarning = showYBoldAutoStakeWarning || isYBoldAutoStakeWarningDismissing
@@ -1580,7 +1572,7 @@ export function WidgetDeposit({
           isOpen={showApprovalOverlay}
           onClose={closeApprovalOverlay}
           onDone={handleApprovalOverlayDone}
-          disableSetUnlimited={disableApprovalOverlaySetUnlimited}
+          requiresAllowanceReset={requiresApprovalOverlayAllowanceReset}
           tokenSymbol={inputToken?.symbol || ''}
           tokenAddress={toAddress(depositToken)}
           tokenDecimals={inputDecimals}
@@ -1597,7 +1589,7 @@ export function WidgetDeposit({
           onClose={() => setShowTokenSelector(false)}
           onChange={handleTokenChange}
           mode={'deposit'}
-          chainId={sourceChainId}
+          chainId={chainId}
           value={selectedToken}
           priorityTokens={{ [chainId]: [assetAddress] }}
           topTokens={tokenSelectorTopTokens}

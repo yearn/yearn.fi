@@ -126,6 +126,7 @@ export const useFetchMaxQuote = ({
   const fetchRoute = useCallback(
     async (routeSlippage: number): Promise<EnsoRouteResponse | undefined> => {
       const isCrossChain = sourceChainId !== chainId
+      if (isCrossChain) return undefined
       const params = buildMaxQuoteRequestParams({
         account: account!,
         balance: balance!,
@@ -143,7 +144,6 @@ export const useFetchMaxQuote = ({
       if (normalizedResponse.error) {
         console.warn('[Enso] MAX quote error', {
           sourceChainId,
-          destinationChainId: isCrossChain ? chainId : undefined,
           depositToken,
           destinationToken,
           amountIn: balance?.toString(),

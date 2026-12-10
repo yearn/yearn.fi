@@ -48,13 +48,11 @@ export function resolveApprovalOverlayActionDisabledState(params: {
   approvalWarning?: string
 }): {
   isRevokeDisabled: boolean
-  isUnlimitedDisabled: boolean
 } {
   const isApprovalBlocked = Boolean(params.approvalWarning)
 
   return {
     isRevokeDisabled:
-      isApprovalBlocked || !params.account || params.currentAllowance === '0.00' || params.currentAllowance === '0',
-    isUnlimitedDisabled: isApprovalBlocked || !params.account || params.currentAllowance === 'Unlimited'
+      isApprovalBlocked || !params.account || params.currentAllowance === '0.00' || params.currentAllowance === '0'
   }
 }

@@ -216,10 +216,22 @@ function parseBigInt(value: string): bigint | undefined {
   }
 }
 
+export const CROSS_CHAIN_ROUTE_UNAVAILABLE = buildEnsoError(
+  {
+    error: 'CrossChainRouteUnavailable',
+    message: 'Cross-chain routes are unavailable. Select a token on this network.'
+  },
+  0
+)
+
 export function bindEnsoRouteToRequest(
   route: EnsoRouteResponse,
   request: EnsoRouteRequest
 ): { route?: EnsoRouteResponse; error?: EnsoError } {
+  if (request.isCrossChain) {
+    return { error: CROSS_CHAIN_ROUTE_UNAVAILABLE }
+  }
+
   const decoded = decodeRouteSingle(route)
   const expectedTokenIn = encodeEnsoToken(request.tokenIn, request.amountIn)
   const expectedValue = expectedTokenIn.tokenType === ENSO_NATIVE_TOKEN_TYPE ? request.amountIn : 0n
@@ -228,6 +240,7 @@ export function bindEnsoRouteToRequest(
   if (
     !decoded ||
     minAmountOut === undefined ||
+    minAmountOut <= 0n ||
     route.tx.from.toLowerCase() !== request.fromAddress.toLowerCase() ||
     parseBigInt(route.tx.value) !== expectedValue ||
     decoded.tokenIn.tokenType !== expectedTokenIn.tokenType ||
@@ -242,10 +255,6 @@ export function bindEnsoRouteToRequest(
         0
       )
     }
-  }
-
-  if (request.isCrossChain) {
-    return { route }
   }
 
   return {

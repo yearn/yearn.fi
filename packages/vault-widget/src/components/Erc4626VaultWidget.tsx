@@ -17,6 +17,7 @@ export type Erc4626VaultWidgetProps = {
   selectionRevision?: number
   isRetired?: boolean
   isCheckingRetirement?: boolean
+  requireDepositAcknowledgement?: boolean
 }
 
 function Erc4626VaultContent({
@@ -26,16 +27,19 @@ function Erc4626VaultContent({
   onSelectVault,
   isRetired,
   isCheckingRetirement,
+  requireDepositAcknowledgement,
   mode,
   onModeChange
 }: Erc4626VaultWidgetProps & { mode: WidgetActionType; onModeChange: (mode: WidgetActionType) => void }) {
   const runtime = useVaultWidgetRuntime()
   const [riskDialogOpen, setRiskDialogOpen] = useState(false)
   const [depositAccepted, setDepositAccepted] = useState(false)
-  const activeMode = isCheckingRetirement || (isRetired && !depositAccepted) ? WidgetActionType.Withdraw : mode
+  const requiresAcknowledgement = !!address && (isRetired || requireDepositAcknowledgement)
+  const activeMode =
+    isCheckingRetirement || (requiresAcknowledgement && !depositAccepted) ? WidgetActionType.Withdraw : mode
   const changeMode = (next: WidgetActionType) => {
     if (next === WidgetActionType.Deposit && isCheckingRetirement) return
-    if (next === WidgetActionType.Deposit && isRetired) {
+    if (next === WidgetActionType.Deposit && requiresAcknowledgement) {
       setDepositAccepted(false)
       setRiskDialogOpen(true)
       return
@@ -83,6 +87,9 @@ function Erc4626VaultContent({
             </svg>
           )}
         </button>
+        {address && (
+          <p className="break-all border-x border-border bg-surface px-5 pb-4 font-mono text-xs">{address}</p>
+        )}
         <WidgetTabs
           actions={[WidgetActionType.Deposit, WidgetActionType.Withdraw]}
           activeAction={activeMode}
@@ -94,8 +101,11 @@ function Erc4626VaultContent({
           Checking Yearn vault status before enabling deposits…
         </p>
       )}
-      {riskDialogOpen && (
-        <RetiredVaultDisclaimer
+      {riskDialogOpen && address && (
+        <VaultDepositDisclaimer
+          address={address}
+          network={runtime.chains.getChain(chainId)?.name ?? String(chainId)}
+          isRetired={isRetired}
           vaultName={vault?.name}
           onCancel={() => setRiskDialogOpen(false)}
           onAccept={() => {
@@ -193,7 +203,7 @@ export function Erc4626VaultWidget(props: Erc4626VaultWidgetProps) {
   return (
     <VaultWidgetRuntimeProvider value={{ routing: { isEnsoEnabled: () => false }, settings: { autoStake: false } }}>
       <Erc4626VaultContent
-        key={`${props.chainId}:${props.address?.toLowerCase() ?? 'empty'}:${runtime.wallet.address?.toLowerCase() ?? 'disconnected'}:${props.isRetired === true}:${props.selectionRevision ?? 0}`}
+        key={`${props.chainId}:${props.address?.toLowerCase() ?? 'empty'}:${runtime.wallet.address?.toLowerCase() ?? 'disconnected'}:${props.isRetired === true}:${props.requireDepositAcknowledgement === true}:${props.selectionRevision ?? 0}`}
         {...props}
         mode={mode}
         onModeChange={setMode}
@@ -202,11 +212,17 @@ export function Erc4626VaultWidget(props: Erc4626VaultWidgetProps) {
   )
 }
 
-function RetiredVaultDisclaimer({
+function VaultDepositDisclaimer({
+  address,
+  network,
+  isRetired,
   vaultName,
   onAccept,
   onCancel
 }: {
+  address: WidgetAddress
+  network: string
+  isRetired?: boolean
   vaultName?: string
   onAccept: () => void
   onCancel: () => void
@@ -223,18 +239,18 @@ function RetiredVaultDisclaimer({
     <dialog
       ref={dialog}
       onCancel={onCancel}
-      aria-labelledby="retired-vault-title"
-      aria-describedby="retired-vault-description"
+      aria-labelledby="vault-deposit-title"
+      aria-describedby="vault-deposit-description"
       className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-[404px] overflow-y-auto rounded-lg border border-border bg-surface p-0 text-text-primary shadow-xl backdrop:bg-black/50"
     >
       <div className="flex items-center justify-between gap-3 border-b border-border p-4">
-        <h2 id="retired-vault-title" className="text-base font-semibold">
-          This vault is retired
+        <h2 id="vault-deposit-title" className="text-base font-semibold">
+          {isRetired ? 'This vault is retired' : 'Verify the vault before depositing'}
         </h2>
         <button
           type="button"
           onClick={onCancel}
-          aria-label="Close retired vault disclaimer"
+          aria-label="Close vault disclaimer"
           className="rounded-lg p-1 hover:bg-surface-secondary"
         >
           <CloseIcon className="size-5 text-text-secondary" />
@@ -247,9 +263,13 @@ function RetiredVaultDisclaimer({
           if (accepted) onAccept()
         }}
       >
-        <p id="retired-vault-description" className="text-sm leading-relaxed text-text-secondary">
-          {vaultName ?? 'This Yearn vault'} has been retired. New deposits are not recommended. If you choose to
-          deposit, you do so at your own risk.
+        <p id="vault-deposit-description" className="text-sm leading-relaxed text-text-secondary">
+          {isRetired
+            ? `${vaultName ?? 'This Yearn vault'} has been retired. New deposits are not recommended. If you choose to deposit, you do so at your own risk.`
+            : 'This tool opens any ERC-4626 vault. Its name can be set by the contract and does not establish Yearn endorsement. Verify the vault address, network, and underlying token independently.'}
+        </p>
+        <p className="break-all text-sm">
+          {network} <code>{address}</code>
         </p>
         <label className="flex items-start gap-3 text-sm leading-relaxed">
           <input
@@ -258,7 +278,9 @@ function RetiredVaultDisclaimer({
             onChange={(event) => setAccepted(event.target.checked)}
             className="mt-1 shrink-0"
           />
-          I understand this vault is retired and accept the risks of depositing.
+          {isRetired
+            ? 'I understand this vault is retired and accept the risks of depositing.'
+            : 'I verified the vault and accept the risks of depositing.'}
         </label>
         <div className="flex gap-2">
           <button
