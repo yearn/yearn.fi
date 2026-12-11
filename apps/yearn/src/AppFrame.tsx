@@ -13,7 +13,7 @@ export function AppFrame({ children, header }: TAppFrameProps): ReactElement {
 
   return (
     <>
-      <div className={'sticky top-0 z-60 w-full max-md:fixed max-md:inset-x-0'}>
+      <div id="site-header-stack" className={'sticky top-0 z-60 w-full max-md:fixed max-md:inset-x-0'}>
         {showWrappedBanner ? <YearnWrappedHeader>{header}</YearnWrappedHeader> : header}
       </div>
       <div id={'app'} className={cl('mx-auto mb-0 flex', 'max-md:pt-[var(--header-height)]')}>

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { acquireBundleGrowthSlot } from '@/server/holdings/bundleGrowthConcurrency'
 import { json, noContent, POST_CORS_HEADERS, readBoundedBodyText, WALLET_SCOPED_CACHE_CONTROL } from '@/server/http'
 import { MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
 
@@ -37,6 +38,13 @@ export async function POST(request: Request): Promise<Response> {
   if (!process.env.ENVIO_GRAPHQL_URL)
     return json({ error: 'Holdings data is not configured.' }, { status: 503, headers })
   const addresses = [...new Set(parsed.data.addresses.map((address) => address.toLowerCase()))].sort()
+  const releaseSlot = await acquireBundleGrowthSlot()
+  if (!releaseSlot) {
+    return json(
+      { error: 'Bundle growth is busy. Try again shortly.' },
+      { status: 429, headers: { ...headers, 'Retry-After': '5' } }
+    )
+  }
 
   try {
     const { getHoldingsBundleGrowth } = await import('@/server/lib/holdings/services/pnlSimple')
@@ -44,5 +52,7 @@ export async function POST(request: Request): Promise<Response> {
     return json({ addresses, ...(await getHoldingsBundleGrowth(addresses, timeframe, vault)) }, { headers })
   } catch {
     return json({ error: 'Unable to load bundle growth right now.' }, { status: 502, headers })
+  } finally {
+    await releaseSlot()
   }
 }
