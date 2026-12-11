@@ -1,78 +1,41 @@
-import type { TGovernancePosition } from '@pages/portfolio/governance/types'
+import { hasClaimableRewardNotification } from '@pages/portfolio/claimRewards.helpers'
 import { useGovernancePositions } from '@pages/portfolio/governance/useGovernancePositions'
 import { normalizeSymbol } from '@pages/portfolio/hooks/getEligibleVaults'
+import { filterVisiblePortfolioHoldings } from '@pages/portfolio/hooks/portfolioVisibility'
+import {
+  buildPortfolioVaultLookup,
+  getChainAddressKey,
+  hasYvUsdPortfolioHoldings,
+  resolveYvUsdFollowOnSuggestionVault
+} from '@pages/portfolio/hooks/usePortfolioModel.helpers'
 import { useTokenSuggestions } from '@pages/portfolio/hooks/useTokenSuggestions'
 import { useVaultSuggestions } from '@pages/portfolio/hooks/useVaultSuggestions'
-import type { TYcrvPosition } from '@pages/portfolio/ycrv/types'
 import { useYcrvPosition } from '@pages/portfolio/ycrv/useYcrvPosition'
 import { KATANA_CHAIN_ID } from '@pages/vaults/constants/addresses'
 import { useAppSettings } from '@pages/vaults/contexts/useAppSettings'
 import {
-  getVaultAddress,
   getVaultChainID,
   getVaultInfo,
   getVaultMigration,
-  getVaultName,
-  getVaultTVL,
   type TKongVault,
   type TKongVaultInput
 } from '@pages/vaults/domain/kongVaultSelectors'
-import { type TPossibleSortBy, useSortVaults } from '@pages/vaults/hooks/useSortVaults'
-import { useYvUsdCharts } from '@pages/vaults/hooks/useYvUsdCharts'
+import { useSortVaults } from '@pages/vaults/hooks/useSortVaults'
 import { useYvUsdVaults } from '@pages/vaults/hooks/useYvUsdVaults'
 import { usePersistedShowHiddenVaults } from '@pages/vaults/hooks/vaultsFiltersStorage'
-import { deriveListKind, isAllocatorVaultOverride } from '@pages/vaults/utils/vaultListFacets'
+import { deriveListKind } from '@pages/vaults/utils/vaultListFacets'
 import {
-  getYvUsdPositionApyBreakdown,
   getYvUsdPositionValues,
   isYvUsdAddress,
   isYvUsdVault,
-  type TYvUsdPositionApyBreakdown,
   YVUSD_LOCKED_ADDRESS,
   YVUSD_UNLOCKED_ADDRESS
 } from '@pages/vaults/utils/yvUsd'
 import { useWalletHoldings, useWalletStatus, useWalletTokens } from '@shared/contexts/useWallet'
-import { useWalletVaultTotals } from '@shared/contexts/useWalletVaultTotals'
 import { useWeb3 } from '@shared/contexts/useWeb3'
 import { useYearn } from '@shared/contexts/useYearn'
-import { getVaultKey, isV3Vault, type TVaultFlags } from '@shared/hooks/useVaultFilterUtils'
-import { useYearnSpotPrices } from '@shared/hooks/useYearnSpotPrices'
-import type { TSortDirection } from '@shared/types'
-import { toAddress } from '@shared/utils'
-import { ETH_TOKEN_ADDRESS } from '@shared/utils/constants'
-import { numberSort, stringSort } from '@shared/utils/helpers'
-import { calculateVaultEstimatedAPY, calculateVaultHistoricalAPY } from '@shared/utils/vaultApy'
-import { useCallback, useMemo, useState } from 'react'
-import { hasClaimableRewardNotification } from '../claimRewards.helpers'
-import type { TPortfolioLiveBalanceSnapshot } from '../types/api'
-import { filterVisiblePortfolioHoldings } from './portfolioVisibility'
-import {
-  buildPortfolioVaultLookup,
-  getChainAddressKey,
-  getLatestYvUsdHistoricalApyValue,
-  getPortfolioVaultFlags,
-  hasYvUsdPortfolioHoldings,
-  resolveYvUsdFollowOnSuggestionVault
-} from './usePortfolioModel.helpers'
-
-type THoldingsRow =
-  | {
-      type: 'vault'
-      key: string
-      vault: TKongVaultInput
-      hrefOverride?: string
-      yvUsdPositionApy?: TYvUsdPositionApyBreakdown
-    }
-  | {
-      type: 'governance'
-      key: string
-      position: TGovernancePosition
-    }
-  | {
-      type: 'ycrv'
-      key: string
-      position: TYcrvPosition
-    }
+import { getVaultKey } from '@shared/hooks/useVaultFilterUtils'
+import { useCallback, useMemo } from 'react'
 
 export type TSuggestedItem =
   | {
@@ -92,35 +55,15 @@ export type TPortfolioBlendedMetrics = {
   estimatedAnnualReturn: number | null
 }
 
-export type TPortfolioSortBy = TPossibleSortBy | 'growth'
-
 export type TPortfolioModel = {
-  blendedMetrics: TPortfolioBlendedMetrics
   hasClaimableRewards: boolean
   hasHoldings: boolean
-  holdingsRows: THoldingsRow[]
   isActive: boolean
   isHoldingsLoading: boolean
-  isSearchingBalances: boolean
-  hasKatanaHoldings: boolean
   openLoginModal: () => void
-  sortBy: TPortfolioSortBy
-  sortDirection: TSortDirection
   suggestedRows: TSuggestedItem[]
-  liveBalanceSnapshot: TPortfolioLiveBalanceSnapshot | null
-  totalPortfolioValue: number
-  vaultFlags: Record<string, TVaultFlags>
-  setSortBy: TSortStateSetter<TPortfolioSortBy>
-  setSortDirection: TSortStateSetter<TSortDirection>
 }
 
-type TSortStateSetter<T> = (value: T | ((previous: T) => T)) => void
-type TYvUsdPortfolioPosition = {
-  currentApyBreakdown: TYvUsdPositionApyBreakdown
-  blendedHistoricalApy: number | null
-  combinedValue: number
-  hasHoldings: boolean
-}
 type TStablecoinHoldingMatch = { symbol: string; chainID: number } | null
 
 const STABLECOIN_SUGGESTION_SYMBOLS = new Set([
@@ -145,17 +88,6 @@ const STABLECOIN_SUGGESTION_SYMBOLS = new Set([
   'USDT',
   'USD0'
 ])
-
-function isPortfolioV3Vault(vault: TKongVaultInput): boolean {
-  return isV3Vault(vault, isAllocatorVaultOverride(vault))
-}
-
-function getPortfolioRowHref(vault: TKongVaultInput): string | undefined {
-  if (isPortfolioV3Vault(vault)) {
-    return undefined
-  }
-  return `/vaults/${getVaultChainID(vault)}/${toAddress(getVaultAddress(vault))}`
-}
 
 function getStablecoinHoldingMatch(balances: ReturnType<typeof useWalletTokens>['balances']): TStablecoinHoldingMatch {
   return (
@@ -183,44 +115,24 @@ export function usePortfolioModel(): TPortfolioModel {
   const { getToken, getBalance, balances } = useWalletTokens()
   const { getVaultHoldingsUsd } = useWalletHoldings()
   const { isLoading: isWalletLoading, hasCompletedBalanceLoad } = useWalletStatus()
-  const { totalValue: vaultTotalPortfolioValue } = useWalletVaultTotals()
   const { isActive, openLoginModal, isUserConnecting, isIdentityLoading } = useWeb3()
   const { vaults, allVaults, isLoadingVaultList } = useYearn()
-  const { getPrice } = useYearnSpotPrices([{ address: ETH_TOKEN_ADDRESS, chainID: 1 }])
   const { listVault: yvUsdVault, unlockedVault: yvUsdUnlockedVault, lockedVault: yvUsdLockedVault } = useYvUsdVaults()
-  const { apyData: yvUsdHistoricalApyData } = useYvUsdCharts()
   const { shouldHideDust } = useAppSettings()
   const showHiddenVaults = usePersistedShowHiddenVaults()
-  const [sortBy, setSortBy] = useState<TPortfolioSortBy>('deposited')
-  const [sortDirection, setSortDirection] = useState<TSortDirection>('desc')
   const governancePositions = useGovernancePositions(isActive)
   const ycrvPosition = useYcrvPosition(isActive)
 
-  const yvUsdPosition = useMemo<TYvUsdPortfolioPosition>(() => {
-    const { unlockedValue, lockedValue, combinedValue, hasHoldings } = getYvUsdPositionValues({
-      unlockedVault: yvUsdUnlockedVault,
-      lockedVault: yvUsdLockedVault,
-      getToken,
-      getBalance
-    })
-
-    return {
-      currentApyBreakdown: getYvUsdPositionApyBreakdown({
-        unlockedValue,
-        lockedValue,
-        unlockedApy: yvUsdUnlockedVault ? calculateVaultEstimatedAPY(yvUsdUnlockedVault) || null : null,
-        lockedApy: yvUsdLockedVault ? calculateVaultEstimatedAPY(yvUsdLockedVault) || null : null
+  const yvUsdPosition = useMemo(
+    () =>
+      getYvUsdPositionValues({
+        unlockedVault: yvUsdUnlockedVault,
+        lockedVault: yvUsdLockedVault,
+        getToken,
+        getBalance
       }),
-      blendedHistoricalApy: getYvUsdPositionApyBreakdown({
-        unlockedValue,
-        lockedValue,
-        unlockedApy: getLatestYvUsdHistoricalApyValue(yvUsdHistoricalApyData, 'unlocked'),
-        lockedApy: getLatestYvUsdHistoricalApyValue(yvUsdHistoricalApyData, 'locked')
-      }).blendedApy,
-      combinedValue,
-      hasHoldings
-    }
-  }, [getBalance, getToken, yvUsdHistoricalApyData, yvUsdLockedVault, yvUsdUnlockedVault])
+    [getBalance, getToken, yvUsdLockedVault, yvUsdUnlockedVault]
+  )
 
   const vaultLookup = useMemo(() => buildPortfolioVaultLookup(allVaults), [allVaults])
 
@@ -264,38 +176,9 @@ export function usePortfolioModel(): TPortfolioModel {
     return result
   }, [balances, vaultLookup, yvUsdPosition.hasHoldings, yvUsdVault])
 
-  const getVaultEstimatedAPY = useCallback(
-    (vault: (typeof holdingsVaults)[number]): number | null => {
-      if (isYvUsdVault(vault)) {
-        return yvUsdPosition.currentApyBreakdown.blendedApy
-      }
-
-      const apy = calculateVaultEstimatedAPY(vault)
-      const hasHistoricalNet = 'performance' in vault && Boolean(vault.performance?.historical?.net)
-      return apy === 0 && !hasHistoricalNet ? null : apy
-    },
-    [yvUsdPosition.currentApyBreakdown.blendedApy]
-  )
-
-  const getVaultHistoricalAPY = useCallback(
-    (vault: (typeof holdingsVaults)[number]): number | null => {
-      if (isYvUsdVault(vault)) {
-        return yvUsdPosition.blendedHistoricalApy
-      }
-
-      return calculateVaultHistoricalAPY(vault)
-    },
-    [yvUsdPosition.blendedHistoricalApy]
-  )
-
   const getVaultValue = useCallback(
-    (vault: (typeof holdingsVaults)[number]): number => {
-      if (isYvUsdVault(vault)) {
-        return yvUsdPosition.combinedValue
-      }
-
-      return getVaultHoldingsUsd(vault)
-    },
+    (vault: TKongVaultInput): number =>
+      isYvUsdVault(vault) ? yvUsdPosition.combinedValue : getVaultHoldingsUsd(vault),
     [getVaultHoldingsUsd, yvUsdPosition.combinedValue]
   )
 
@@ -307,17 +190,6 @@ export function usePortfolioModel(): TPortfolioModel {
       }),
     [getVaultValue, holdingsVaults, shouldHideDust, showHiddenVaults]
   )
-
-  const vaultFlags = useMemo(() => {
-    const flags: Record<string, TVaultFlags> = {}
-
-    visibleHoldingsVaults.forEach((vault) => {
-      const key = getVaultKey(vault)
-      flags[key] = getPortfolioVaultFlags(vault)
-    })
-
-    return flags
-  }, [visibleHoldingsVaults])
 
   const isSearchingBalances =
     (isActive || isUserConnecting) && (isWalletLoading || isUserConnecting || isIdentityLoading)
@@ -345,12 +217,9 @@ export function usePortfolioModel(): TPortfolioModel {
     [vaults]
   )
 
-  const sortedHoldings = useSortVaults(visibleHoldingsVaults, sortBy === 'growth' ? 'none' : sortBy, sortDirection, {
-    yvUsdApyOverride: yvUsdPosition.currentApyBreakdown.blendedApy
-  })
   const sortedCandidates = useSortVaults(suggestedVaultCandidates, 'tvl', 'desc')
 
-  const holdingsKeySet = useMemo(() => new Set(sortedHoldings.map((vault) => getVaultKey(vault))), [sortedHoldings])
+  const holdingsKeySet = useMemo(() => new Set(visibleHoldingsVaults.map(getVaultKey)), [visibleHoldingsVaults])
 
   const genericVaults = useMemo(
     () => sortedCandidates.filter((vault) => !holdingsKeySet.has(getVaultKey(vault))).slice(0, 4),
@@ -361,59 +230,6 @@ export function usePortfolioModel(): TPortfolioModel {
 
   const tokenSuggestions = useTokenSuggestions(holdingsKeySet)
   const { suggestions: vaultSuggestions } = useVaultSuggestions(holdingsKeySet)
-
-  const holdingsRows = useMemo((): THoldingsRow[] => {
-    const vaultRows: THoldingsRow[] = sortedHoldings.map((vault) => ({
-      type: 'vault',
-      key: getVaultKey(vault),
-      vault,
-      hrefOverride: getPortfolioRowHref(vault),
-      yvUsdPositionApy: isYvUsdVault(vault) ? yvUsdPosition.currentApyBreakdown : undefined
-    }))
-    const governanceRows: THoldingsRow[] = governancePositions.positions.map((position) => ({
-      type: 'governance',
-      key: position.id,
-      position
-    }))
-    const ycrvRows: THoldingsRow[] = ycrvPosition.position
-      ? [{ type: 'ycrv', key: ycrvPosition.position.id, position: ycrvPosition.position }]
-      : []
-    const rows = [...vaultRows, ...governanceRows, ...ycrvRows]
-
-    if (sortDirection === '') {
-      return rows
-    }
-
-    const getDeposited = (row: THoldingsRow): number =>
-      row.type === 'vault' ? getVaultValue(row.vault) : row.position.valueUsd
-    const getEstimatedApy = (row: THoldingsRow): number =>
-      row.type === 'vault' ? (getVaultEstimatedAPY(row.vault) ?? 0) : (row.position.apy ?? 0)
-    const getName = (row: THoldingsRow): string => (row.type === 'vault' ? getVaultName(row.vault) : row.position.name)
-    const getTvl = (row: THoldingsRow): number =>
-      row.type === 'vault' ? (getVaultTVL(row.vault).tvl ?? 0) : row.position.tvlUsd
-
-    switch (sortBy) {
-      case 'deposited':
-        return rows.toSorted((a, b) => numberSort({ a: getDeposited(a), b: getDeposited(b), sortDirection }))
-      case 'estAPY':
-        return rows.toSorted((a, b) => numberSort({ a: getEstimatedApy(a), b: getEstimatedApy(b), sortDirection }))
-      case 'name':
-        return rows.toSorted((a, b) => stringSort({ a: getName(a), b: getName(b), sortDirection }))
-      case 'tvl':
-        return rows.toSorted((a, b) => numberSort({ a: getTvl(a), b: getTvl(b), sortDirection }))
-      default:
-        return rows
-    }
-  }, [
-    getVaultEstimatedAPY,
-    getVaultValue,
-    governancePositions.positions,
-    sortBy,
-    sortDirection,
-    sortedHoldings,
-    ycrvPosition.position,
-    yvUsdPosition.currentApyBreakdown
-  ])
 
   const suggestedRows = useMemo((): TSuggestedItem[] => {
     const yvUsdSuggestedVaultKey = yvUsdSuggestedVault ? getVaultKey(yvUsdSuggestedVault) : null
@@ -497,93 +313,15 @@ export function usePortfolioModel(): TPortfolioModel {
     stablecoinHoldingMatch
   ])
 
-  const hasHoldings = holdingsRows.length > 0
-  const hasKatanaHoldings = useMemo(
-    () => sortedHoldings.some((vault) => getVaultChainID(vault) === KATANA_CHAIN_ID),
-    [sortedHoldings]
-  )
-  const ethPrice = getPrice({ address: ETH_TOKEN_ADDRESS, chainID: 1 }).normalized
-  const totalPortfolioValue = vaultTotalPortfolioValue
-
-  const liveBalanceSnapshot = useMemo<TPortfolioLiveBalanceSnapshot | null>(() => {
-    if (isHoldingsLoading || !Number.isFinite(vaultTotalPortfolioValue)) {
-      return null
-    }
-
-    const totalEth = Number.isFinite(ethPrice) && ethPrice > 0 ? vaultTotalPortfolioValue / ethPrice : null
-    const date = new Date().toISOString().slice(0, 10)
-    const vaultValues = sortedHoldings
-      .map((vault) => ({
-        key: getVaultKey(vault),
-        chainId: getVaultChainID(vault),
-        vaultAddress: toAddress(getVaultAddress(vault)),
-        usdValue: getVaultValue(vault)
-      }))
-      .filter((vault) => Number.isFinite(vault.usdValue))
-
-    return {
-      date,
-      totalUsd: vaultTotalPortfolioValue,
-      totalEth,
-      vaults: vaultValues
-    }
-  }, [ethPrice, getVaultValue, isHoldingsLoading, sortedHoldings, vaultTotalPortfolioValue])
-
-  const blendedMetrics = useMemo(() => {
-    const isFiniteNumber = (v: number | null): v is number => v !== null && Number.isFinite(v)
-
-    const vaultMetrics = sortedHoldings.reduce(
-      (acc, vault) => {
-        const value = getVaultValue(vault)
-        if (!Number.isFinite(value) || value <= 0) return acc
-
-        const estimatedAPY = getVaultEstimatedAPY(vault)
-        const historicalAPY = getVaultHistoricalAPY(vault)
-
-        return {
-          totalValue: acc.totalValue + value,
-          weightedCurrent: acc.weightedCurrent + (isFiniteNumber(estimatedAPY) ? value * estimatedAPY : 0),
-          weightedHistorical: acc.weightedHistorical + (isFiniteNumber(historicalAPY) ? value * historicalAPY : 0),
-          hasCurrent: acc.hasCurrent || isFiniteNumber(estimatedAPY),
-          hasHistorical: acc.hasHistorical || isFiniteNumber(historicalAPY)
-        }
-      },
-      { totalValue: 0, weightedCurrent: 0, weightedHistorical: 0, hasCurrent: false, hasHistorical: false }
-    )
-
-    const blendedCurrentAPY =
-      vaultMetrics.totalValue > 0 && vaultMetrics.hasCurrent
-        ? (vaultMetrics.weightedCurrent / vaultMetrics.totalValue) * 100
-        : null
-    const blendedHistoricalAPY =
-      vaultMetrics.totalValue > 0 && vaultMetrics.hasHistorical
-        ? (vaultMetrics.weightedHistorical / vaultMetrics.totalValue) * 100
-        : null
-    const estimatedAnnualReturn =
-      vaultMetrics.totalValue > 0 && vaultMetrics.hasCurrent ? vaultMetrics.weightedCurrent : null
-
-    return { blendedCurrentAPY, blendedHistoricalAPY, estimatedAnnualReturn }
-  }, [getVaultEstimatedAPY, getVaultHistoricalAPY, getVaultValue, sortedHoldings])
-
   return {
-    blendedMetrics,
     hasClaimableRewards: hasClaimableRewardNotification(
       (governancePositions.governanceReward?.usdValue ?? 0) + (ycrvPosition.reward?.usdValue ?? 0)
     ),
-    hasHoldings,
-    holdingsRows,
+    hasHoldings:
+      visibleHoldingsVaults.length > 0 || governancePositions.positions.length > 0 || Boolean(ycrvPosition.position),
     isActive,
     isHoldingsLoading,
-    isSearchingBalances,
-    hasKatanaHoldings,
     openLoginModal,
-    sortBy,
-    sortDirection,
-    suggestedRows,
-    liveBalanceSnapshot,
-    totalPortfolioValue,
-    vaultFlags,
-    setSortBy,
-    setSortDirection
+    suggestedRows
   }
 }

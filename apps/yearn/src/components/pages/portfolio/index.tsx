@@ -10,30 +10,17 @@ import {
 import { usePlausible } from '@hooks/usePlausible'
 import { mergeChainMerkleData } from '@pages/portfolio/claimRewards.helpers'
 import { EmptySectionCard } from '@pages/portfolio/components/EmptySectionCard'
-import { GovernancePositionRow } from '@pages/portfolio/components/GovernancePositionRow'
 import { GovernanceRewardRow } from '@pages/portfolio/components/GovernanceRewardRow'
 import { PortfolioSelectionDropdown } from '@pages/portfolio/components/PortfolioDropdown'
-import { PortfolioHeaderSection } from '@pages/portfolio/components/PortfolioHeaderSection'
-import { PortfolioHistoryChart, PortfolioHistoryChartControls } from '@pages/portfolio/components/PortfolioHistoryChart'
-import { PortfolioOverview } from '@pages/portfolio/components/PortfolioOverview'
 import { PortfolioWalletDialog } from '@pages/portfolio/components/PortfolioWalletEditor'
 import { PortfolioWalletLabel, usePortfolioWalletName } from '@pages/portfolio/components/PortfolioWalletLabel'
-import { ProtocolPositionRow } from '@pages/portfolio/components/ProtocolPositionRow'
 import { SavedWalletPortfolio } from '@pages/portfolio/components/SavedWalletPortfolio'
 import { YcrvRewardRow } from '@pages/portfolio/components/YcrvRewardRow'
 import { GOVERNANCE_CHAIN_ID } from '@pages/portfolio/governance/constants'
 import type { TGovernanceReward } from '@pages/portfolio/governance/types'
 import { useGovernancePositions } from '@pages/portfolio/governance/useGovernancePositions'
 import { usePortfolioEntryRefresh } from '@pages/portfolio/hooks/usePortfolioEntryRefresh'
-import {
-  shouldLoadPortfolioHistory,
-  usePortfolioHistoryCoordinator
-} from '@pages/portfolio/hooks/usePortfolioHistoryCoordinator'
-import {
-  type TPortfolioModel,
-  type TPortfolioSortBy,
-  usePortfolioModel
-} from '@pages/portfolio/hooks/usePortfolioModel'
+import { type TPortfolioModel, usePortfolioModel } from '@pages/portfolio/hooks/usePortfolioModel'
 import { useVaultWithStakingRewards } from '@pages/portfolio/hooks/useVaultWithStakingRewards'
 import {
   findBundleBySnapshot,
@@ -50,8 +37,6 @@ import type { TYcrvReward } from '@pages/portfolio/ycrv/types'
 import { useYcrvPosition } from '@pages/portfolio/ycrv/useYcrvPosition'
 import { type TVaultsChainButton, VaultsChainSelector } from '@pages/vaults/components/filters/VaultsChainSelector'
 import { VaultsListChip } from '@pages/vaults/components/list/VaultsListChip'
-import { VaultsListHead } from '@pages/vaults/components/list/VaultsListHead'
-import { VaultsListRow } from '@pages/vaults/components/list/VaultsListRow'
 import { VirtualizedVaultsList } from '@pages/vaults/components/list/VirtualizedVaultsList'
 import { SuggestedVaultCard } from '@pages/vaults/components/SuggestedVaultCard'
 import { MerkleRewardRow } from '@pages/vaults/components/widget/rewards/MerkleRewardRow'
@@ -103,7 +88,6 @@ import { IconStake } from '@shared/icons/IconStake'
 import { IconUnstake } from '@shared/icons/IconUnstake'
 import { IconWithdraw } from '@shared/icons/IconWithdraw'
 import { LogoYearn } from '@shared/icons/LogoYearn'
-import type { TSortDirection } from '@shared/types'
 import { cl, isZeroAddress, SUPPORTED_NETWORKS, toAddress, toNormalizedValue, truncateHex } from '@shared/utils'
 import { formatUSD } from '@shared/utils/format'
 import { copyToClipboard } from '@shared/utils/helpers'
@@ -128,27 +112,12 @@ import {
   isZapNotification,
   toLocalActivityEntry
 } from './activity.helpers'
-import type {
-  TGrowthDisplayMode,
-  TPortfolioHistoryChartTab,
-  TPortfolioHistoryChartTimeframe
-} from './components/PortfolioHistoryChart'
 import {
   getReceiptValidatedLocalActivityNotifications,
   useLocalActivityReceiptStatuses
 } from './hooks/useLocalActivityReceiptStatuses'
 import { usePortfolioActivity } from './hooks/usePortfolioActivity'
-import {
-  comparePortfolioGrowthVaults,
-  type TMappedPortfolioGrowthVault,
-  toPortfolioGrowthDisplay
-} from './hooks/usePortfolioGrowth'
-import type {
-  TPortfolioActivityEntry,
-  TPortfolioActivityTypeFilter,
-  TPortfolioHistoryDenomination,
-  TPortfolioHistoryTimeframe
-} from './types/api'
+import type { TPortfolioActivityEntry, TPortfolioActivityTypeFilter } from './types/api'
 
 const headingTooltipClassName =
   'rounded-lg border border-border bg-surface-secondary px-2 py-1 text-xs text-text-primary'
@@ -160,24 +129,6 @@ const PORTFOLIO_TABS = [
 ] as const
 
 type TPortfolioTabKey = (typeof PORTFOLIO_TABS)[number]['key']
-
-type TPortfolioHoldingsProps = Pick<
-  TPortfolioModel,
-  | 'hasHoldings'
-  | 'holdingsRows'
-  | 'isActive'
-  | 'isHoldingsLoading'
-  | 'openLoginModal'
-  | 'sortBy'
-  | 'sortDirection'
-  | 'setSortBy'
-  | 'setSortDirection'
-  | 'vaultFlags'
-> & {
-  growthVaultsByKey: ReadonlyMap<string, TMappedPortfolioGrowthVault>
-  isGrowthLoading: boolean
-  viewWalletsAction: ReactElement
-}
 
 type TPortfolioSuggestedProps = Pick<TPortfolioModel, 'hasHoldings' | 'isActive' | 'suggestedRows'>
 
@@ -2918,210 +2869,6 @@ function SavedWalletRewards({
   )
 }
 
-function PortfolioHoldingsSection({
-  growthVaultsByKey,
-  hasHoldings,
-  holdingsRows,
-  isActive,
-  isGrowthLoading,
-  isHoldingsLoading,
-  openLoginModal,
-  sortBy,
-  sortDirection,
-  setSortBy,
-  setSortDirection,
-  vaultFlags,
-  viewWalletsAction
-}: TPortfolioHoldingsProps): ReactElement {
-  const unsortedVaultRows = holdingsRows.filter((row) => row.type === 'vault')
-  const vaultRows =
-    sortBy === 'growth'
-      ? unsortedVaultRows.toSorted((left, right) =>
-          comparePortfolioGrowthVaults(growthVaultsByKey.get(left.key), growthVaultsByKey.get(right.key), sortDirection)
-        )
-      : unsortedVaultRows
-  const otherPositionRows = holdingsRows.filter((row) => row.type !== 'vault')
-
-  function handleSort(newSortBy: string, newDirection: TSortDirection): void {
-    setSortBy(newSortBy as TPortfolioSortBy)
-    setSortDirection(newDirection)
-  }
-
-  function renderHoldingsTable({
-    description,
-    nameLabel,
-    rows,
-    showGrowthColumn = false,
-    title
-  }: {
-    description?: string
-    nameLabel: string
-    rows: typeof holdingsRows
-    showGrowthColumn?: boolean
-    title: string
-  }): ReactElement | null {
-    if (rows.length === 0) return null
-
-    const metricColumnSpan = showGrowthColumn ? 'col-span-3' : 'col-span-4'
-
-    return (
-      <section className="flex flex-col gap-2">
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
-          {description ? <p className="text-sm text-text-secondary">{description}</p> : null}
-        </div>
-        <div className="rounded-lg">
-          <div className="flex flex-col">
-            <div
-              className="relative md:sticky md:z-30"
-              style={{
-                top: 'calc(var(--header-height) + var(--portfolio-breadcrumbs-height) + var(--portfolio-tabs-height))'
-              }}
-            >
-              <div aria-hidden={true} className="pointer-events-none absolute inset-0 z-0 bg-app" />
-              <VaultsListHead
-                sortBy={sortBy}
-                sortDirection={sortDirection}
-                onSort={handleSort}
-                wrapperClassName="relative z-10 rounded-t-lg border border-border bg-surface-secondary"
-                containerClassName="relative z-10 rounded-t-lg bg-surface-secondary"
-                leftColumnClassName={showGrowthColumn ? 'col-span-9' : undefined}
-                rightColumnClassName={showGrowthColumn ? 'col-span-15' : undefined}
-                items={[
-                  {
-                    type: 'sort',
-                    label: nameLabel,
-                    value: 'vault',
-                    sortable: false,
-                    className: 'col-span-12'
-                  },
-                  {
-                    type: 'sort',
-                    label: 'Est. APY',
-                    value: 'estAPY',
-                    sortable: true,
-                    className: metricColumnSpan
-                  },
-                  {
-                    type: 'sort',
-                    label: 'TVL',
-                    value: 'tvl',
-                    sortable: true,
-                    className: metricColumnSpan
-                  },
-                  ...(showGrowthColumn
-                    ? [
-                        {
-                          type: 'sort' as const,
-                          label: 'Growth',
-                          value: 'growth',
-                          sortable: true,
-                          className: metricColumnSpan
-                        }
-                      ]
-                    : []),
-                  {
-                    type: 'sort',
-                    label: 'Your Holdings',
-                    value: 'deposited',
-                    sortable: true,
-                    className: `${metricColumnSpan} justify-end`
-                  }
-                ]}
-              />
-            </div>
-            <div className="overflow-hidden rounded-lg border-x border-b border-border md:rounded-t-none">
-              <div className="flex flex-col gap-px bg-border">
-                {rows.map((row) =>
-                  row.type === 'vault' ? (
-                    <VaultsListRow
-                      key={row.key}
-                      currentVault={row.vault}
-                      flags={vaultFlags[row.key]}
-                      hrefOverride={row.hrefOverride}
-                      isPortfolioGrowthLoading={isGrowthLoading}
-                      portfolioGrowth={toPortfolioGrowthDisplay(growthVaultsByKey.get(row.key))}
-                      yvUsdPositionApy={row.yvUsdPositionApy}
-                      showBoostDetails={false}
-                      activeProductType="all"
-                      showStrategies
-                      showAllocatorChip={false}
-                      showProductTypeChipOverride={true}
-                      showHoldingsChipOverride={false}
-                      mobileSecondaryMetric="holdings"
-                      expandedChartVariant="portfolio-user-tvl-overlay"
-                      clickEventName={PLAUSIBLE_EVENTS.VAULT_CLICK_PORTFOLIO_LIST_ROW}
-                    />
-                  ) : row.type === 'governance' ? (
-                    <GovernancePositionRow key={row.key} position={row.position} />
-                  ) : (
-                    <ProtocolPositionRow key={row.key} position={row.position} />
-                  )
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    )
-  }
-
-  function renderHoldingsContent(): ReactElement {
-    if (isHoldingsLoading) {
-      return (
-        <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-sm text-text-secondary sm:px-6 sm:py-16">
-          <YearnLogoSpinner className="size-12" logoClassName="size-8" />
-          <span>{'Searching for portfolio balances...'}</span>
-        </div>
-      )
-    }
-    if (!hasHoldings) {
-      return (
-        <EmptySectionCard
-          title="No portfolio positions yet"
-          description="Deposit into a Yearn vault, stake YFI, or stake yCRV to see it here."
-          ctaLabel="Explore Vaults"
-          ctaClassName="yearn--button--nextgen min-h-[44px] px-6"
-          href="/vaults"
-        />
-      )
-    }
-    return (
-      <div className="flex flex-col gap-6">
-        {renderHoldingsTable({
-          nameLabel: 'Vault Name',
-          rows: vaultRows,
-          showGrowthColumn: true,
-          title: 'Vaults'
-        })}
-        {renderHoldingsTable({
-          description: 'Balances not included in charts and totals above',
-          nameLabel: 'Position',
-          rows: otherPositionRows,
-          title: 'Other Positions'
-        })}
-      </div>
-    )
-  }
-
-  return (
-    <section className="flex flex-col gap-2">
-      {!isActive ? (
-        <div className="flex flex-col gap-2">
-          <EmptySectionCard
-            title="Connect a wallet or view wallets"
-            ctaLabel="Connect wallet"
-            onClick={openLoginModal}
-            secondaryAction={viewWalletsAction}
-          />
-        </div>
-      ) : (
-        renderHoldingsContent()
-      )}
-    </section>
-  )
-}
-
 function PortfolioPositionsLoadingState(): ReactElement {
   return (
     <section className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface px-4 py-12 text-sm text-text-secondary sm:px-6 sm:py-16">
@@ -3233,12 +2980,6 @@ function PortfolioPage(): ReactElement {
   const [shareError, setShareError] = useState(false)
   const [sharedBundle, setSharedBundle] = useState<TBundleSnapshot | null>(null)
   const trackEvent = usePlausible()
-  const [historyDenomination, setHistoryDenomination] = useState<TPortfolioHistoryDenomination>('usd')
-  const [historyTimeframe, setHistoryTimeframe] = useState<TPortfolioHistoryChartTimeframe>('1y')
-  const [historyChartTab, setHistoryChartTab] = useState<TPortfolioHistoryChartTab>('balance')
-  const [historyGrowthDisplayModeOverride, setHistoryGrowthDisplayModeOverride] = useState<TGrowthDisplayMode | null>(
-    null
-  )
   const searchParams = useSearchParams()
   const requestedBundle = searchParams.get('bundle')
   const requestedWallet = searchParams.get('wallet')
@@ -3262,6 +3003,10 @@ function PortfolioPage(): ReactElement {
   const savedWallets = useMemo(
     () => (activeWallet ? [activeWallet.wallet] : activeBundle?.wallets),
     [activeWallet, activeBundle]
+  )
+  const positionWallets = useMemo(
+    () => (isViewingWallets ? savedWallets : connected ? [connected] : undefined),
+    [connected, isViewingWallets, savedWallets]
   )
   const showWalletManagerInHeader = isViewingWallets ? Boolean(savedWallets?.length) : Boolean(connected)
   const portfolioSelection = activeWallet
@@ -3297,7 +3042,6 @@ function PortfolioPage(): ReactElement {
   const varsRef = useRef<HTMLDivElement>(null)
   const breadcrumbsRef = useRef<HTMLDivElement>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
-  const historyFetchTimeframe: TPortfolioHistoryTimeframe = historyTimeframe === 'all' ? 'all' : '1y'
   const { onRefresh } = useWalletActions()
 
   usePortfolioEntryRefresh({ isActive: model.isActive && !isViewingWallets, onRefresh })
@@ -3463,61 +3207,6 @@ function PortfolioPage(): ReactElement {
     }
     return 'positions'
   }, [searchParams])
-  const shouldLoadPositionsHistory = shouldLoadPortfolioHistory({
-    isActive: model.isActive && !isViewingWallets,
-    isPositionsTab: activeTab === 'positions'
-  })
-  const portfolioHistory = usePortfolioHistoryCoordinator(
-    historyDenomination,
-    historyFetchTimeframe,
-    shouldLoadPositionsHistory,
-    model.liveBalanceSnapshot
-  )
-  const {
-    data: historyData,
-    denomination: resolvedHistoryDenomination,
-    isLoading: historyLoading,
-    progress: historyProgress,
-    error: historyError,
-    isEmpty: historyEmpty
-  } = portfolioHistory.balance
-  const {
-    data: protocolReturnHistoryData,
-    summary: protocolReturnHistorySummary,
-    familySeries: protocolReturnHistoryFamilySeries,
-    isLoading: protocolReturnHistoryLoading,
-    progress: protocolReturnHistoryProgress,
-    error: protocolReturnHistoryError,
-    isEmpty: protocolReturnHistoryEmpty
-  } = portfolioHistory.protocolReturn
-  const annualizedProtocolReturnPct = protocolReturnHistoryData?.at(-1)?.annualizedProtocolReturnPct
-  const hasProtocolReturnSnapshot = protocolReturnHistoryData !== null
-  const resolvedGrowthDisplayMode =
-    historyGrowthDisplayModeOverride ?? protocolReturnHistorySummary?.recommendedGrowthDisplay ?? 'index'
-  const historyChartProgress = historyChartTab === 'balance' ? historyProgress : protocolReturnHistoryProgress
-  const historyChartElement = (
-    <PortfolioHistoryChart
-      balanceData={historyData}
-      protocolReturnData={protocolReturnHistoryData}
-      protocolReturnSummary={protocolReturnHistorySummary}
-      protocolReturnFamilySeries={protocolReturnHistoryFamilySeries}
-      denomination={resolvedHistoryDenomination}
-      timeframe={historyTimeframe}
-      activeTab={historyChartTab}
-      growthDisplayModeOverride={historyGrowthDisplayModeOverride}
-      onGrowthDisplayModeOverrideChange={setHistoryGrowthDisplayModeOverride}
-      balanceIsLoading={model.isHoldingsLoading || historyLoading}
-      balanceIsEmpty={historyEmpty}
-      balanceError={historyError}
-      protocolReturnIsLoading={model.isHoldingsLoading || protocolReturnHistoryLoading}
-      protocolReturnIsEmpty={protocolReturnHistoryEmpty}
-      protocolReturnError={protocolReturnHistoryError}
-      embedded
-      loadingProgress={historyChartProgress}
-      className="min-h-0 flex-1 rounded-t-lg min-[920px]:rounded-tr-none min-[920px]:rounded-bl-lg"
-    />
-  )
-
   const handleTabSelect = useCallback(
     (tab: TPortfolioTabKey) => {
       if (tab !== activeTab) {
@@ -3634,7 +3323,7 @@ function PortfolioPage(): ReactElement {
     </button>
   )
 
-  function renderTabContent(): ReactElement | null {
+  function renderTabContent(): ReactElement {
     if (isImplicitSavedFallback && isResolvingWallet) return <PortfolioPositionsLoadingState />
     if (isViewingWallets) {
       if (savedPortfolio === undefined) return <PortfolioPositionsLoadingState />
@@ -3644,86 +3333,25 @@ function PortfolioPage(): ReactElement {
       if (savedWallets.length > MAX_BUNDLE_WALLETS) {
         return <EmptyState title={`Reduce this bundle to ${MAX_BUNDLE_WALLETS} wallets`} action={manageWalletsButton} />
       }
-      switch (activeTab) {
-        case 'activity':
-          return (
-            <PortfolioActivitySection
-              key={portfolioSelection}
-              isActive={false}
-              savedWallets={savedWallets}
-              openLoginModal={model.openLoginModal}
-            />
-          )
-        case 'claim-rewards':
-          return (
-            <SavedWalletRewards
-              key={portfolioSelection}
-              wallets={savedWallets}
-              connected={connected}
-              openLoginModal={model.openLoginModal}
-            />
-          )
-        default:
-          return <SavedWalletPortfolio key={portfolioSelection} wallets={savedWallets} />
-      }
     }
 
-    switch (activeTab) {
-      case 'positions':
-        if (model.isActive && model.isHoldingsLoading) {
-          return <PortfolioPositionsLoadingState />
-        }
-
-        return (
-          <div className="flex flex-col gap-6 sm:gap-4">
-            {model.isActive ? (
-              <PortfolioOverview
-                allowOverflow={historyChartTab === 'growth'}
-                chart={
-                  <PortfolioHistoryChartControls
-                    activeTab={historyChartTab}
-                    onActiveTabChange={setHistoryChartTab}
-                    denomination={resolvedHistoryDenomination}
-                    onDenominationChange={setHistoryDenomination}
-                    timeframe={historyTimeframe}
-                    onTimeframeChange={setHistoryTimeframe}
-                    resolvedGrowthDisplayMode={resolvedGrowthDisplayMode}
-                    onGrowthDisplayModeOverrideChange={setHistoryGrowthDisplayModeOverride}
-                    className="h-full"
-                  >
-                    {historyChartElement}
-                  </PortfolioHistoryChartControls>
-                }
-                metrics={
-                  <PortfolioHeaderSection
-                    blendedMetrics={model.blendedMetrics}
-                    isHoldingsLoading={model.isHoldingsLoading}
-                    isSearchingBalances={model.isSearchingBalances}
-                    hasKatanaHoldings={model.hasKatanaHoldings}
-                    isProtocolReturnLoading={
-                      model.isHoldingsLoading || (protocolReturnHistoryLoading && !hasProtocolReturnSnapshot)
-                    }
-                    annualizedProtocolReturnPct={annualizedProtocolReturnPct}
-                    annualizedIsPartial={Boolean(protocolReturnHistorySummary?.growthIsPartial?.usd)}
-                    totalPortfolioValue={model.totalPortfolioValue}
-                  />
-                }
-              />
-            ) : null}
-            <PortfolioHoldingsSection
-              growthVaultsByKey={portfolioHistory.growth.vaultsByKey}
-              hasHoldings={model.hasHoldings}
-              holdingsRows={model.holdingsRows}
-              isActive={model.isActive}
-              isGrowthLoading={portfolioHistory.growth.isLoading}
-              isHoldingsLoading={model.isHoldingsLoading}
-              openLoginModal={model.openLoginModal}
-              sortBy={model.sortBy}
-              sortDirection={model.sortDirection}
-              setSortBy={model.setSortBy}
-              setSortDirection={model.setSortDirection}
-              vaultFlags={model.vaultFlags}
-              viewWalletsAction={
+    if (activeTab === 'positions') {
+      if (!isViewingWallets && !connected && isResolvingWallet) return <PortfolioPositionsLoadingState />
+      return (
+        <div className="flex flex-col gap-6 sm:gap-4">
+          {positionWallets?.length ? (
+            <SavedWalletPortfolio
+              key={positionWallets.length === 1 ? positionWallets[0] : portfolioSelection}
+              wallets={positionWallets}
+              isConnectedView={!isViewingWallets}
+              isBundle={Boolean(activeBundle)}
+            />
+          ) : (
+            <EmptySectionCard
+              title="Connect a wallet or view wallets"
+              ctaLabel="Connect wallet"
+              onClick={model.openLoginModal}
+              secondaryAction={
                 <button
                   type="button"
                   data-variant="outlined"
@@ -3735,20 +3363,39 @@ function PortfolioPage(): ReactElement {
                 </button>
               }
             />
+          )}
+          {!isViewingWallets && !model.isHoldingsLoading ? (
             <PortfolioSuggestedSection
               hasHoldings={model.hasHoldings}
               isActive={model.isActive}
               suggestedRows={model.suggestedRows}
             />
-          </div>
-        )
-      case 'activity':
-        return <PortfolioActivitySection isActive={model.isActive} openLoginModal={model.openLoginModal} />
-      case 'claim-rewards':
-        return <PortfolioClaimRewardsSection isActive={model.isActive} openLoginModal={model.openLoginModal} />
-      default:
-        return null
+          ) : null}
+        </div>
+      )
     }
+
+    if (activeTab === 'activity') {
+      return (
+        <PortfolioActivitySection
+          key={portfolioSelection}
+          isActive={!isViewingWallets && model.isActive}
+          savedWallets={isViewingWallets ? savedWallets : undefined}
+          openLoginModal={model.openLoginModal}
+        />
+      )
+    }
+
+    return isViewingWallets && savedWallets ? (
+      <SavedWalletRewards
+        key={portfolioSelection}
+        wallets={savedWallets}
+        connected={connected}
+        openLoginModal={model.openLoginModal}
+      />
+    ) : (
+      <PortfolioClaimRewardsSection isActive={model.isActive} openLoginModal={model.openLoginModal} />
+    )
   }
 
   return (

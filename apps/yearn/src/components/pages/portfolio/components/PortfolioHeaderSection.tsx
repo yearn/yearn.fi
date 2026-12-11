@@ -1,4 +1,4 @@
-import type { TPortfolioModel } from '@pages/portfolio/hooks/usePortfolioModel'
+import type { TPortfolioBlendedMetrics } from '@pages/portfolio/hooks/usePortfolioModel'
 import { METRIC_VALUE_CLASS, MetricHeader, type TMetricBlock } from '@shared/components/MetricsCard'
 import { Tooltip } from '@shared/components/Tooltip'
 import { IconSpinner } from '@shared/icons/IconSpinner'
@@ -17,10 +17,11 @@ const headingTooltipClassName =
 const metricTooltipContentClassName = 'flex max-w-[280px] flex-col gap-1 leading-relaxed'
 const metricCardClassName = 'bg-surface px-5 py-3 md:px-5 md:py-2.5'
 
-type TPortfolioHeaderProps = Pick<
-  TPortfolioModel,
-  'blendedMetrics' | 'hasKatanaHoldings' | 'isHoldingsLoading' | 'isSearchingBalances'
-> & {
+type TPortfolioHeaderProps = {
+  blendedMetrics: TPortfolioBlendedMetrics
+  hasKatanaHoldings: boolean
+  isHoldingsLoading: boolean
+  isSearchingBalances: boolean
   isProtocolReturnLoading: boolean
   annualizedProtocolReturnPct: number | null | undefined
   annualizedIsPartial: boolean
