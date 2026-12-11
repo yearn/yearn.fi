@@ -81,6 +81,15 @@ jobs:
       project: yearn-4626
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_PREVIEW_IDENTITY_ID || vars.DOPPLER_PRODUCTION_IDENTITY_ID }}
 
+  wrapped:
+    needs: yearn
+    if: github.event_name == 'push'
+    uses: yearn/yearn-gha/.github/workflows/vercel-deploy.yml@d7047bb766f85ae4dfe0c4ab080bee3ebb1a7d31
+    with:
+      project: yearn-wrapped
+      identity-id: ${{ vars.DOPPLER_PRODUCTION_IDENTITY_ID }}
+      production-deployment-name: wrapped-production
+
   wrapped-preview:
     needs: [changes, yearn]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.wrapped == 'true'
