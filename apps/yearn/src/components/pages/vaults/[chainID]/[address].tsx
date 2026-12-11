@@ -79,6 +79,7 @@ import { IconChevron } from '@shared/icons/IconChevron'
 import { IconInfo } from '@shared/icons/IconInfo'
 import { cl, isZeroAddress, toAddress, toNormalizedBN } from '@shared/utils'
 import { getVaultName } from '@shared/utils/helpers'
+import { getSiteHeaderElement, getSiteHeaderHeight } from '@shared/utils/siteHeader'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import type { ReactElement, ReactNode } from 'react'
@@ -105,25 +106,6 @@ import {
 } from '@/components/pages/vaults/utils/vaultTagCopy'
 import { useWeb3 } from '@/components/shared/contexts/useWeb3'
 import { useDevFlags } from '@/contexts/useDevFlags'
-
-const resolveHeaderOffset = (): number => {
-  if (typeof window === 'undefined') return 0
-  const root = document.documentElement
-  const styles = getComputedStyle(root)
-  const rawValue = styles.getPropertyValue('--header-height').trim()
-  if (!rawValue) return 0
-
-  const rootFontSize = Number.parseFloat(styles.fontSize || '16') || 16
-  let nextOffset = Number.parseFloat(rawValue)
-
-  if (rawValue.endsWith('rem')) {
-    nextOffset *= rootFontSize
-  } else if (rawValue.endsWith('vh')) {
-    nextOffset = (window.innerHeight * nextOffset) / 100
-  }
-
-  return Number.isNaN(nextOffset) ? 0 : nextOffset
-}
 
 const desktopWidgetHeightClassNames = getDesktopWidgetHeightClassNames()
 
@@ -545,7 +527,7 @@ function Index(): ReactElement | null {
   const scrollPadding = 16
   const updateSectionScrollOffset = useCallback((): number => {
     if (typeof window === 'undefined') return 0
-    const baseOffset = resolveHeaderOffset()
+    const baseOffset = getSiteHeaderHeight()
     const headerHeight =
       vaultHeaderStackRef.current?.getBoundingClientRect().height ??
       headerRef.current?.getBoundingClientRect().height ??
@@ -1337,12 +1319,14 @@ function Index(): ReactElement | null {
     updateHeight()
     const observer = new ResizeObserver(updateHeight)
     observer.observe(element)
+    const siteHeader = getSiteHeaderElement()
+    if (siteHeader) observer.observe(siteHeader)
 
     return (): void => {
       if (frame) cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [updateSectionScrollOffset])
+  }, [currentVault?.address, updateSectionScrollOffset])
 
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return
@@ -1352,7 +1336,7 @@ function Index(): ReactElement | null {
     let frame = 0
 
     const updateCompressedOffset = (): void => {
-      const baseOffset = resolveHeaderOffset()
+      const baseOffset = getSiteHeaderHeight()
       const primaryHeight = measuredElement?.getBoundingClientRect().height ?? 0
       const fallbackHeight = fallbackElement?.getBoundingClientRect().height ?? 0
       const nextOffset = resolveDesktopWidgetHeaderOffset({
@@ -1384,6 +1368,8 @@ function Index(): ReactElement | null {
     }
 
     const observer = new ResizeObserver(scheduleUpdate)
+    const siteHeader = getSiteHeaderElement()
+    if (siteHeader) observer.observe(siteHeader)
     if (measuredElement) {
       observer.observe(measuredElement)
     }

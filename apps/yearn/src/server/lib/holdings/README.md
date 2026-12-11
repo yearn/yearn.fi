@@ -134,6 +134,8 @@ For the saved-wallet viewer, `coverage=1` on an unfiltered request adds daily co
 
 Accepts a JSON object with `addresses` and an optional `timeframe` (`1y` or `all`). The response includes the normalized member addresses and the same protocol-return and per-vault growth data as the single-wallet portfolio. Transfers between included wallets preserve the bundle's existing exposure and lot basis.
 
+This public read-only route does not require a connected wallet. It allows at most 4 concurrent computations per worker and at most 16 across workers that use the same holdings Redis instance. A busy route returns `429` with `Retry-After` instead of queueing more work. When optional Redis is unavailable, only the per-worker limit applies. Shared leases expire if a worker is terminated before releasing its slot.
+
 ### `GET /api/holdings/protocol-return/history`
 
 Standalone settled protocol-return chart.
