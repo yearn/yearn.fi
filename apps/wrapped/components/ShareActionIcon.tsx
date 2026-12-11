@@ -5,17 +5,7 @@ const actionIcons = {
   link: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 1 0 6 6l2-2'
 }
 
-export type TShareActionIcon = keyof typeof actionIcons
-
-export function ShareActionIcon({
-  icon,
-  completed,
-  className
-}: {
-  icon: TShareActionIcon
-  completed?: boolean
-  className?: string
-}) {
+export function ShareActionIcon({ icon, className }: { icon: keyof typeof actionIcons; className?: string }) {
   return (
     <svg
       className={className}
@@ -29,7 +19,7 @@ export function ShareActionIcon({
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d={completed ? 'm5 12 4 4L19 6' : actionIcons[icon]} />
+      <path d={actionIcons[icon]} />
     </svg>
   )
 }

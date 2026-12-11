@@ -14,6 +14,7 @@ import {
   type TSavedPortfolio,
   type TWalletNames
 } from '@yearn/wallet-ui/portfolioBundles'
+import { MAX_WRAPPED_BUNDLE_WALLETS, wrappedBundleSizeMessage } from '@yearn/wrapped-contract'
 import { useId, useRef, useState } from 'react'
 import type { Address } from 'viem'
 import { mainnet } from 'viem/chains'
@@ -97,6 +98,10 @@ function BundleEditor({
   function addWallet(wallet: Address) {
     if (draft.wallets.includes(wallet)) {
       setWalletNotice('This wallet is already in the bundle.')
+      return
+    }
+    if (draft.wallets.length >= MAX_WRAPPED_BUNDLE_WALLETS) {
+      setWalletNotice(wrappedBundleSizeMessage)
       return
     }
     setWalletNotice('')
@@ -232,6 +237,7 @@ function BundleMenu({
   const [share, setShare] = useState<{ url: string; copied: boolean }>()
   const savedBundles = portfolio.bundles.filter(({ wallets }) => wallets.length > 0)
   const recapPath = selected && bundleRecapPath(selected)
+  const oversized = selected && selected.wallets.length > MAX_WRAPPED_BUNDLE_WALLETS
   const currentShare = share && recapPath && new URL(share.url).hash === recapPath.slice(1) ? share : undefined
 
   function selectBundle(bundle: TBundleDraft | undefined) {
@@ -338,6 +344,7 @@ function BundleMenu({
               {!selected.id && <strong>{selected.name}</strong>}
               <BundleWalletList wallets={selected.wallets} walletNames={portfolio.walletNames} />
             </div>
+            {oversized && <p role="status">{wrappedBundleSizeMessage}</p>}
             <div className="bundle-picker-actions">
               <button type="button" onClick={(event) => openEditor(selected, false, event.currentTarget)}>
                 Edit bundle
@@ -348,6 +355,7 @@ function BundleMenu({
               <button
                 className="primary"
                 type="button"
+                disabled={oversized}
                 onClick={() => onUse(selected.id ? selected : saveBundle(selected))}
               >
                 View bundle recap

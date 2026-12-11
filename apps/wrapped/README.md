@@ -1,6 +1,6 @@
 # Yearn Wrapped
 
-A read-only 2026 wallet recap in Next.js, React and TypeScript. Connect a wallet or enter an address/ENS name, navigate a conditional story deck with vertical scroll gestures, right-side progress dots, arrow keys or swipes, and save/copy/share individual cards as PNGs.
+A read-only 2026 wallet recap in Next.js, React and TypeScript. Connect a wallet or enter an address/ENS name, navigate a conditional story deck with vertical scroll gestures, right-side progress dots, arrow keys or swipes, and customize a summary card to save or share from any slide.
 
 ## Run
 
@@ -29,6 +29,10 @@ read/write token in the Wrapped deployment or `apps/wrapped/.env.local`. Copy li
 indefinitely. Anyone with the link can view it. Hidden wallet labels are omitted. Existing `?view=card#recap=…`
 links also work.
 
+New link creation allows 12 requests per minute per Vercel client IP, or a shared budget where that client
+identity is unavailable. Set `WRAPPED_SHARE_MAX_CARDS` to size the permanent-card creation quota for the Redis
+store (default 100,000 new cards). The quota does not delete existing cards or stop people from sharing images.
+
 Short links use the generic Wrapped image for social previews. Set `NEXT_PUBLIC_APP_URL` to the public origin
 of a custom deployment. Wrapped uses the deployment's Vercel URL by default on Vercel.
 
@@ -39,6 +43,9 @@ The main Yearn server adds a small recap adapter around its existing settled hol
 The headline is a calendar-year **Growth Index percentage return**, as selected for the first version. Rebase the existing index against December 31, 2025; for a wallet with no opening position and no pre-year index, use its first available in-year index and disclose that baseline. Require complete index coverage through the latest settled UTC day; missing data remains unavailable. This is estimated protocol performance, not personal profit or USD earned during 2026. The recap is year-to-date until all of 2026 is settled.
 
 The holdings timeline supplies positive holding spans, longest streak, still-held vaults and chain counts. Home base means most time held, not highest monetary value. Flow counts are indexed events, not unique transactions, and omit direct staking deposit/withdrawal events. Self transfers net at the same timestamp. Raw share amounts remain `bigint` inside the existing engine and are never serialized as unsafe JavaScript numbers.
+
+Governance positions are the distinct products with a positive balance in a recap snapshot. Missing snapshots or
+balances do not establish that the wallet held zero products.
 
 The longest-hold slide counts the full uninterrupted positive-share streak that overlaps the recap, even if it opened
 before January 1 or closed during the year. Open streaks stop at the recap cutoff. The in-year streak remains separate
@@ -104,4 +111,5 @@ The header theme toggle uses yearn.fi’s shared theme colors and saved `yearn-t
 
 Wrapped's wallet bundle picker reads and saves the same browser storage format as Yearn Portfolio. Browser storage is
 origin-specific. When the apps use different origins, use **Import a bundle link** with a share link from Yearn
-Portfolio or Wrapped to transfer the bundle.
+Portfolio or Wrapped to transfer the bundle. A Wrapped recap can include up to 20 wallets. This limit does not change
+what you can save in Yearn Portfolio.

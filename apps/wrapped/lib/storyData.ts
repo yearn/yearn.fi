@@ -1,5 +1,6 @@
 import { isRelationshipVaultVisible, smallVaultLogo } from '@wrapped/lib/vaultIdentity'
 import {
+  MAX_WRAPPED_BUNDLE_WALLETS,
   parseLivePerformance,
   parseWrapped,
   type TBundleRecapFacts,
@@ -9,6 +10,7 @@ import {
   type TWrapped,
   vaultIdentitiesSchema,
   wrappedBundleRequestSchema,
+  wrappedBundleSizeMessage,
   wrappedBundleStorySchema
 } from '@yearn/wrapped-contract'
 
@@ -175,6 +177,7 @@ export async function loadStoryData(
 }
 
 export async function loadBundleStoryData(addresses: string[], signal: AbortSignal, timeZone: string) {
+  if (addresses.length > MAX_WRAPPED_BUNDLE_WALLETS) throw new Error(wrappedBundleSizeMessage)
   const input = wrappedBundleRequestSchema.parse({ addresses, timeZone })
   const response = await fetch('/api/recap', {
     method: 'POST',

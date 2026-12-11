@@ -1,4 +1,10 @@
-import type { TRecapStory, TSnapshotStory, TWrapped, vaultDustFilter } from '@yearn/wrapped-contract'
+import type {
+  TRecapStory,
+  TSnapshotStory,
+  TWrapped,
+  TWrappedGovernance,
+  vaultDustFilter
+} from '@yearn/wrapped-contract'
 
 export const periodDays = ({ start, end }: TWrapped['period']) =>
   Math.max(1, 1 + (Date.parse(end) - Date.parse(start)) / 86_400_000)
@@ -48,6 +54,22 @@ export function isDormantStory(vaults: TWrapped['vaults'], story?: TRecapStory) 
 
 export const dollars = (value: number): string =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value)
+
+export function observedGovernancePositions({ symbols, snapshots }: TWrappedGovernance) {
+  return symbols
+    .map((symbol, index) => ({ symbol, index }))
+    .filter(({ index }) => snapshots.some(({ values }) => (values[index] ?? 0) > 0))
+}
+
+export function governancePositionCount(data: TWrappedGovernance) {
+  const count = observedGovernancePositions(data).length
+  // Missing observations don't establish that a wallet held zero positions.
+  const complete =
+    data.symbols.length > 0 &&
+    data.snapshots.length > 0 &&
+    data.snapshots.every(({ values }) => data.symbols.every((_, index) => values[index] != null))
+  return count > 0 || complete ? count : undefined
+}
 
 export function governanceRewardUsd(shares: number | null | undefined, price: number | null | undefined) {
   if (shares === 0) return 0

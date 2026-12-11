@@ -1,9 +1,9 @@
-import type { TWrapped } from '@yearn/wrapped-contract'
+import { MAX_WRAPPED_BUNDLE_WALLETS, type TWrapped } from '@yearn/wrapped-contract'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GET } from '@/server/holdings/wrapped'
+import { GET, POST } from '@/server/holdings/wrapped'
 
-const mocks = vi.hoisted(() => ({ getWrapped: vi.fn() }))
-vi.mock('@/server/lib/holdings/services/wrapped', () => ({ getWrapped: mocks.getWrapped }))
+const mocks = vi.hoisted(() => ({ getWrapped: vi.fn(), getWrappedBundle: vi.fn() }))
+vi.mock('@/server/lib/holdings/services/wrapped', () => mocks)
 const ADDRESS = '0x1111111111111111111111111111111111111111'
 const payload: TWrapped = {
   version: 2,
@@ -24,6 +24,21 @@ afterEach(() => {
 })
 
 describe('main holdings Wrapped route', () => {
+  it('rejects a bundle above the Wrapped cap before calling holdings', async () => {
+    vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')
+    const addresses = Array.from(
+      { length: MAX_WRAPPED_BUNDLE_WALLETS + 1 },
+      (_, i) => '0x' + (i + 1).toString(16).padStart(40, '0')
+    )
+    const response = await POST(
+      new Request('https://yearn.test/api/holdings/wrapped', {
+        method: 'POST',
+        body: JSON.stringify({ addresses })
+      })
+    )
+    expect(response.status).toBe(400)
+    expect(mocks.getWrappedBundle).not.toHaveBeenCalled()
+  })
   it('validates addresses and rejects ambiguous years before building', async () => {
     vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')
     expect((await GET(request('address=invalid'))).status).toBe(400)

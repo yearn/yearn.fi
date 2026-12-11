@@ -3,7 +3,12 @@ import { returnHeroIds, type TRecapShareSelection } from '@wrapped/lib/recapShar
 import { shareStats } from '@wrapped/lib/shareStats'
 import { checkRecapHistory, NoRecapHistory } from '@wrapped/lib/storyData'
 import { fetchRecap, loadLiveBundle, RecapError } from '@wrapped/server/recap'
-import { canSaveSharedRecap, saveSharedRecap } from '@wrapped/server/sharedRecap'
+import {
+  canSaveSharedRecap,
+  checkSharedRecapCreation,
+  saveSharedRecap,
+  shareWindowSeconds
+} from '@wrapped/server/sharedRecap'
 import { loadStoredBundle } from '@wrapped/server/storedBundle'
 import { loadStoredStory, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
@@ -13,6 +18,7 @@ export const runtime = 'nodejs'
 
 const headers = { 'Cache-Control': 'private, no-store' }
 const error = (message: string, status: number) => Response.json({ error: message }, { status, headers })
+const unavailable = () => error('New short links are temporarily unavailable. Try sharing an image.', 503)
 
 function readSelection(value: unknown): TRecapShareSelection | null {
   if (!value || typeof value !== 'object') return null
@@ -53,9 +59,17 @@ async function loadShareStory(wallet: TRecapShareSelection['wallet'], request: R
 export async function POST(request: Request): Promise<Response> {
   const selection = readSelection(await request.json().catch(() => null))
   if (!selection) return error('Choose a valid recap card to share.', 400)
-  if (!canSaveSharedRecap()) return error('Short links are temporarily unavailable. Try sharing an image.', 503)
+  if (!canSaveSharedRecap()) return unavailable()
 
   try {
+    const creation = await checkSharedRecapCreation(request)
+    if (creation === 'full') return unavailable()
+    if (creation === 'limited') {
+      return Response.json(
+        { error: 'Too many new links. Wait a minute or share an image.' },
+        { status: 429, headers: { ...headers, 'Retry-After': String(shareWindowSeconds) } }
+      )
+    }
     const story = await loadShareStory(selection.wallet, request)
     if (!story) throw new NoRecapHistory()
     const { payload, identities } = story
@@ -96,7 +110,7 @@ export async function POST(request: Request): Promise<Response> {
       { year: String(payload.period.year), persona, hero, selected, sideStats, walletLabel },
       request.signal
     )
-    return Response.json(result, { status: 201, headers })
+    return result ? Response.json(result, { status: 201, headers }) : unavailable()
   } catch (cause) {
     if (cause instanceof NoRecapHistory || (cause instanceof RecapError && cause.status === 404)) {
       return error('No Yearn history found for this recap.', 404)

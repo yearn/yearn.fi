@@ -1,6 +1,6 @@
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
 import { governanceBallotRows } from '@wrapped/lib/governanceBallots'
-import { dollars, governanceRewardUsd } from '@wrapped/lib/highlights'
+import { dollars, governanceRewardUsd, observedGovernancePositions } from '@wrapped/lib/highlights'
 import { contributionArea, type TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
 import { createBundleShareUrl, type TBundleSnapshot } from '@yearn/wallet-ui/portfolioBundles'
 import { type TWrappedGovernance, UPYFI_PER_YFI } from '@yearn/wrapped-contract'
@@ -10,9 +10,7 @@ import { type PointerEvent, useEffect, useId, useState } from 'react'
 const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
-  const positions = data.symbols
-    .map((symbol, index) => ({ symbol, index }))
-    .filter(({ index }) => data.snapshots.some(({ values }) => (values[index] ?? 0) > 0))
+  const positions = observedGovernancePositions(data)
   const [active, setActive] = useState<number | null>(null)
   const id = useId()
   if (!positions.length) return <p>No governance balances to chart for this period.</p>

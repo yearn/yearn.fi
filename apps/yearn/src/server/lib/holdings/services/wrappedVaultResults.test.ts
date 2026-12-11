@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TPositionTimelineIndex } from '@/server/lib/holdings/services/holdings'
-import { getWrappedEarnings, heldPpsPerformance } from '@/server/lib/holdings/services/wrappedVaultResults'
+import * as annual from '@/server/lib/holdings/services/pnlSimple'
+import * as pricesSource from '@/server/lib/holdings/services/prices'
+import * as settled from '@/server/lib/holdings/services/settledHoldingsContext'
+import {
+  getWrappedEarnings,
+  getWrappedVaultResults,
+  heldPpsPerformance
+} from '@/server/lib/holdings/services/wrappedVaultResults'
 
 const start = Date.UTC(2026, 0, 1) / 1_000
 const day = 86_400
@@ -111,5 +118,112 @@ it('values frozen realized gains at exit and open gains at each chart date witho
     expect(fetch).not.toHaveBeenCalled()
   } finally {
     fetch.mockRestore()
+  }
+})
+
+it('ranks the eligible bundle vaults and passes the members to the earnings ledger', async () => {
+  const [opening, first, end] = sampleTimes as [number, number, number]
+  const bundle = 'bundle-growth:v1:' + 'a'.repeat(64)
+  const bundleMembers = new Set(['0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)])
+  const asset = '0x' + 'd'.repeat(40)
+  const runnerUp = { ...vault, label: 'First vault' }
+  const winner = { ...vault, address: '0x' + '2'.repeat(40), label: 'Second vault' }
+  const excluded = { ...vault, address: '0x' + '3'.repeat(40), label: 'Incomplete vault', isComplete: false }
+  const key = ({ chainId, address }: Pick<typeof vault, 'chainId' | 'address'>) => `${chainId}:${address}`
+  const candidates = [runnerUp, winner, excluded]
+  const context: settled.TSettledAddressScopedContext = {
+    address: bundle,
+    latestSettledDayTimestamp: end,
+    maxTimestamp: end,
+    events: { deposits: [], withdrawals: [], transfers: [] },
+    timeline: [],
+    hasActivity: true,
+    rawEvents: [],
+    rawVaultIdentifiers: [],
+    vaultMetadata: new Map(
+      candidates.map(({ chainId, address }) => [
+        key({ chainId, address }),
+        {
+          chainId,
+          address,
+          decimals: 0,
+          token: { address: asset, decimals: 0, symbol: 'USD' },
+          version: 'v3',
+          category: 'stable'
+        }
+      ])
+    ),
+    metadataFetchFailedVaults: 0
+  }
+  const ppsData = new Map([
+    [
+      key(runnerUp),
+      new Map([
+        [opening, 1],
+        [first, 1.25],
+        [end, 1.5]
+      ])
+    ],
+    [
+      key(winner),
+      new Map([
+        [opening, 2],
+        [first, 3],
+        [end, 4]
+      ])
+    ]
+  ])
+  const ppsSource = vi.spyOn(settled, 'getSettledPpsContext').mockResolvedValue({
+    ...context,
+    selectedEvents: [],
+    selectedVaultIdentifiers: [],
+    ppsIdentifiers: [],
+    ppsData
+  })
+  const priceSource = vi.spyOn(pricesSource, 'fetchHistoricalPricesForTokenTimestamps').mockResolvedValue(
+    new Map([
+      [
+        'ethereum:' + asset,
+        new Map([
+          [first, 1],
+          [end, 1]
+        ])
+      ]
+    ])
+  )
+  const ledger = vi.spyOn(annual, 'getAnnualVaultEarnings')
+  try {
+    const result = await getWrappedVaultResults({
+      context,
+      index: new Map([
+        [key(runnerUp), { timestamps: [opening], balances: [10n] }],
+        [key(winner), { timestamps: [opening], balances: [8n] }]
+      ]),
+      vaults: candidates,
+      events: [],
+      bundleMembers,
+      start,
+      end,
+      timestamps: [first, end],
+      balances: Promise.resolve(undefined)
+    })
+    const excludedVault = { chainId: excluded.chainId, address: excluded.address, label: excluded.label }
+    expect(result.vaultCount).toBe(3)
+    expect(result.pps).toMatchObject({
+      covered: 2,
+      excluded: [excludedVault],
+      winner: { address: winner.address, pct: 100 }
+    })
+    expect(result.earnings).toMatchObject({
+      covered: 2,
+      excluded: [excludedVault],
+      totalUsd: 21,
+      winner: { address: winner.address, usd: 16 }
+    })
+    expect(ledger).toHaveBeenCalledWith(expect.objectContaining({ userAddress: bundle, bundleMembers }))
+  } finally {
+    ledger.mockRestore()
+    priceSource.mockRestore()
+    ppsSource.mockRestore()
   }
 })

@@ -578,49 +578,6 @@ h1 {
   margin-top: 8px;
   color: var(--color-text-secondary);
 }
-.story-chart {
-  max-width: 800px;
-  margin: 30px auto 0;
-  color: var(--color-primary);
-}
-.story-chart > svg {
-  width: 100%;
-  max-height: 160px;
-  overflow: visible;
-  padding: 3px;
-}
-.story-chart figcaption {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font:
-    10px / 1.5 AeonikMono,
-    monospace;
-  color: var(--color-text-secondary);
-}
-.story-chart details {
-  color: var(--color-text-secondary);
-  margin-top: 14px;
-  font-size: 12px;
-}
-.story-chart summary {
-  cursor: pointer;
-}
-.chart-table {
-  max-height: 180px;
-  overflow: auto;
-}
-.chart-table table {
-  margin: 10px auto;
-  width: 100%;
-  border-collapse: collapse;
-}
-.chart-table th,
-.chart-table td {
-  border-bottom: 1px solid var(--color-border);
-  padding: 6px;
-  text-align: left;
-}
 .story-controls {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -959,9 +916,6 @@ h1 {
   }
   .export-actions {
     gap: 5px;
-  }
-  .story-chart figcaption {
-    font-size: 9px;
   }
 }
 @media (max-width: 600px) and (max-height: 640px) {

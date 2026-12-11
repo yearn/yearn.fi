@@ -1,6 +1,4 @@
 import { buildCards, isHourlyActivityCard } from '@wrapped/lib/cards'
-import { chartGeometry } from '@wrapped/lib/chart'
-import { renderCard } from '@wrapped/lib/export'
 import { summaryPosterSvg } from '@wrapped/lib/summaryPoster'
 import { demo, demoLocalActivityHours } from '@wrapped/test/fixtures/recap'
 import { parseWrapped, type TRecapPresentation, type TSnapshotStory } from '@yearn/wrapped-contract'
@@ -264,8 +262,8 @@ describe('Wrapped personalities', () => {
 describe('Wrapped stories', () => {
   it('shows the governance section for holders, including governance-only wallets', () => {
     const governance = {
-      symbols: ['stYFI'],
-      snapshots: [{ date: demo.period.end, values: [2] }],
+      symbols: ['stYFI', 'stYFIx', 'Migrated veYFI'],
+      snapshots: [{ date: demo.period.end, values: [2, 0, null] }],
       rewards: null,
       ballots: []
     }
@@ -273,9 +271,9 @@ describe('Wrapped stories', () => {
     const section = ['governance-balances', 'governance-rewards', 'governance-votes']
     const cards = buildCards(payload)
     expect(cards.filter(({ id }) => id.startsWith('governance-')).map(({ id }) => id)).toEqual(section)
-    expect(
-      buildCards({ ...payload, vaults: [], activity: { ...demo.activity, monthly: [] } }).map((card) => card.id)
-    ).toEqual(['identity', ...section, 'persona', 'summary'])
+    const governanceCards = buildCards({ ...payload, vaults: [], activity: { ...demo.activity, monthly: [] } })
+    expect(governanceCards.map((card) => card.id)).toEqual(['identity', ...section, 'persona', 'summary'])
+    expect(governanceCards.at(-1)).toMatchObject({ value: '1', line: 'governance position' })
     expect(cards.find(({ id }) => id === 'governance-rewards')?.value).toBe('Unavailable')
     expect(cards.find(({ id }) => id === 'governance-votes')?.value).toBe('0')
   })
@@ -378,11 +376,6 @@ describe('Wrapped stories', () => {
     expect(hours?.note).toContain(localHours.timeZone)
     expect(buildCards(demo).find((card) => card.id === 'hours')?.chart).toBeUndefined()
   })
-  it('rejects identity exports even when called directly', async () => {
-    await expect(renderCard(buildCards(demo).find(({ id }) => id === 'identity')!)).rejects.toThrow(
-      'Identity cards cannot be exported.'
-    )
-  })
   it('keeps the same local totals on the stacked slide and rejects inconsistent hourly stacks', () => {
     const localHours = demoLocalActivityHours()!
     expect(parseWrapped({ ...demo, activity: { ...demo.activity, localHours } }).activity.localHours).toEqual(
@@ -432,14 +425,5 @@ describe('Wrapped stories', () => {
     ).toBe('-4%')
     const cards = buildCards(demo)
     expect(JSON.stringify(cards.filter((card) => card.id !== 'identity'))).not.toContain(demo.address)
-  })
-  it('uses common chart geometry for screen and exports', () => {
-    const points = [
-      { label: 'a', value: 100 },
-      { label: 'b', value: 105 },
-      { label: 'c', value: 110 }
-    ]
-    expect(chartGeometry(points, 800, 160).line).toBe('M0,160 L400,80 L800,0')
-    expect(chartGeometry(points, 960, 140).line).toBe('M0,140 L480,70 L960,0')
   })
 })

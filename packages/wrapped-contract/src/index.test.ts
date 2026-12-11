@@ -1,7 +1,21 @@
-import { buildLocalActivityHours, localHourClock, wrappedSchema } from '@yearn/wrapped-contract'
+import {
+  buildLocalActivityHours,
+  localHourClock,
+  MAX_WRAPPED_BUNDLE_WALLETS,
+  wrappedBundleRequestSchema,
+  wrappedSchema
+} from '@yearn/wrapped-contract'
 import { describe, expect, it } from 'vitest'
 
 describe('Wrapped external boundary', () => {
+  it('caps the submitted wallet list while preserving normalization and deduplication', () => {
+    const address = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const duplicates = Array.from({ length: MAX_WRAPPED_BUNDLE_WALLETS - 1 }, () => address)
+    expect(
+      wrappedBundleRequestSchema.parse({ addresses: ['0x' + address.slice(2).toUpperCase(), ...duplicates] }).addresses
+    ).toEqual([address])
+    expect(wrappedBundleRequestSchema.safeParse({ addresses: [address, address, ...duplicates] }).success).toBe(false)
+  })
   it('rejects legacy payloads rather than silently interpreting unsafe raw integers', () => {
     expect(wrappedSchema.safeParse({ version: 1, cards: { openingShares: 10 ** 24 } }).success).toBe(false)
   })

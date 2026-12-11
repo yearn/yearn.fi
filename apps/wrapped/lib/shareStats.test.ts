@@ -107,16 +107,35 @@ describe('Wrapped share stats', () => {
     expect(stats.some(({ id }) => id === 'top-vault-earnings')).toBe(false)
   })
 
-  it('uses governance activity for governance-only recaps', () => {
-    const governance = { symbols: ['stYFI'], snapshots: [], rewards: 2, rewardSharePriceUsd: 10, ballots: [] }
+  it.each([
+    { values: [[2, 0, null]], expected: '1' },
+    {
+      values: [
+        [0, 3, null],
+        [2, 0, null]
+      ],
+      expected: '2'
+    },
+    { values: [[0, 0, 0]], expected: '0' },
+    { values: [[0, null, null]], expected: undefined },
+    { values: [], expected: undefined }
+  ])('uses observed governance positions without inventing missing data ($expected)', ({ values, expected }) => {
+    const governance = {
+      symbols: ['stYFI', 'stYFIx', 'Migrated veYFI'],
+      snapshots: values.map((values, index) => ({ date: '2026-01-0' + (index + 1), values })),
+      rewards: 2,
+      rewardSharePriceUsd: 10,
+      ballots: []
+    }
     const payload = {
       ...demo,
       vaults: [],
       activity: { ...demo.activity, monthly: [] },
       highlights: { ...demo.highlights!, governance }
     }
-    expect(shareStats(buildCards(payload), payload).map(({ id }) => id)).toEqual([
-      'governance-positions',
+    const stats = shareStats(buildCards(payload), payload)
+    expect(stats.find(({ id }) => id === 'governance-positions')?.value).toBe(expected)
+    expect(stats.filter(({ id }) => id !== 'governance-positions').map(({ id }) => id)).toEqual([
       'governance-rewards',
       'governance-votes'
     ])

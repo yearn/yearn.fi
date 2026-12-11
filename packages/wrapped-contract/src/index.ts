@@ -3,9 +3,12 @@ import { z } from 'zod'
 const finite = z.number().finite()
 const performanceAddress = z.string().regex(/^0x[a-fA-F0-9]{40}$/)
 const storyAddress = z.union([performanceAddress, z.string().regex(/^bundle-growth:v1:[a-f0-9]{64}$/)])
+export const MAX_WRAPPED_BUNDLE_WALLETS = 20
+export const wrappedBundleSizeMessage = `Yearn Wrapped supports up to ${MAX_WRAPPED_BUNDLE_WALLETS} wallets per recap.`
 const recapBundleAddresses = z
   .array(z.string().regex(/^0x(?!0{40}$)[a-fA-F0-9]{40}$/))
   .min(1)
+  .max(MAX_WRAPPED_BUNDLE_WALLETS, wrappedBundleSizeMessage)
   .transform((wallets) => [...new Set(wallets.map((wallet) => wallet.toLowerCase()))].sort())
 export const wrappedBundleRequestSchema = z.object({ addresses: recapBundleAddresses, timeZone: z.string().optional() })
 const count = finite.int().nonnegative()

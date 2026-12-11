@@ -1,5 +1,6 @@
 import type { TCard } from '@wrapped/lib/cards'
 import { formatNumber, percent } from '@wrapped/lib/experiments'
+import { governancePositionCount } from '@wrapped/lib/highlights'
 import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
 import type { TVaultIdentity, TWrapped } from '@yearn/wrapped-contract'
 
@@ -28,6 +29,7 @@ export function shareStats(
   const earningsCard = byId.get('total-earnings')
   const vaultCount = byId.get('vaults')?.value
   const governance = payload.highlights?.governance
+  const positionCount = governance ? governancePositionCount(governance) : undefined
   const longestHold = byId
     .get('summary')
     ?.facts.find(({ label }) => ['Longest hold', 'Longest hold in 2026'].includes(label))
@@ -47,8 +49,8 @@ export function shareStats(
     { id: 'vaults-held', label: vaultCount === '1' ? 'Vault held' : 'Vaults held', value: vaultCount },
     {
       id: 'governance-positions',
-      label: 'Governance positions',
-      value: governance ? formatNumber(governance.symbols.length) : undefined
+      label: positionCount === 1 ? 'Governance position' : 'Governance positions',
+      value: positionCount === undefined ? undefined : formatNumber(positionCount)
     },
     { id: 'governance-rewards', label: 'Governance rewards', value: byId.get('governance-rewards')?.value },
     { id: 'governance-votes', label: 'Ballots cast', value: byId.get('governance-votes')?.value }

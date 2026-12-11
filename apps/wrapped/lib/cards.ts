@@ -2,6 +2,7 @@ import { chainHoldings } from '@wrapped/lib/chainHoldings'
 import {
   annualizeReturn,
   dollars,
+  governancePositionCount,
   governanceRewardUsd,
   isDormantStory,
   longestHold,
@@ -345,6 +346,7 @@ export function buildCards(
     ...governanceSlides
   ]
   const governanceOnly = governance && !totalEvents && !payload.vaults.length
+  const positionCount = governanceOnly ? governancePositionCount(governance) : undefined
   const vaultCount = payload.vaults.length
   const hasEarnings = !governanceOnly && !forPublicImage && earningsUsd !== null
   const personaTraits = walletPersonas(payload, identities, snapshot, bundleFacts?.earlyVault)
@@ -355,9 +357,15 @@ export function buildCards(
     title: 'yearn wrapped',
     note: payload.period.end.slice(0, 4),
     summaryPersona: persona,
-    value: governanceOnly ? String(governance.symbols.length) : hasEarnings ? dollars(earningsUsd) : String(vaultCount),
+    value: governanceOnly
+      ? String(positionCount ?? 'Unavailable')
+      : hasEarnings
+        ? dollars(earningsUsd)
+        : String(vaultCount),
     line: governanceOnly
-      ? 'governance positions'
+      ? positionCount === 1
+        ? 'governance position'
+        : 'governance positions'
       : hasEarnings
         ? 'in vault earnings'
         : vaultCount === 1
