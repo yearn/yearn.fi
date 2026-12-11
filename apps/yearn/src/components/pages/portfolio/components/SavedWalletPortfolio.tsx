@@ -21,7 +21,11 @@ import {
   getLatestYvUsdHistoricalApyValue,
   getPortfolioVaultFlags
 } from '@pages/portfolio/hooks/usePortfolioModel.helpers'
-import { useSavedWalletGrowth, useSavedWalletPortfolio } from '@pages/portfolio/hooks/useSavedWalletPortfolio'
+import {
+  usePortfolioSettledDay,
+  useSavedWalletGrowth,
+  useSavedWalletPortfolio
+} from '@pages/portfolio/hooks/useSavedWalletPortfolio'
 import type { TPortfolioHistoryDenomination, TPortfolioHistoryTimeframe } from '@pages/portfolio/types/api'
 import {
   getSavedPortfolioVaultRows,
@@ -57,7 +61,7 @@ import { formatAmount, formatTvlDisplay, formatUSD, truncateHex } from '@shared/
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import { calculateVaultEstimatedAPY, calculateVaultHistoricalAPY } from '@shared/utils/vaultApy'
 import Link from 'next/link'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import { type Address, formatUnits } from 'viem'
 import { canonicalChains } from '@/config/chainDefinitions'
@@ -297,10 +301,24 @@ function WalletVaultGroup({
   sortDirection: TSortDirection
 }) {
   const headingId = useId()
-  const growth = useSavedWalletGrowth([wallet], date, timeframe, rows.length > 0)
+  const groupRef = useRef<HTMLElement>(null)
+  const [isVisible, setIsVisible] = useState(false)
+
+  useEffect(() => {
+    const element = groupRef.current
+    if (!element || typeof IntersectionObserver === 'undefined') return
+    // Observe the real group so only on-screen rows ask for their wallet growth.
+    const observer = new IntersectionObserver(([entry]) => setIsVisible(Boolean(entry?.isIntersecting)))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const shouldLoadGrowth = isVisible && rows.length > 0
+  // Leave the query when scrolled away so React Query can abort queued work.
+  const growth = useSavedWalletGrowth(shouldLoadGrowth ? [wallet] : [], date, timeframe)
 
   return (
-    <section aria-labelledby={headingId} className="bg-surface">
+    <section ref={groupRef} aria-labelledby={headingId} className="bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-surface-secondary px-4 py-2.5 md:px-6">
         <h3 id={headingId} className="min-w-0 font-semibold text-sm">
           <PortfolioWalletLabel wallet={wallet} className="wrap-anywhere" />
@@ -317,7 +335,7 @@ function WalletVaultGroup({
             rows={rows}
             wallets={[wallet]}
             growthByVault={mapPortfolioGrowthVaults(growth.data?.growth.vaults ?? [])}
-            isGrowthLoading={growth.isPending}
+            isGrowthLoading={shouldLoadGrowth && growth.isPending}
             sortDirection={sortDirection}
           />
         </div>
@@ -342,7 +360,8 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   const [viewBy, setViewBy] = useState<TVaultView>('Bundle')
   const [sortDirection, setSortDirection] = useState<TSortDirection>('desc')
   const showWalletGroups = wallets.length > 1 && viewBy === 'Wallet'
-  const settledDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+  const settledDay = usePortfolioSettledDay()
+  const settledDate = settledDay.data
   const fetchTimeframe = timeframe === 'all' ? 'all' : '1y'
   const { positions, history, growth } = useSavedWalletPortfolio(
     wallets,
@@ -353,11 +372,11 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   )
   const combined = combineWalletPositions(
     positions.map(({ data }) => data),
-    settledDate
+    settledDate ?? ''
   )
   const chart = combineWalletHistory(
     history.map(({ data }) => data),
-    settledDate
+    settledDate ?? ''
   ).slice(-getTimeframeLimit(timeframe))
   const protocolReturn = growth.data?.protocolReturn
   const annualized = protocolReturn?.dataPoints.at(-1)?.annualizedProtocolReturnPct
@@ -419,6 +438,19 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
     rows.every(({ position }) => position.wallets.every(({ value }) => value !== null))
       ? apy.value
       : 0
+
+  if (!settledDate && settledDay.isError) {
+    return (
+      <EmptyState
+        title="Unable to load the settled portfolio date"
+        action={
+          <button type="button" className="underline" onClick={() => void settledDay.refetch()}>
+            Retry portfolio
+          </button>
+        }
+      />
+    )
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -557,14 +589,14 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
               {showWalletGroups ? (
                 wallets.map((wallet, index) => {
                   const query = positions[index]
-                  const group = combineWalletPositions([query?.data], settledDate)
+                  const group = combineWalletPositions([query?.data], settledDate ?? '')
                   return (
                     <WalletVaultGroup
                       key={wallet}
                       wallet={wallet}
                       rows={getSavedPortfolioVaultRows({ positions: group.rows, ...vaultRowOptions })}
                       emptyMessage={getEmptyPositionsMessage(Boolean(query?.isPending), group.fullyValuedWallets === 1)}
-                      date={settledDate}
+                      date={settledDate ?? ''}
                       timeframe={fetchTimeframe}
                       sortDirection={sortDirection}
                     />

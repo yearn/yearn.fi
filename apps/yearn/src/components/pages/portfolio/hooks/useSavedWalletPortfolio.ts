@@ -6,6 +6,7 @@ import {
 } from '@pages/portfolio/types/api'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { Address } from 'viem'
+import { z } from 'zod'
 import { coveredHoldingsHistorySchema } from '@/types/holdingsHistory'
 
 type TWalletRequest = RequestInit & { signal: AbortSignal }
@@ -54,9 +55,21 @@ function verifyAddress(data: { address: string }, requestedAddress: Address) {
     throw new Error('Wallet data did not match the requested address.')
 }
 
+export function usePortfolioSettledDay() {
+  return useQuery({
+    queryKey: ['holdings-settled-day'],
+    queryFn: async ({ signal }) => {
+      const data = await requestWalletData('settled-day', { signal })
+      return z.object({ date: z.iso.date() }).parse(data).date
+    },
+    staleTime: 30_000,
+    refetchInterval: 30_000
+  })
+}
+
 export function useSavedWalletPortfolio(
   addresses: Address[],
-  date: string,
+  date: string | undefined,
   denomination: TPortfolioHistoryDenomination,
   timeframe: TPortfolioHistoryTimeframe,
   showHiddenVaults: boolean
@@ -64,6 +77,7 @@ export function useSavedWalletPortfolio(
   const positions = useQueries({
     queries: addresses.map((address) => ({
       queryKey: ['saved-wallet-positions', address, date, showHiddenVaults],
+      enabled: Boolean(date),
       queryFn: async ({ signal }) => {
         // The latest breakdown reuses the same settled event snapshot as history.
         const params = new URLSearchParams({ address })
@@ -80,6 +94,7 @@ export function useSavedWalletPortfolio(
   const history = useQueries({
     queries: addresses.map((address) => ({
       queryKey: ['saved-wallet-history', address, date, denomination, timeframe],
+      enabled: Boolean(date),
       queryFn: async ({ signal }) => {
         const data = coveredHoldingsHistorySchema.parse(
           await fetchWalletData(`history?${new URLSearchParams({ address, coverage: '1', denomination, timeframe })}`, {
@@ -102,7 +117,7 @@ export function useSavedWalletPortfolio(
 
 export function useSavedWalletGrowth(
   addresses: readonly Address[],
-  date: string,
+  date: string | undefined,
   timeframe: TPortfolioHistoryTimeframe,
   enabled = true
 ) {
@@ -111,7 +126,7 @@ export function useSavedWalletGrowth(
     queryKey: ['saved-bundle-growth', members, date, timeframe],
     staleTime: 60 * 60 * 1000,
     retry: false,
-    enabled: enabled && members.length > 0,
+    enabled: enabled && Boolean(date) && members.length > 0,
     queryFn: async ({ signal }) => {
       const data = portfolioBundleGrowthSchema.parse(
         await fetchGrowth('bundle-growth', {
