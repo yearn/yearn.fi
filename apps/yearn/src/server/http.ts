@@ -73,7 +73,7 @@ export async function readJsonBody<T>(request: Request): Promise<T> {
 }
 
 export function getRequestIp(request: Request): string | undefined {
-  return process.env.VERCEL
-    ? request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() || undefined
-    : undefined
+  const onWorkers = globalThis.navigator?.userAgent === 'Cloudflare-Workers'
+  const header = process.env.VERCEL ? 'x-vercel-forwarded-for' : onWorkers ? 'cf-connecting-ip' : undefined
+  return (header && request.headers.get(header)?.split(',')[0]?.trim()) || undefined
 }
