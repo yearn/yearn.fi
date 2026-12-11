@@ -2,6 +2,14 @@ import { getVaultUserHistoryVaults } from '@pages/vaults/utils/vaultUserHistoryV
 import { formatUnits } from 'viem'
 import { getBundleGrowthIdentity, loadBundleGrowthContext } from '@/server/lib/holdings/services/bundleGrowthContext'
 import { normalizeTokenDecimals } from '@/server/lib/holdings/services/pnlShared'
+import {
+  fetchHistoricalPricesForTokenTimestamps,
+  getChainPrefix,
+  getHistoricalPriceFetchFailedBatches,
+  getPriceAtTimestamp,
+  normalizeToUtcDayEnd,
+  type THistoricalPriceRequest
+} from '@/server/lib/holdings/services/prices'
 import { selectProtocolReturnFamilySeriesCandidates } from '@/server/lib/holdings/services/protocolReturnFamilySeries'
 import { holdingsConfig } from '../config'
 import type { VaultMetadata } from '../types'
@@ -23,8 +31,11 @@ import {
 } from './debug'
 import { fetchActivityEventsByTransactionHashes } from './graphql'
 import {
+  findLastTimestampIndex,
   generateDailyTimestamps,
   generateDailyTimestampsFromRange,
+  getIndexedShareBalanceAtTimestamp,
+  type TPositionTimelineIndex,
   timestampToDateString,
   toSettledDayTimestamp
 } from './holdings'
@@ -41,13 +52,6 @@ import {
 import { mergeAddressScopedRawPnlEventsWithTransactionActivity, projectBundleGrowthEvents } from './pnlEvents'
 import { lowerCaseAddress, toVaultKey, ZERO } from './pnlShared'
 import type { TRawPnlEvent } from './pnlTypes'
-import {
-  fetchHistoricalPricesForTokenTimestamps,
-  getChainPrefix,
-  getHistoricalPriceFetchFailedBatches,
-  getPriceAtTimestamp,
-  type THistoricalPriceRequest
-} from './prices'
 import {
   getLatestSettledHoldingsDayTimestamp,
   getSettledAddressScopedContext,
@@ -679,7 +683,8 @@ function mergePriceRequests(...requestGroups: TSimpleReceiptPriceRequest[][]): T
 
 function selectPriceDataForRequests(
   priceData: Map<string, Map<number, number>>,
-  requests: TSimpleReceiptPriceRequest[]
+  requests: TSimpleReceiptPriceRequest[],
+  normalizeTimestamp = (timestamp: number) => timestamp
 ): Map<string, Map<number, number>> {
   return new Map(
     requests.map((request) => {
@@ -687,7 +692,7 @@ function selectPriceDataForRequests(
       const sourcePrices = priceData.get(requestKey)
       const selectedPrices = new Map(
         request.timestamps.flatMap((timestamp) => {
-          const price = sourcePrices?.get(timestamp)
+          const price = sourcePrices?.get(normalizeTimestamp(timestamp))
           return price === undefined ? [] : ([[timestamp, price]] as const)
         })
       )
@@ -1100,6 +1105,7 @@ function processEvent(
     exitPriceData: Map<string, Map<number, number>>
     ethPriceData: Map<number, number>
     useDailyPpsForFlows?: boolean
+    requirePriorPps?: boolean
   }
 ): Map<string, TProtocolReturnLedger> {
   const vaultKey = toVaultKey(event.chainId, event.familyVaultAddress)
@@ -1112,7 +1118,8 @@ function processEvent(
     vaultAddress: event.familyVaultAddress,
     vaultMetadata: args.metadata,
     ppsData: args.ppsData,
-    timestamp: event.blockTimestamp
+    timestamp: event.blockTimestamp,
+    requirePriorObservation: args.requirePriorPps
   })
   const currentLedger = accrueLedgerExposure(
     ledgers.get(vaultKey) ?? emptyLedger(event.chainId, event.familyVaultAddress),
@@ -2133,6 +2140,8 @@ export function buildProtocolReturnLedgers(args: {
   exitPriceData?: Map<string, Map<number, number>>
   ethPriceData?: Map<number, number>
   currentTimestamp?: number
+  openingLedgers?: Map<string, TProtocolReturnLedger>
+  requirePriorPps?: boolean
 }): Map<string, TProtocolReturnLedger> {
   const userAddress = lowerCaseAddress(args.userAddress)
   const effectiveEvents = buildEffectiveSimpleEvents(args.events, userAddress).filter(
@@ -2147,12 +2156,13 @@ export function buildProtocolReturnLedgers(args: {
           ppsData: args.ppsData,
           priceData: args.priceData,
           exitPriceData: args.exitPriceData ?? args.priceData,
-          ethPriceData: args.ethPriceData ?? new Map()
+          ethPriceData: args.ethPriceData ?? new Map(),
+          requirePriorPps: args.requirePriorPps
         })
       })
     })
     return nextLedgers
-  }, new Map<string, TProtocolReturnLedger>())
+  }, args.openingLedgers ?? new Map<string, TProtocolReturnLedger>())
 
   const finalTimestamp =
     args.currentTimestamp ??
@@ -2245,6 +2255,7 @@ export function materializeProtocolReturnVaults(args: {
   metadata: Map<string, VaultMetadata>
   ppsData: Map<string, Map<number, number>>
   currentTimestamp: number
+  requirePriorPps?: boolean
 }): HoldingsPnLSimpleVault[] {
   return Array.from(args.ledgers.values()).map((ledger) => {
     const vaultKey = toVaultKey(ledger.chainId, ledger.vaultAddress)
@@ -2255,7 +2266,8 @@ export function materializeProtocolReturnVaults(args: {
       vaultAddress: ledger.vaultAddress,
       vaultMetadata: args.metadata,
       ppsData: args.ppsData,
-      timestamp: args.currentTimestamp
+      timestamp: args.currentTimestamp,
+      requirePriorObservation: args.requirePriorPps
     })
     const currentPps = valuation.pricePerShare
     const terminalAsset = valuation.terminalAsset
@@ -2366,6 +2378,162 @@ function getGrowthUsd(vault: HoldingsPnLSimpleVault, latestAssetPriceUsd: number
     return null
   }
   return vault.realizedGrowthUsdAtExit + growthToValue * (latestAssetPriceUsd ?? 0)
+}
+
+function annualVaultEarningsUsd(vault: HoldingsPnLSimpleVault, shares: bigint, price: number | null): number | null {
+  // Closed lots keep their exit-day USD value. A missing exit price leaves cumulative earnings unknown.
+  if (vault.shares !== shares.toString() || vault.issues.includes('missing_exit_price')) return null
+  const usd = getGrowthUsd(vault, price)
+  return usd !== null && Number.isFinite(usd) ? usd : null
+}
+
+export async function getAnnualVaultEarnings(args: {
+  userAddress: string
+  events: TRawPnlEvent[]
+  bundleMembers?: ReadonlySet<string>
+  metadata: Map<string, VaultMetadata>
+  ppsData: Map<string, Map<number, number>>
+  positions: Array<{ chainId: number; address: string; openingShares: bigint; closingShares: bigint }>
+  index: TPositionTimelineIndex
+  timestamps: number[]
+  start: number
+  end: number
+  frozenPrices?: Map<string, Map<number, number>>
+}) {
+  const { frozenPrices } = args
+  // The frozen archive already contains transaction context and UTC closing prices.
+  const readPrices = (requests: TSimpleReceiptPriceRequest[]) =>
+    frozenPrices
+      ? selectPriceDataForRequests(frozenPrices, requests, normalizeToUtcDayEnd)
+      : fetchReceiptPrices(requests).then(({ priceData }) => priceData)
+  const raw = frozenPrices
+    ? args.events
+    : await enrichSimpleHistoryRawEvents({ events: args.events, maxTimestamp: args.end })
+  const projected = args.bundleMembers ? projectBundleGrowthEvents(raw, args.bundleMembers, args.userAddress) : raw
+  const events = projected.filter(({ blockTimestamp }) => blockTimestamp >= args.start && blockTimestamp <= args.end)
+  const exitRequests = expandNestedVaultAssetPriceRequests(
+    buildExitPriceRequests({ events, metadata: args.metadata, userAddress: args.userAddress }),
+    args.metadata
+  )
+  const closingRequests = args.positions.flatMap(({ chainId, address, closingShares }) => {
+    if (closingShares === 0n) return []
+    const asset = resolveNestedVaultTerminalAsset({ chainId, vaultAddress: address, vaultMetadata: args.metadata })
+    return asset ? [{ chainId, address: asset.address, timestamps: [args.end] }] : []
+  })
+  const priceData = await readPrices(mergePriceRequests(exitRequests, closingRequests))
+  const exitPriceData = deriveNestedVaultAssetPriceData({
+    priceData: selectPriceDataForRequests(priceData, exitRequests),
+    priceRequests: exitRequests,
+    vaultMetadata: args.metadata,
+    ppsData: args.ppsData,
+    underlyingPriceLookup: 'exact'
+  })
+  const openingLedgers = new Map(
+    args.positions
+      .filter(({ openingShares }) => openingShares > 0n)
+      .map(({ chainId, address, openingShares }) => {
+        const key = toVaultKey(chainId, address)
+        const valuation = resolveNestedVaultValuation({
+          chainId,
+          vaultAddress: address,
+          vaultMetadata: args.metadata,
+          ppsData: args.ppsData,
+          timestamp: args.start - 1,
+          requirePriorObservation: true
+        })
+        const openingPps = valuation.pricePerShare
+        const ledger = addReceipt(
+          {
+            ...emptyLedger(chainId, address),
+            missingMetadata: valuation.missingMetadata,
+            missingPps: openingPps === null
+          },
+          {
+            shares: openingShares,
+            baselineUnderlying: formatAmount(openingShares, args.metadata.get(key)?.decimals ?? 18) * (openingPps ?? 0),
+            receiptTimestamp: args.start - 1,
+            receiptPriceUsd: 0,
+            receiptPriceEth: 0,
+            receiptKind: 'transfer_in',
+            transactionHash: ''
+          }
+        )
+        return [key, ledger] as const
+      })
+  )
+  const ledgerInputs = {
+    ...args,
+    priceData: new Map(),
+    exitPriceData,
+    requirePriorPps: true
+  }
+  const ledgers = buildProtocolReturnLedgers({
+    ...ledgerInputs,
+    events,
+    openingLedgers: new Map(openingLedgers),
+    currentTimestamp: args.end
+  })
+  const pricesAtCutoff = buildAssetPricesUsd(args.metadata, priceData, args.end)
+  const materialized = materializeProtocolReturnVaults({
+    ...args,
+    ledgers,
+    currentTimestamp: args.end,
+    requirePriorPps: true
+  })
+  const results = new Map(materialized.map((vault) => [toVaultKey(vault.chainId, vault.vaultAddress), vault]))
+  const totals = new Map(
+    args.positions.map(({ chainId, address, closingShares }) => {
+      const key = toVaultKey(chainId, address)
+      const vault = results.get(key)
+      return [key, vault ? annualVaultEarningsUsd(vault, closingShares, pricesAtCutoff.get(key) ?? null) : null]
+    })
+  )
+  const snapshots = args.timestamps.filter((timestamp) => timestamp >= args.start && timestamp < args.end)
+  const positions = args.positions.map(({ chainId, address }) => {
+    const key = toVaultKey(chainId, address)
+    const asset = resolveNestedVaultTerminalAsset({ chainId, vaultAddress: address, vaultMetadata: args.metadata })
+    const shares = snapshots.map((timestamp) =>
+      getIndexedShareBalanceAtTimestamp(args.index, address, chainId, timestamp, true)
+    )
+    return { key, chainId, address, asset, shares }
+  })
+  const priceRequests = positions.flatMap(({ chainId, asset, shares }) =>
+    asset ? [{ chainId, address: asset.address, timestamps: snapshots.filter((_, i) => shares[i]! > 0n) }] : []
+  )
+  const dailyPrices = await readPrices(mergePriceRequests(priceRequests))
+  const eventsByVault = Map.groupBy(sortEvents(events), (event) => toVaultKey(event.chainId, event.familyVaultAddress))
+  const dates = [args.start - 1, ...snapshots, args.end].map(timestampToDateString)
+  const vaults = positions.map(({ key, chainId, address, asset, shares }) => {
+    const assetPrices = asset && dailyPrices.get(`${getChainPrefix(chainId)}:${asset.address.toLowerCase()}`)
+    // Assign each event to the first snapshot at or after its block timestamp.
+    const snapshotEvents = Map.groupBy(
+      eventsByVault.get(key) ?? [],
+      (event) => findLastTimestampIndex(snapshots, event.blockTimestamp - 1) + 1
+    )
+    const opening = openingLedgers.get(key)
+    const state = { ledgers: opening ? new Map([[key, opening]]) : new Map<string, TProtocolReturnLedger>() }
+    const values = snapshots.map((timestamp, i) => {
+      const intervalEvents = snapshotEvents.get(i)
+      if (intervalEvents) {
+        state.ledgers = buildProtocolReturnLedgers({
+          ...ledgerInputs,
+          events: intervalEvents,
+          openingLedgers: state.ledgers,
+          currentTimestamp: timestamp
+        })
+      }
+      const [held] = materializeProtocolReturnVaults({
+        ...ledgerInputs,
+        ledgers: state.ledgers,
+        currentTimestamp: timestamp
+      })
+      const price = assetPrices?.get(timestamp)
+      const usd = price !== undefined && price > 0 && Number.isFinite(price) ? price : null
+      return held ? annualVaultEarningsUsd(held, shares[i]!, usd) : shares[i] === 0n ? 0 : null
+    })
+    return { chainId, address, values: [0, ...values, totals.get(key) ?? null] }
+  })
+  return { totals, history: { dates, vaults } }
 }
 
 function buildPortfolioGrowthVault(
@@ -3317,13 +3485,16 @@ export async function getHoldingsProtocolReturnHistory(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
   requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
-  settledAddressContext?: TSettledAddressScopedContextSource
+  settledAddressContext?: TSettledAddressScopedContextSource,
+  latestSettledDayTimestamp?: number
 ): Promise<HoldingsPnLSimpleHistoryResponse> {
   const portfolio = await getHoldingsProtocolReturnPortfolio(
     userAddress,
     timeframe,
     requestedVaultFilters,
-    settledAddressContext
+    settledAddressContext,
+    undefined,
+    latestSettledDayTimestamp
   )
 
   return portfolio.protocolReturn

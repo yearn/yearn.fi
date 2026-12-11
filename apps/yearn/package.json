@@ -35,9 +35,10 @@
     "use-indexeddb": "2.0.2",
     "viem": "2.56.9",
     "wagmi": "3.7.9",
-    "zod": "4.6.5",
+    "zod": "4.6.6",
     "@yearn/wallet-ui": "workspace:*",
-    "@yearn/site-header": "workspace:*"
+    "@yearn/site-header": "workspace:*",
+    "@yearn/wrapped-contract": "workspace:*"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "1.20.17",

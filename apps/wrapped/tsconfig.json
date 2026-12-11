@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@wrapped/*": ["./*"],
+      "@/*": ["../yearn/src/*"],
+      "@pages/*": ["../yearn/src/components/pages/*"],
+      "@shared/*": ["../yearn/src/components/shared/*"],
+      "@components/*": ["../yearn/src/components/*"],
+      "@hooks/*": ["../yearn/src/hooks/*"],
+      "/src/*": ["../yearn/src/*"]
+    }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", "**/*.mts"],
+  "exclude": ["node_modules"]
+}

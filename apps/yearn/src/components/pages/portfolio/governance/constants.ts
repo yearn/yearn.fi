@@ -1,5 +1,6 @@
 import type { TAddress } from '@shared/types'
-import { toAddress } from '@shared/utils'
+import { toAddress } from '@shared/utils/tools.address'
+import { UPYFI_PER_YFI } from '@yearn/wrapped-contract'
 import { erc20Abi, parseAbi } from 'viem'
 
 export const GOVERNANCE_CHAIN_ID = 1
@@ -42,7 +43,7 @@ export const LIQUID_LOCKERS: TLiquidLockerConfig[] = [
     symbol: 'upYFI',
     token: toAddress('0xCb7DCe63aBE175cA354Dcca9cc10554D255777Ee'),
     depositor: toAddress('0x52Aa16860E0D42B6a7b6ecC15688472eb20135c9'),
-    scale: 69420n
+    scale: BigInt(UPYFI_PER_YFI)
   },
   {
     index: 2,

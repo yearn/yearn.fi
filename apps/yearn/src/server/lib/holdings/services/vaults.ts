@@ -201,6 +201,7 @@ function buildMetadataMaps(vaults: KongVault[]): {
       const version = inferVaultVersion(vault)
       const vaultDecimals = normalizeTokenDecimals(vault.decimals)
       const metadata: VaultMetadata = {
+        symbol: vault.symbol,
         address: vault.address.toLowerCase(),
         chainId: vault.chainId,
         version,
@@ -287,6 +288,7 @@ function buildMetadataFromSnapshot(snapshot: KongVaultSnapshot): VaultMetadata |
 
   return {
     address: snapshot.address.toLowerCase(),
+    symbol: snapshot.symbol,
     chainId: snapshot.chainId,
     version: inferVaultVersion(snapshot),
     isHidden: Boolean(snapshot.meta?.isHidden),

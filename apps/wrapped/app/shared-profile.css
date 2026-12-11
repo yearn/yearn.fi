@@ -1,0 +1,24 @@
+.shared-profile {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 24px;
+  width: min(100%, 730px);
+  min-height: calc(100svh - var(--header-height));
+  margin-inline: auto;
+  padding: 32px clamp(16px, 4vw, 48px) 56px;
+}
+
+.shared-profile > .custom-summary-poster {
+  width: 100%;
+}
+
+.shared-profile-story {
+  max-inline-size: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.shared-profile-story:hover {
+  background: #0849d0;
+}

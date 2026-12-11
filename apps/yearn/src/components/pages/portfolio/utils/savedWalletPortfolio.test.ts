@@ -148,7 +148,9 @@ describe('saved wallet portfolio', () => {
 
   it('keeps standalone wallets separate from bundle members, even when the library is empty', () => {
     const bundles = [{ id: 'one', name: 'One', wallets: [first] }]
-    expect(parseSavedPortfolio(JSON.stringify({ wallets: [second, second, 'invalid'], bundles }))).toEqual({
+    const savedPortfolio = JSON.stringify({ wallets: [second, second, 'invalid'], bundles })
+    expect(parsePortfolioBundles(savedPortfolio)).toEqual(bundles)
+    expect(parseSavedPortfolio(savedPortfolio)).toEqual({
       wallets: [second],
       walletNames: {},
       bundles

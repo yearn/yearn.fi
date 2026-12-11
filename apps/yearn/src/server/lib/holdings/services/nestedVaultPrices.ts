@@ -107,11 +107,12 @@ function resolveNestedVaultAssetPath(args: {
 function getCompoundedPps(
   vaults: VaultMetadata[],
   ppsData: Map<string, PPSTimeline>,
-  timestamp: number
+  timestamp: number,
+  requirePriorObservation = false
 ): number | null {
   const pricesPerShare = vaults.map((vault) => {
     const ppsTimeline = ppsData.get(toVaultKey(vault.chainId, vault.address))
-    return ppsTimeline ? getPPS(ppsTimeline, timestamp) : null
+    return ppsTimeline ? getPPS(ppsTimeline, timestamp, requirePriorObservation) : null
   })
 
   return pricesPerShare.every(
@@ -154,6 +155,7 @@ export function resolveNestedVaultValuation(args: {
   ppsData: Map<string, PPSTimeline>
   timestamp: number
   maxDepth?: number
+  requirePriorObservation?: boolean
 }): TNestedVaultValuation {
   const path = getNestedVaultAssetPath({
     chainId: args.chainId,
@@ -173,8 +175,13 @@ export function resolveNestedVaultValuation(args: {
 
   return {
     terminalAsset: path.terminalAsset,
-    pricePerShare: getCompoundedPps(path.vaults, args.ppsData, args.timestamp),
-    underlyingToTerminalRate: getCompoundedPps(path.vaults.slice(1), args.ppsData, args.timestamp),
+    pricePerShare: getCompoundedPps(path.vaults, args.ppsData, args.timestamp, args.requirePriorObservation),
+    underlyingToTerminalRate: getCompoundedPps(
+      path.vaults.slice(1),
+      args.ppsData,
+      args.timestamp,
+      args.requirePriorObservation
+    ),
     missingMetadata: false
   }
 }

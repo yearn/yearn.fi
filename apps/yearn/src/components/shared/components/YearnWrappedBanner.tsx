@@ -60,7 +60,7 @@ export function YearnWrappedHeader({ children }: { children: ReactNode }) {
   return (
     <WrappedBannerMinimizedContext value={isMinimized}>
       {!isMinimized ? (
-        <div ref={bannerRef} className="relative bg-primary text-white">
+        <div ref={bannerRef} data-yearn-wrapped-banner="" className="relative bg-primary text-white">
           <a
             href={wrappedUrl}
             className="block transition-colors hover:bg-primary-600 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"

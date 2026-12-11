@@ -1,0 +1,426 @@
+import { chainHoldings } from '@wrapped/lib/chainHoldings'
+import {
+  annualizeReturn,
+  dollars,
+  governancePositionCount,
+  governanceRewardUsd,
+  isDormantStory,
+  longestHold,
+  snapshotLoyalty
+} from '@wrapped/lib/highlights'
+import { formatActivityHour, monthName, type TActivityBreakdownBar } from '@wrapped/lib/monthlyActivity'
+import { type TWalletPersona, walletPersonas } from '@wrapped/lib/persona'
+import type { TStackedTimeline } from '@wrapped/lib/portfolioBreakdown'
+import { vaultIdentity } from '@wrapped/lib/vaultIdentity'
+import {
+  type TBalanceCoverage,
+  type TBundleRecapFacts,
+  type TLivePerformance,
+  type TLocalActivityHours,
+  type TSnapshotStory,
+  type TVaultIdentity,
+  type TWrapped,
+  type TWrappedVaultResults,
+  vaultDustFilter
+} from '@yearn/wrapped-contract'
+
+export type TCard = {
+  id: string
+  title: string
+  value: string
+  line: string
+  note: string
+  facts: Array<{ label: string; value: string }>
+  chart?: Array<{ label: string; value: number | null; coverage?: TBalanceCoverage }>
+  flowDays?: TWrapped['activity']['portfolioFlowDays']
+  chainBreakdown?: TStackedTimeline
+  chartKind?: 'line' | 'bars'
+  activityByType?: TActivityBreakdownBar[]
+  localHours?: TLocalActivityHours
+  resultVault?:
+    | NonNullable<TWrappedVaultResults['earnings']['winner']>
+    | NonNullable<TWrappedVaultResults['pps']['winner']>
+  loyalty?: { days: number; period?: number; vault: TVaultIdentity }
+  earlyVault?: { vault: TVaultIdentity; rank: string | null }
+  annualizedPct?: number
+  earningsUsd?: number
+  personaArt?: string
+  personaTraits?: [TWalletPersona, ...TWalletPersona[]]
+  summaryPersona?: TWalletPersona
+}
+const number = (value: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
+const signed = (value: number): string => `${value > 0 ? '+' : ''}${number(value)}%`
+export const shortAddress = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`
+export const isReturnCard = (id: string): boolean => id === 'return' || id === 'return-breakdown'
+export const isBalanceCard = (id: string): boolean => id === 'balance-flows' || id === 'balance-breakdown'
+export const isActivityCard = (id: string): boolean => id === 'rhythm' || id === 'rhythm-breakdown'
+export const isHourlyActivityCard = (id: string): boolean => id === 'hours' || id === 'hours-breakdown'
+const prettyDate = (date: string): string =>
+  new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(date)
+  )
+
+export function buildCards(
+  payload: TWrapped,
+  name?: string,
+  localHours = payload.activity.localHours,
+  balance: TLivePerformance['balance'] = [],
+  identities: TVaultIdentity[] = [],
+  snapshot?: TSnapshotStory,
+  bundleFacts?: TBundleRecapFacts,
+  { forPublicImage = false }: { forPublicImage?: boolean } = {}
+): TCard[] {
+  const { highlights } = payload
+  const eligibleHold = vaultDustFilter(highlights?.vaultBalances)
+  const lightDust = snapshot?.insights.dust && !highlights?.vaultBalances?.length
+  const selectedHold = lightDust ? undefined : longestHold(payload.vaults.filter(eligibleHold))
+  const longest = selectedHold?.vault
+  const longestVault =
+    longest &&
+    (identities.find(
+      (vault) => vault.chainId === longest.chainId && vault.address.toLowerCase() === longest.address.toLowerCase()
+    ) ??
+      vaultIdentity(longest, null))
+  const hold = selectedHold?.days ?? 0
+  const savedLoyalty = snapshotLoyalty(snapshot, eligibleHold)
+  const rankedHold = bundleFacts?.longestHold ?? savedLoyalty?.hold
+  const holdComparison =
+    !selectedHold?.recapOnly &&
+    longest &&
+    rankedHold?.days === hold &&
+    rankedHold.chainId === longest.chainId &&
+    rankedHold.address.toLowerCase() === longest.address.toLowerCase()
+      ? bundleFacts?.longestHold
+        ? bundleFacts.comparisons.loyalty
+        : savedLoyalty?.rank
+      : undefined
+  const holdLine =
+    holdComparison?.kind === 'rank' &&
+    holdComparison.metric === 'longest_hold_days_lifetime' &&
+    holdComparison.value === hold
+      ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
+      : 'Just hanging out, compounding.'
+  const holdings = chainHoldings(payload)
+  const results = highlights?.vaultResults
+  const ppsWinner = results?.pps.winner
+  const heldDays =
+    ppsWinner &&
+    payload.vaults.find(
+      (v) => v.chainId === ppsWinner.chainId && v.address.toLowerCase() === ppsWinner.address.toLowerCase()
+    )?.heldDays
+  const annualizedPct = annualizeReturn(ppsWinner?.pct, heldDays)
+  const earningsWinner = results?.earnings.winner
+  const earningsUsd = results?.earnings.totalUsd ?? null
+  const earningsLine =
+    earningsUsd === null
+      ? 'Vault earnings are unavailable.'
+      : earningsUsd < 0
+        ? `Your vaults lost ${dollars(-earningsUsd)} this year.`
+        : `You earned ${dollars(earningsUsd)} this year from your vaults.`
+  const totalEvents = payload.activity.monthly.reduce((sum, month) => sum + month.count, 0)
+  const closingBalance = balance.find(({ date }) => date === payload.period.end)
+  const common = { facts: [] as TCard['facts'], note: '' }
+  const partialReturn = payload.return.partial
+  const returnPct = partialReturn?.pct ?? payload.return.pct
+  const returnPoints = partialReturn?.points ?? payload.return.points
+  const returnDays = payload.return.baselineDate
+    ? (Date.parse(payload.period.end) - Date.parse(payload.return.baselineDate)) / 86_400_000
+    : 0
+  const portfolioAnnualizedPct = annualizeReturn(returnPct, returnDays)
+  const balanceSlide = {
+    ...common,
+    value: closingBalance?.value == null ? 'Unavailable' : dollars(closingBalance.value),
+    line: `Yearn vault balance in USD as of ${prettyDate(payload.period.end)}.`,
+    chart: balance.map(({ date, ...point }) => ({ label: date, ...point })),
+    chartKind: 'line' as const
+  }
+  const governance = highlights?.governance
+  const rewardUsd = governanceRewardUsd(governance?.rewards, governance?.rewardSharePriceUsd)
+  const governanceSlides: TCard[] = governance
+    ? [
+        {
+          ...common,
+          id: 'governance-balances',
+          title: 'Your governance positions',
+          value: 'Monthly balances',
+          line: 'Token balances at each month-end and the recap cutoff.'
+        },
+        {
+          ...common,
+          id: 'governance-rewards',
+          title: 'Your governance rewards',
+          value: rewardUsd === null ? 'Unavailable' : dollars(rewardUsd),
+          line: 'Rewards earned during the recap, including unclaimed rewards.'
+        },
+        {
+          ...common,
+          id: 'governance-votes',
+          title: 'Your Yearn proposal votes',
+          value: governance.ballots === null ? 'Unavailable' : String(governance.ballots.length),
+          line: 'Proposal ballots cast during the recap.'
+        }
+      ]
+    : []
+  const facts = snapshot?.story
+  const dormant = isDormantStory(payload.vaults, facts)
+  const early = bundleFacts?.earlyVault ?? (dormant ? undefined : facts?.earlyVaults[0])
+  const earlyPercent = early?.depositedAfter == null ? null : Math.floor(early.depositedAfter * 100)
+  const cards: TCard[] = [
+    {
+      ...common,
+      id: 'identity',
+      title: payload.addresses?.length ? 'Oh hey... a bundle!' : 'Your year in yVaults',
+      value: payload.addresses?.length
+        ? name?.trim() || 'Wallet bundle'
+        : `Hello ${name?.trim() || shortAddress(payload.address)}`,
+      line: 'Every portfolio has a story.',
+      note: ''
+    },
+    {
+      ...common,
+      id: 'vaults',
+      title: 'All your Vaults this year.',
+      value: String(payload.vaults.length),
+      line: payload.vaults.length === 1 ? 'You found your place.' : 'A little exploration. A lot of possibility.',
+      facts: [
+        { value: String(payload.vaults.filter((vault) => vault.stillHolding).length), label: 'still holding' },
+        { value: String(payload.coverage.chains.length), label: 'chains' }
+      ],
+      note: 'Vault families held during the recap period. Includes positions opened before 2026.'
+    },
+    {
+      ...common,
+      id: 'total-earnings',
+      title: earningsUsd === null ? 'Your vault earnings' : earningsUsd < 0 ? 'Your vaults lost' : 'You earned',
+      earningsUsd: earningsUsd ?? undefined,
+      value: earningsUsd === null ? 'Unavailable' : dollars(earningsUsd),
+      line: earningsLine
+    },
+    {
+      ...common,
+      id: 'return',
+      title: 'Your Portfolio Return',
+      annualizedPct: portfolioAnnualizedPct,
+      value: returnPct === null ? 'Still a story.' : signed(returnPct),
+      line: returnPct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
+      chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line' as const
+    },
+    {
+      ...common,
+      id: 'return-breakdown',
+      title: 'Portfolio Return by Vault',
+      annualizedPct: portfolioAnnualizedPct,
+      value: returnPct === null ? 'Still a story.' : signed(returnPct),
+      line: 'How each vault contributed to your portfolio return.',
+      note: 'Contributions in percentage points of the portfolio Growth Index return.',
+      chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line'
+    },
+    ...(payload.activity.portfolioFlowDays
+      ? [
+          {
+            ...balanceSlide,
+            id: 'balance-flows',
+            title: 'Portfolio Balance Activity',
+            flowDays: payload.activity.portfolioFlowDays
+          }
+        ]
+      : []),
+    { ...balanceSlide, id: 'balance-breakdown', title: 'Portfolio Balance by Vault' },
+    {
+      ...common,
+      id: 'best-pps',
+      title: 'Your best-performing vault',
+      annualizedPct,
+      resultVault: ppsWinner ?? undefined,
+      value: ppsWinner ? `${ppsWinner.pct > 0 ? '+' : ''}${ppsWinner.pct.toFixed(2)}%` : 'Unavailable',
+      line: ppsWinner
+        ? `${ppsWinner.label} · Price per share growth while you held it`
+        : 'No vault qualified for this comparison.',
+      chart: ppsWinner?.points.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line'
+    },
+    {
+      ...common,
+      id: 'top-earnings',
+      title: earningsWinner && earningsWinner.usd < 0 ? 'Your top vault by USD return' : 'Your highest-earning vault',
+      resultVault: earningsWinner ?? undefined,
+      value: earningsWinner ? dollars(earningsWinner.usd) : 'Unavailable',
+      line: earningsWinner ? `${earningsWinner.label} · Vault yield in USD` : 'Vault earnings are unavailable.',
+      chart: earningsWinner?.points?.map(({ date, value }) => ({ label: date, value })),
+      chartKind: 'line'
+    },
+    ...(longestVault && hold >= 30
+      ? [
+          {
+            ...common,
+            id: 'loyalty',
+            title: 'Your longest hold:',
+            value: longestVault.name,
+            line: holdLine,
+            loyalty: {
+              vault: longestVault,
+              days: hold
+            }
+          }
+        ]
+      : []),
+    ...(early
+      ? [
+          {
+            ...common,
+            id: 'snapshot-early',
+            title: 'You got in early.',
+            value: early.label,
+            line: earlyPercent === null ? '' : `${earlyPercent}% of depositors discovered it after you.`,
+            earlyVault: {
+              vault:
+                identities.find(
+                  ({ chainId, address }) =>
+                    chainId === early.chainId && address.toLowerCase() === early.address.toLowerCase()
+                ) ?? vaultIdentity(early, null),
+              rank: earlyPercent === null ? null : `Top ${Math.max(1, 100 - earlyPercent)}%`
+            }
+          }
+        ]
+      : []),
+    {
+      ...common,
+      id: 'rhythm-breakdown',
+      title: 'Your activity by type',
+      value: `${number(totalEvents)} events`,
+      line: 'Your monthly activity across Yearn vaults.',
+      note: 'Number of events by type · UTC',
+      activityByType: payload.activity.monthly.map(({ month, count, byType }) => ({
+        label: monthName(month, 'short'),
+        count,
+        byType
+      }))
+    },
+    ...(totalEvents > 0
+      ? [
+          localHours?.byType
+            ? {
+                ...common,
+                id: 'hours-breakdown',
+                title: 'Your hourly activity by type',
+                value: `${number(totalEvents)} events`,
+                line: 'Your local hourly activity across Yearn vaults.',
+                note: `Events by type · ${localHours.timeZone}`,
+                localHours,
+                activityByType: localHours.counts.map((count, hour) => ({
+                  label: formatActivityHour(hour),
+                  count,
+                  byType: localHours.byType?.[hour]
+                }))
+              }
+            : {
+                ...common,
+                id: 'hours',
+                title: 'Your activity by time of day',
+                value: localHours
+                  ? formatActivityHour(localHours.counts.indexOf(Math.max(...localHours.counts)))
+                  : 'Unavailable',
+                line: localHours ? 'Your busiest local hour.' : 'Local activity history is unavailable.',
+                chart: localHours?.counts.map((value, hour) => ({ label: formatActivityHour(hour), value })),
+                chartKind: 'bars' as const,
+                note: localHours ? `Events · ${localHours.timeZone}. Tied hours use the earliest local hour.` : '',
+                localHours
+              }
+        ]
+      : []),
+    ...(holdings
+      ? [
+          {
+            ...common,
+            id: 'highlights',
+            title: 'Your holdings by chain',
+            value: `${holdings.breakdown.series.length} chains`,
+            line: 'Vault balances in USD over the recap year.',
+            chart: holdings.chart,
+            chainBreakdown: holdings.breakdown
+          }
+        ]
+      : []),
+    ...governanceSlides
+  ]
+  const governanceOnly = governance && !totalEvents && !payload.vaults.length
+  const positionCount = governanceOnly ? governancePositionCount(governance) : undefined
+  const vaultCount = payload.vaults.length
+  const hasEarnings = !governanceOnly && !forPublicImage && earningsUsd !== null
+  const personaTraits = walletPersonas(payload, identities, snapshot, bundleFacts?.earlyVault)
+  const [persona] = personaTraits
+  const summary: TCard = {
+    ...common,
+    id: 'summary',
+    title: 'yearn wrapped',
+    note: payload.period.end.slice(0, 4),
+    summaryPersona: persona,
+    value: governanceOnly
+      ? String(positionCount ?? 'Unavailable')
+      : hasEarnings
+        ? dollars(earningsUsd)
+        : String(vaultCount),
+    line: governanceOnly
+      ? positionCount === 1
+        ? 'governance position'
+        : 'governance positions'
+      : hasEarnings
+        ? 'in vault earnings'
+        : vaultCount === 1
+          ? 'vault held'
+          : 'vaults held',
+    facts: governanceOnly
+      ? [
+          ...(rewardUsd === null || forPublicImage ? [] : [{ label: 'Governance rewards', value: dollars(rewardUsd) }]),
+          ...(governance.ballots === null ? [] : [{ label: 'Ballots cast', value: String(governance.ballots.length) }])
+        ]
+      : [
+          ...(hasEarnings
+            ? [{ label: vaultCount === 1 ? 'Vault held' : 'Vaults held', value: String(vaultCount) }]
+            : []),
+          ...(payload.return.pct === null || partialReturn
+            ? []
+            : [
+                {
+                  label: 'Portfolio return',
+                  value: (payload.return.pct > 0 ? '+' : '') + payload.return.pct.toFixed(2) + '%'
+                }
+              ]),
+          ...(hold > 0
+            ? [
+                {
+                  label: selectedHold?.recapOnly ? 'Longest hold in 2026' : 'Longest hold',
+                  value: `${hold} ${hold === 1 ? 'day' : 'days'}`
+                }
+              ]
+            : [])
+        ]
+  }
+  const personaCard: TCard = {
+    ...common,
+    id: 'persona',
+    title: 'Your vault personality',
+    value: persona.name,
+    line: persona.line,
+    note: persona.reason,
+    personaArt: persona.art,
+    personaTraits
+  }
+  if (governanceOnly) return [cards[0]!, ...governanceSlides, personaCard, summary]
+  const year = bundleFacts?.yearnYear ?? (dormant ? facts?.yearnYear : null)
+  const snapshotCards = year?.activeWallets
+    ? [
+        {
+          ...common,
+          id: 'snapshot-year',
+          title: 'Yearn in 2026',
+          value: `${number(year.activeWallets)} active wallets`,
+          line: `${number(year.deposits)} deposits across ${number(year.vaults)} vaults on ${year.chains} chains.`,
+          note: bundleFacts ? `Through ${prettyDate(bundleFacts.through)}.` : ''
+        }
+      ]
+    : []
+  return [cards[0]!, ...snapshotCards, ...cards.slice(1), personaCard, summary]
+}

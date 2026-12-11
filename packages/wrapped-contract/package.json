@@ -1,0 +1,19 @@
+{
+  "name": "@yearn/wrapped-contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./format-apy": "./src/formatApy.ts",
+    "./growth-contributions": "./src/growthContributions.ts",
+    "./request-body": "./src/requestBody.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.6"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -47,6 +47,35 @@
         "vitest": "4.1.11",
       },
     },
+    "apps/wrapped": {
+      "name": "@yearn/wrapped",
+      "version": "0.1.0",
+      "dependencies": {
+        "@tanstack/react-query": "5.103.2",
+        "@wagmi/core": "3.6.7",
+        "@yearn/site-header": "workspace:*",
+        "@yearn/wallet-ui": "workspace:*",
+        "@yearn/wrapped-contract": "workspace:*",
+        "next": "16.4.5",
+        "react": "19.3.0",
+        "react-dom": "19.3.0",
+        "sharp": "0.35.5",
+        "viem": "2.56.9",
+        "wagmi": "3.7.9",
+        "zod": "4.6.6",
+      },
+      "devDependencies": {
+        "@biomejs/biome": "2.5.14",
+        "@tailwindcss/postcss": "4.3.3",
+        "@types/node": "26.6.3",
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "postcss": "8.5.28",
+        "tailwindcss": "4.3.3",
+        "typescript": "7.0.2",
+        "vitest": "4.1.11",
+      },
+    },
     "apps/ybold": {
       "name": "@yearn/ybold",
       "version": "0.1.0",
@@ -95,6 +124,7 @@
         "@yearn/site-header": "workspace:*",
         "@yearn/vault-widget": "workspace:*",
         "@yearn/wallet-ui": "workspace:*",
+        "@yearn/wrapped-contract": "workspace:*",
         "dayjs": "1.11.23",
         "framer-motion": "12.42.2",
         "next": "16.4.5",
@@ -107,7 +137,7 @@
         "use-indexeddb": "2.0.2",
         "viem": "2.56.9",
         "wagmi": "3.7.9",
-        "zod": "4.6.5",
+        "zod": "4.6.6",
       },
       "devDependencies": {
         "@opennextjs/cloudflare": "1.20.17",
@@ -196,6 +226,13 @@
         "react-dom": "19.3.0",
         "viem": "2.56.9",
         "wagmi": "3.7.9",
+      },
+    },
+    "packages/wrapped-contract": {
+      "name": "@yearn/wrapped-contract",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "4.6.6",
       },
     },
   },
@@ -941,6 +978,10 @@
     "@yearn/wallet-ui": ["@yearn/wallet-ui@workspace:packages/wallet-ui"],
 
     "@yearn/web": ["@yearn/web@workspace:apps/yearn"],
+
+    "@yearn/wrapped": ["@yearn/wrapped@workspace:apps/wrapped"],
+
+    "@yearn/wrapped-contract": ["@yearn/wrapped-contract@workspace:packages/wrapped-contract"],
 
     "@yearn/ybold": ["@yearn/ybold@workspace:apps/ybold"],
 
@@ -1838,7 +1879,7 @@
 
     "youch-core": ["youch-core@0.3.3", "", { "dependencies": { "@poppinss/exception": "^1.2.2", "error-stack-parser-es": "^1.0.5" } }, "sha512-ho7XuGjLaJ2hWHoK8yFnsUGy2Y5uDpqSTq1FkHLK4/oqKtyUU1AFbOOxY4IpC9f0fTLjwYbslUz0Po5BpD1wrA=="],
 
-    "zod": ["zod@4.6.5", "", {}, "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q=="],
+    "zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
     "zustand": ["zustand@5.0.0", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-LE+VcmbartOPM+auOjCCLQOsQ05zUTp8RkgwRzefUk+2jISdMMFnxvyTjA4YNWr5ZGXYbVsEMZosttuxUBkojQ=="],
 

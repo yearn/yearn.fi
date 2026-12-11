@@ -128,7 +128,11 @@
 
   /* Layout Heights */
   --header-bar-height: 4.25rem;
-  --header-height: calc(var(--header-bar-height) + var(--yearn-wrapped-banner-height, 4rem));
+  --header-height: calc(var(--header-bar-height) + var(--yearn-wrapped-banner-height, 0px));
+}
+
+:root:has([data-yearn-wrapped-banner]) {
+  --yearn-wrapped-banner-height: 4rem;
 }
 
 @keyframes yearnWrappedBannerSpin {

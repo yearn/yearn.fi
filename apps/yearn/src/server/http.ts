@@ -1,3 +1,5 @@
+export { readBoundedBodyText } from '@yearn/wrapped-contract/request-body'
+
 export type TQueryValue = string | string[] | undefined
 
 export const GET_CORS_HEADERS = {
@@ -60,28 +62,6 @@ export function queryValue(request: Request, key: string): TQueryValue {
 export function queryString(request: Request, key: string): string | undefined {
   const value = queryValue(request, key)
   return typeof value === 'string' ? value : undefined
-}
-
-export async function readBoundedBodyText(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<string | null> {
-  const read = { bytes: 0 }
-  const limited = body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        read.bytes += chunk.byteLength
-        if (read.bytes > maxBytes) {
-          controller.error(new Error('Request body too large'))
-          return
-        }
-        controller.enqueue(chunk)
-      }
-    })
-  )
-  return new Response(limited).text().catch((error: unknown) => {
-    if (read.bytes > maxBytes) {
-      return null
-    }
-    throw error
-  })
 }
 
 export async function readJsonBody<T>(request: Request): Promise<T> {
