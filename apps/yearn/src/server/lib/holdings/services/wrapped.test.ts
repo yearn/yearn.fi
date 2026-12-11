@@ -5,6 +5,7 @@ import { buildPositionTimelineIndex } from '@/server/lib/holdings/services/holdi
 import type { HoldingsPnLSimpleHistoryResponse } from '@/server/lib/holdings/services/pnlSimple'
 import type { TRawPnlEvent } from '@/server/lib/holdings/services/pnlTypes'
 import { buildWrappedReturn, getWrapped, getWrappedBundle } from '@/server/lib/holdings/services/wrapped'
+import { getWrappedGovernance } from '@/server/lib/holdings/services/wrappedGovernance'
 import { summarizeWrappedPositions } from '@/server/lib/holdings/services/wrappedPositions'
 import type { TimelineEvent, VaultMetadata } from '@/server/lib/holdings/types'
 
@@ -237,6 +238,24 @@ describe('Wrapped holding spans from the existing normalized timeline', () => {
 })
 
 describe('Wrapped uses the main holdings context', () => {
+  it('preserves the recap and marks governance unavailable when its source is rejected', async () => {
+    mocks.context.mockResolvedValue({
+      maxTimestamp: START + 2 * DAY - 1,
+      metadataFetchFailedVaults: 0,
+      rawEvents: [],
+      timeline: [event(-1, 100n)],
+      vaultMetadata: new Map([[`1:${VAULT}`, meta(1)]])
+    })
+    mocks.history.mockResolvedValue(history([120, 121, 123]))
+    vi.mocked(getWrappedGovernance).mockRejectedValueOnce(Error('Governance source response exceeded 1 MiB'))
+
+    const result = parseWrapped(await getWrapped(VAULT, undefined, true))
+    expect(result.return.pct).toBeCloseTo(2.5)
+    expect(result.highlights).toBeDefined()
+    expect(result.highlights?.governance).toBeUndefined()
+    expect(result.coverage.issues).toContain('Governance position history is unavailable.')
+  })
+
   it('uses the pooled Growth Index and filters internal transfers from bundle activity', async () => {
     const second = '0x2222222222222222222222222222222222222222'
     const outsider = '0x3333333333333333333333333333333333333333'

@@ -10,6 +10,8 @@ import {
   YVUSDC_REWARD_ADDRESS
 } from '@pages/portfolio/governance/constants'
 import type { TWrappedGovernance } from '@yearn/wrapped-contract'
+import { readBoundedBodyText } from '@yearn/wrapped-contract/request-body'
+import { unstable_cache } from 'next/cache'
 import {
   type Address,
   createPublicClient,
@@ -29,15 +31,29 @@ const sum = (values: (bigint | null)[]) =>
   values.reduce<bigint | null>((a, b) => (a === null || b === null ? null : a + b), 0n)
 const stamp = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 10)
 
-async function json(url: URL | string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000), next: { revalidate: 3600 } })
-  if (!response.ok) throw Error('Governance source unavailable')
-  return response.json()
+const MAX_GOVERNANCE_SOURCE_BYTES = 1024 * 1024
+class GovernanceSourceTooLarge extends Error {}
+const handleSourceFailure = (error: unknown) => {
+  if (error instanceof GovernanceSourceTooLarge) throw error
+  return unavailable()
 }
+
+// Cache only successfully parsed JSON, never the unchecked upstream response.
+const json = unstable_cache(
+  async (url: string) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000), cache: 'no-store' })
+    if (!response.ok || !response.body) throw Error('Governance source unavailable')
+    const text = await readBoundedBodyText(response.body, MAX_GOVERNANCE_SOURCE_BYTES)
+    if (text === null) throw new GovernanceSourceTooLarge('Governance source response exceeded 1 MiB')
+    return JSON.parse(text)
+  },
+  ['wrapped-governance-source-v1'],
+  { revalidate: 3600 }
+)
 function explorer(params: Record<string, string>) {
   const url = new URL('https://eth.blockscout.com/api')
   url.search = new URLSearchParams(params).toString()
-  return json(url)
+  return json(url.href)
 }
 async function votes(wallets: Address[], start: number, end: number) {
   const data = await json('https://data.dao-ops.com/prod/dao.json')
@@ -280,8 +296,8 @@ export async function getWrappedGovernance(
         return { date: stamp(ts), values: values.map((v) => (v === null ? null : Number(formatUnits(v, 18)))) }
       })
     ),
-    earnings().catch(unavailable),
-    votes(wallets, start, end).catch(unavailable),
+    earnings().catch(handleSourceFailure),
+    votes(wallets, start, end).catch(handleSourceFailure),
     rewardSharePriceUsd().catch(unavailable)
   ])
   return {

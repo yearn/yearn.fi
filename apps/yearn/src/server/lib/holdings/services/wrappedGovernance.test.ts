@@ -5,6 +5,7 @@ import { getWrappedGovernance } from '@/server/lib/holdings/services/wrappedGove
 const { rpc } = vi.hoisted(() => ({
   rpc: { getLogs: vi.fn(), getBlock: vi.fn(), readContract: vi.fn(), getCode: vi.fn(), simulateContract: vi.fn() }
 }))
+vi.mock('next/cache', () => ({ unstable_cache: (callback: (url: string) => Promise<unknown>) => callback }))
 vi.mock('viem', async (original) => ({ ...(await original<typeof import('viem')>()), createPublicClient: () => rpc }))
 vi.mock('./prices', () => ({
   getChainPrefix: () => 'ethereum',
@@ -33,33 +34,32 @@ function setup(held: boolean) {
   rpc.simulateContract.mockImplementation(async ({ blockNumber }) => ({
     result: blockNumber < 100n ? 2000000n : 5000000n
   }))
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: URL | string) =>
-      String(url).includes('blockscout')
-        ? Response.json({ status: '1', result: [{ data: '0x0f4240' }] })
-        : Response.json({
-            chainId: 1,
-            block: { timestamp: end },
-            proposals: [
-              {
-                id: '4',
-                status: 'FAILED',
-                votingAddress: other,
-                events: [
-                  {
-                    type: 'vote',
-                    account: wallet,
-                    log: { timestamp: start, transactionHash: '0x' + '12'.repeat(32) },
-                    yea: '10000'
-                  },
-                  { type: 'vote', account: other, log: { timestamp: start - 1 }, yea: '0' }
-                ]
-              }
-            ]
-          })
-    )
+  const provider = vi.fn(async (url: URL | string) =>
+    String(url).includes('blockscout')
+      ? Response.json({ status: '1', result: [{ data: '0x0f4240' }] })
+      : Response.json({
+          chainId: 1,
+          block: { timestamp: end },
+          proposals: [
+            {
+              id: '4',
+              status: 'FAILED',
+              votingAddress: other,
+              events: [
+                {
+                  type: 'vote',
+                  account: wallet,
+                  log: { timestamp: start, transactionHash: '0x' + '12'.repeat(32) },
+                  yea: '10000'
+                },
+                { type: 'vote', account: other, log: { timestamp: start - 1 }, yea: '0' }
+              ]
+            }
+          ]
+        })
   )
+  vi.stubGlobal('fetch', provider)
+  return provider
 }
 describe('Wrapped governance', () => {
   afterEach(() => {
@@ -83,6 +83,43 @@ describe('Wrapped governance', () => {
     const data = await getWrappedGovernance([wallet], start, end)
     expect(data?.rewardBreakdown).toEqual({ claimed: 1.5, unclaimed: 5 })
     expect(data?.rewards).toBe(6.5)
+  })
+  it('retains ballots and uses Blockscout claims when the archive RPC rejects the log range', async () => {
+    const provider = setup(true)
+    rpc.getLogs.mockRejectedValueOnce(new Error('range unavailable'))
+    const data = await getWrappedGovernance([wallet], start, end)
+    expect(data?.ballots).toHaveLength(1)
+    expect(data?.rewardBreakdown).toEqual({ claimed: 0, unclaimed: 4 })
+    expect(provider).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/eth\.blockscout\.com\/api\?/),
+      expect.objectContaining({ cache: 'no-store' })
+    )
+  })
+  it.each(['data.dao-ops.com', 'eth.blockscout.com'])('rejects and cancels an oversized %s stream', async (host) => {
+    const provider = setup(true)
+    if (host === 'eth.blockscout.com') rpc.getLogs.mockRejectedValueOnce(new Error('range unavailable'))
+
+    const original = provider.getMockImplementation()!
+    const cancel = vi.fn()
+    const chunk = new Uint8Array(512 * 1024)
+    let reads = 0
+    provider.mockImplementation(async (url) => {
+      if (new URL(url).hostname !== host) return original(url)
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            reads += 1
+            if (reads === 8) controller.close()
+            else controller.enqueue(chunk)
+          },
+          cancel
+        })
+      )
+    })
+
+    await expect(getWrappedGovernance([wallet], start, end)).rejects.toThrow('exceeded 1 MiB')
+    expect(reads).toBeLessThan(8)
+    expect(cancel).toHaveBeenCalledOnce()
   })
   it('skips rewards and votes for a verified empty wallet', async () => {
     setup(false)
