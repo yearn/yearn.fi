@@ -70,6 +70,8 @@
       "!**/build",
       "!**/node_modules",
       "!**/.next",
+      "!**/.open-next",
+      "!**/.wrangler",
       "!.codex",
       "!**/.git",
       "!**/generated",

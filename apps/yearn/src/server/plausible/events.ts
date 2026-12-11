@@ -25,13 +25,15 @@ export async function POST(request: Request): Promise<Response> {
       method: 'POST',
       headers,
       body: JSON.stringify(event),
-      redirect: 'error',
+      // workerd rejects redirect: 'error'; a redirect comes back as a 3xx and is refused below.
+      redirect: 'manual',
       cache: 'no-store',
       signal: AbortSignal.timeout(5_000)
     })
     // Analytics needs only the status. Never serve vendor content or headers on our origin.
     await upstream.body?.cancel()
-    return new Response(null, { status: upstream.status, headers: RESPONSE_HEADERS })
+    const redirected = upstream.status >= 300 && upstream.status < 400
+    return new Response(null, { status: redirected ? 502 : upstream.status, headers: RESPONSE_HEADERS })
   } catch {
     return new Response(null, { status: 502, headers: RESPONSE_HEADERS })
   }

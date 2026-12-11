@@ -64,3 +64,5 @@ yearn.fi-worktree-*
 .gstack/
 
 .deepsec/
+.open-next
+.wrangler
