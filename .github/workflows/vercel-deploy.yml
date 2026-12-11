@@ -27,6 +27,7 @@ jobs:
       yearn: ${{ steps.filter.outputs.yearn }}
       ybold: ${{ steps.filter.outputs.ybold }}
       erc4626: ${{ steps.filter.outputs.erc4626 }}
+      wrapped: ${{ steps.filter.outputs.wrapped }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -54,6 +55,11 @@ jobs:
               - *shared
               - 'packages/site-header/**'
               - 'apps/4626/**'
+            wrapped:
+              - *shared
+              - 'packages/site-header/**'
+              - 'packages/wrapped-contract/**'
+              - 'apps/wrapped/**'
 
   yearn:
     uses: yearn/yearn-gha/.github/workflows/vercel-deploy.yml@d7047bb766f85ae4dfe0c4ab080bee3ebb1a7d31
@@ -76,6 +82,8 @@ jobs:
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_PREVIEW_IDENTITY_ID || vars.DOPPLER_PRODUCTION_IDENTITY_ID }}
 
   wrapped:
+    needs: changes
+    if: needs.changes.outputs.wrapped == 'true'
     uses: yearn/yearn-gha/.github/workflows/vercel-deploy.yml@d7047bb766f85ae4dfe0c4ab080bee3ebb1a7d31
     with:
       project: yearn-wrapped
