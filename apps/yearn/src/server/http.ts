@@ -62,6 +62,28 @@ export function queryString(request: Request, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+export async function readBoundedBodyText(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<string | null> {
+  const read = { bytes: 0 }
+  const limited = body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        read.bytes += chunk.byteLength
+        if (read.bytes > maxBytes) {
+          controller.error(new Error('Request body too large'))
+          return
+        }
+        controller.enqueue(chunk)
+      }
+    })
+  )
+  return new Response(limited).text().catch((error: unknown) => {
+    if (read.bytes > maxBytes) {
+      return null
+    }
+    throw error
+  })
+}
+
 export async function readJsonBody<T>(request: Request): Promise<T> {
   try {
     return (await request.json()) as T

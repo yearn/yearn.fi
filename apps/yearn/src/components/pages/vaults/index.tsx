@@ -19,6 +19,7 @@ import type { TVaultsQuerySnapshot } from '@pages/vaults/utils/vaultsQueryState'
 import { isYvUsdAddress } from '@pages/vaults/utils/yvUsd'
 import { Breadcrumbs } from '@shared/components/Breadcrumbs'
 import { Button } from '@shared/components/Button'
+import { toolbarButtonClassName } from '@shared/components/toolbarButtonStyles'
 import { getVaultKey } from '@shared/hooks/useVaultFilterUtils'
 import { IconGitCompare } from '@shared/icons/IconGitCompare'
 import { cl } from '@shared/utils'
@@ -331,7 +332,8 @@ export default function Index({ initialQueryState, initialVaults }: TVaultsPageP
     <button
       type={'button'}
       className={cl(
-        'flex shrink-0 items-center justify-center h-10 px-4 gap-1 rounded-lg bg-surface border border-border hover:border-hover text-sm font-medium text-text-secondary transition-colors hover:text-text-primary data-[active=true]:border-primary/50 data-[active=true]:text-primary',
+        toolbarButtonClassName,
+        'gap-1 px-4 data-[active=true]:border-primary/50 data-[active=true]:text-primary',
         isCompareMode ? 'bg-primary/50' : null
       )}
       onClick={handleToggleCompareMode}

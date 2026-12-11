@@ -32,7 +32,7 @@ import { usePublicClient } from '@shared/hooks/useAppWagmi'
 import { useYearnSpotPrices } from '@shared/hooks/useYearnSpotPrices'
 import type { TAddress } from '@shared/types'
 import { toAddress, toNormalizedValue } from '@shared/utils'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import type { ContractFunctionParameters, PublicClient } from 'viem'
 
@@ -131,7 +131,7 @@ async function simulateGovernanceRewardClaim(params: {
 async function fetchGovernanceRawAccount(
   publicClient: PublicClient,
   account: TAddress
-): Promise<TGovernanceRawAccount> {
+): Promise<TGovernanceRawAccount & { hasIncompletePositions: boolean }> {
   const accountContracts = [
     { address: STYFI_ADDRESS, abi: STAKED_YFI_ABI, functionName: 'balanceOf', args: [account] },
     { address: STYFI_ADDRESS, abi: STAKED_YFI_ABI, functionName: 'streams', args: [account] },
@@ -219,6 +219,12 @@ async function fetchGovernanceRawAccount(
     }
   })
   return {
+    hasIncompletePositions: accountReads.some(({ status }, index) => {
+      if (status !== 'failure') return false
+      // Withdrawable amounts, legacy locks and migration eligibility do not determine the tracked balances.
+      if (index < lockerStart) return [0, 1, 3, 4, 8, 9].includes(index)
+      return (index - lockerStart) % readsPerLocker !== 3
+    }),
     governanceReward,
     styfi: {
       styfiActive: getBigIntResult(getRead(0)),
@@ -237,7 +243,7 @@ async function fetchGovernanceRawAccount(
       boostEpochs: Number.isFinite(boostEpochsNumber) ? Math.max(0, Math.floor(boostEpochsNumber)) : null
     },
     liquidLockers
-  } as TGovernanceRawAccount
+  }
 }
 
 async function fetchGovernanceGlobalData(): Promise<TGovernanceGlobalData | null> {
@@ -262,18 +268,21 @@ function getYfiPriceFromGlobalData(globalData: TGovernanceGlobalData | null | un
   return Number.isFinite(parsed) ? parsed / 100 : 0
 }
 
-export function useGovernancePositions(enabled: boolean): TUseGovernancePositionsReturn {
-  const { address } = useWeb3()
+function useGovernanceAccounts(enabled: boolean, accounts: readonly (TAddress | undefined)[]) {
   const { allVaults } = useYearn()
-  const account = address ? toAddress(address) : undefined
   const governanceRewardVault = allVaults[YVUSDC_REWARD_ADDRESS]
   const publicClient = usePublicClient({ chainId: GOVERNANCE_CHAIN_ID })
-  const rawQuery = useQuery({
-    queryKey: ['portfolio-governance-positions', account],
-    queryFn: () => fetchGovernanceRawAccount(publicClient as PublicClient, account as TAddress),
-    enabled: Boolean(enabled && account && publicClient),
-    staleTime: 30_000,
-    refetchOnWindowFocus: true
+  const accountQueries = useQueries({
+    queries: accounts.map((account) => ({
+      queryKey: ['portfolio-governance-positions', account],
+      queryFn: () => {
+        if (!publicClient || !account) throw new Error('Governance positions are unavailable.')
+        return fetchGovernanceRawAccount(publicClient, account)
+      },
+      enabled: Boolean(enabled && account && publicClient),
+      staleTime: 30_000,
+      refetchOnWindowFocus: true
+    }))
   })
   const globalDataQuery = useQuery({
     queryKey: ['portfolio-governance-global-data'],
@@ -295,6 +304,38 @@ export function useGovernancePositions(enabled: boolean): TUseGovernancePosition
   const yfiSpotPrice = getPrice({ address: YFI_ADDRESS, chainID: GOVERNANCE_CHAIN_ID }).normalized
   const yfiPrice =
     Number.isFinite(yfiSpotPrice) && yfiSpotPrice > 0 ? yfiSpotPrice : getYfiPriceFromGlobalData(globalDataQuery.data)
+  return {
+    accountQueries,
+    globalDataQuery,
+    getPrice,
+    governanceRewardVault,
+    yfiPrice,
+    hasClient: Boolean(publicClient)
+  }
+}
+
+export function useSavedGovernancePositions(wallets: readonly TAddress[]) {
+  const { accountQueries, globalDataQuery, yfiPrice, hasClient } = useGovernanceAccounts(wallets.length > 0, wallets)
+  return accountQueries.map((query) => ({
+    positions: deriveGovernancePositions({ raw: query.data, globalData: globalDataQuery.data, yfiPrice }).map(
+      (position) => ({ ...position, decimals: 18, valueUsdUnavailable: yfiPrice <= 0 })
+    ),
+    isLoading: query.isLoading || globalDataQuery.isLoading,
+    isIncomplete: !hasClient || query.isError || Boolean(query.data?.hasIncompletePositions),
+    refetch: query.refetch
+  }))
+}
+
+export function useGovernancePositions(enabled: boolean, wallet?: TAddress): TUseGovernancePositionsReturn {
+  const { address } = useWeb3()
+  const account = wallet ?? address
+  const {
+    accountQueries: [rawQuery],
+    globalDataQuery,
+    getPrice,
+    governanceRewardVault,
+    yfiPrice
+  } = useGovernanceAccounts(enabled, [account ? toAddress(account) : undefined])
   const governanceReward = useMemo((): TGovernanceReward | null => {
     const reward = rawQuery.data?.governanceReward
     if (!reward || reward.amountRaw <= 0n) {

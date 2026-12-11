@@ -2,7 +2,7 @@ import { useThrottledState } from '@react-hookz/web'
 import { EmptyState } from '@shared/components/EmptyState'
 import type { TMultiSelectOptionProps } from '@shared/components/MultiSelectDropdown'
 import { IconChevron } from '@shared/icons/IconChevron'
-import { IconCross } from '@shared/icons/IconCross'
+import { IconClose } from '@shared/icons/IconClose'
 import { IconSearch } from '@shared/icons/IconSearch'
 import { cl } from '@shared/utils'
 import type { ReactElement, ReactNode } from 'react'
@@ -155,7 +155,7 @@ export function VaultsAssetFilter({
                 }
                 aria-label={'Close asset filter'}
               >
-                <IconCross className={'size-4'} />
+                <IconClose />
               </button>
             </div>
           </div>

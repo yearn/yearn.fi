@@ -16,7 +16,7 @@ import { useFetch } from '@shared/hooks/useFetch'
 import type { TAddress } from '@shared/types'
 import { toAddress } from '@shared/utils'
 import { yearnPricesSpotResponseSchema } from '@shared/utils/schemas/yearnPricesSpotSchema'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { type ContractFunctionParameters, type PublicClient, parseUnits } from 'viem'
 
@@ -51,7 +51,7 @@ async function fetchYcrvRawAccount({
   publicClient: PublicClient
   rewardPrice: number | null
   ycrvPrice: number | null
-}): Promise<TYcrvRawAccount> {
+}): Promise<TYcrvRawAccount & { hasIncompletePosition: boolean }> {
   const contracts = [
     {
       address: YCRV_BOOSTED_STAKER_ADDRESS,
@@ -87,6 +87,7 @@ async function fetchYcrvRawAccount({
   const getRead = (index: number): unknown => getMulticallValue(results[index] as never)
 
   return {
+    hasIncompletePosition: results[0]?.status !== 'success',
     balanceRaw: getBigIntResult(getRead(0)),
     totalSupplyRaw: getBigIntResult(getRead(1)),
     userActiveAprRaw: getBigIntResult(getRead(2)),
@@ -95,9 +96,7 @@ async function fetchYcrvRawAccount({
   }
 }
 
-export function useYcrvPosition(enabled: boolean): TUseYcrvPositionReturn {
-  const { address } = useWeb3()
-  const account = address ? toAddress(address) : undefined
+function useYcrvAccounts(enabled: boolean, accounts: readonly (TAddress | undefined)[]) {
   const publicClient = usePublicClient({ chainId: YCRV_CHAIN_ID })
   const spotPricesQuery = useFetch({
     endpoint: YCRV_SPOT_ENDPOINT,
@@ -109,19 +108,49 @@ export function useYcrvPosition(enabled: boolean): TUseYcrvPositionReturn {
     }
   })
   const { rewardPrice, ycrvPrice } = resolveYcrvPrices(spotPricesQuery.error ? undefined : spotPricesQuery.data)
-  const rawQuery = useQuery({
-    queryKey: ['portfolio-ycrv-position', account, ycrvPrice, rewardPrice],
-    queryFn: () =>
-      fetchYcrvRawAccount({
-        account: account as TAddress,
-        publicClient: publicClient as PublicClient,
-        rewardPrice,
-        ycrvPrice
-      }),
-    enabled: Boolean(enabled && account && publicClient),
-    staleTime: 30_000,
-    refetchOnWindowFocus: true
+  const accountQueries = useQueries({
+    queries: accounts.map((account) => ({
+      queryKey: ['portfolio-ycrv-position', account, ycrvPrice, rewardPrice],
+      queryFn: () => {
+        if (!publicClient || !account) throw new Error('Staked yCRV is unavailable.')
+        return fetchYcrvRawAccount({ account, publicClient, rewardPrice, ycrvPrice })
+      },
+      enabled: Boolean(enabled && account && publicClient),
+      staleTime: 30_000,
+      refetchOnWindowFocus: true
+    }))
   })
+  return {
+    accountQueries,
+    ycrvPrice,
+    rewardPrice,
+    isLoadingPrices: spotPricesQuery.isLoading,
+    hasClient: Boolean(publicClient)
+  }
+}
+
+export function useSavedYcrvPositions(wallets: readonly TAddress[]) {
+  const { accountQueries, ycrvPrice, rewardPrice, isLoadingPrices, hasClient } = useYcrvAccounts(
+    wallets.length > 0,
+    wallets
+  )
+  return accountQueries.map((query) => ({
+    position: deriveYcrvPosition(query.data, ycrvPrice, rewardPrice !== null),
+    isLoading: query.isLoading || isLoadingPrices,
+    isIncomplete: !hasClient || query.isError || Boolean(query.data?.hasIncompletePosition),
+    refetch: query.refetch
+  }))
+}
+
+export function useYcrvPosition(enabled: boolean, wallet?: TAddress): TUseYcrvPositionReturn {
+  const { address } = useWeb3()
+  const account = wallet ?? address
+  const {
+    accountQueries: [rawQuery],
+    ycrvPrice,
+    rewardPrice,
+    isLoadingPrices
+  } = useYcrvAccounts(enabled, [account ? toAddress(account) : undefined])
   const position = useMemo(
     () => deriveYcrvPosition(rawQuery.data, ycrvPrice, rewardPrice !== null),
     [rawQuery.data, rewardPrice, ycrvPrice]
@@ -134,7 +163,7 @@ export function useYcrvPosition(enabled: boolean): TUseYcrvPositionReturn {
   return {
     position,
     reward,
-    isLoading: enabled && (spotPricesQuery.isLoading || rawQuery.isLoading),
+    isLoading: enabled && (isLoadingPrices || rawQuery.isLoading),
     refetch
   }
 }

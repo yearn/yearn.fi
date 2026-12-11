@@ -10,35 +10,37 @@ import {
 import { usePlausible } from '@hooks/usePlausible'
 import { mergeChainMerkleData } from '@pages/portfolio/claimRewards.helpers'
 import { EmptySectionCard } from '@pages/portfolio/components/EmptySectionCard'
-import { GovernancePositionRow } from '@pages/portfolio/components/GovernancePositionRow'
 import { GovernanceRewardRow } from '@pages/portfolio/components/GovernanceRewardRow'
-import { PortfolioHistoryChart, PortfolioHistoryChartControls } from '@pages/portfolio/components/PortfolioHistoryChart'
-import { ProtocolPositionRow } from '@pages/portfolio/components/ProtocolPositionRow'
+import { PortfolioSelectionDropdown } from '@pages/portfolio/components/PortfolioDropdown'
+import { PortfolioWalletDialog } from '@pages/portfolio/components/PortfolioWalletEditor'
+import { PortfolioWalletLabel, usePortfolioWalletName } from '@pages/portfolio/components/PortfolioWalletLabel'
+import { SavedWalletPortfolio } from '@pages/portfolio/components/SavedWalletPortfolio'
 import { YcrvRewardRow } from '@pages/portfolio/components/YcrvRewardRow'
 import { GOVERNANCE_CHAIN_ID } from '@pages/portfolio/governance/constants'
 import type { TGovernanceReward } from '@pages/portfolio/governance/types'
 import { useGovernancePositions } from '@pages/portfolio/governance/useGovernancePositions'
 import { usePortfolioEntryRefresh } from '@pages/portfolio/hooks/usePortfolioEntryRefresh'
-import {
-  shouldLoadPortfolioHistory,
-  usePortfolioHistoryCoordinator
-} from '@pages/portfolio/hooks/usePortfolioHistoryCoordinator'
-import {
-  type TPortfolioModel,
-  type TPortfolioSortBy,
-  usePortfolioModel
-} from '@pages/portfolio/hooks/usePortfolioModel'
+import { type TPortfolioModel, usePortfolioModel } from '@pages/portfolio/hooks/usePortfolioModel'
 import { useVaultWithStakingRewards } from '@pages/portfolio/hooks/useVaultWithStakingRewards'
+import {
+  findBundleBySnapshot,
+  normalizeSavedWallet,
+  parseBundleShare,
+  parseSavedPortfolio,
+  prependNewWallets,
+  type TBundleSnapshot,
+  type TPortfolioBundle,
+  type TSavedPortfolio
+} from '@pages/portfolio/utils/savedWalletPortfolio'
 import { YCRV_CHAIN_ID } from '@pages/portfolio/ycrv/constants'
 import type { TYcrvReward } from '@pages/portfolio/ycrv/types'
 import { useYcrvPosition } from '@pages/portfolio/ycrv/useYcrvPosition'
 import { type TVaultsChainButton, VaultsChainSelector } from '@pages/vaults/components/filters/VaultsChainSelector'
 import { VaultsListChip } from '@pages/vaults/components/list/VaultsListChip'
-import { VaultsListHead } from '@pages/vaults/components/list/VaultsListHead'
-import { VaultsListRow } from '@pages/vaults/components/list/VaultsListRow'
 import { VirtualizedVaultsList } from '@pages/vaults/components/list/VirtualizedVaultsList'
 import { SuggestedVaultCard } from '@pages/vaults/components/SuggestedVaultCard'
 import { MerkleRewardRow } from '@pages/vaults/components/widget/rewards/MerkleRewardRow'
+import { RewardRow } from '@pages/vaults/components/widget/rewards/RewardRow'
 import { StakingRewardRow } from '@pages/vaults/components/widget/rewards/StakingRewardRow'
 import type { TGroupedMerkleReward, TStakingReward } from '@pages/vaults/components/widget/rewards/types'
 import {
@@ -50,15 +52,18 @@ import {
   getVaultToken,
   type TKongVault
 } from '@pages/vaults/domain/kongVaultSelectors'
-import { useMerkleRewards } from '@pages/vaults/hooks/rewards/useMerkleRewards'
+import { supportsYearnMerkleRewards, useMerkleRewards } from '@pages/vaults/hooks/rewards/useMerkleRewards'
 import { useStakingRewards } from '@pages/vaults/hooks/rewards/useStakingRewards'
 import { resolveNextSingleChainSelection } from '@pages/vaults/utils/chainSelection'
+import { useLocalStorageValue } from '@react-hookz/web'
 import { Breadcrumbs } from '@shared/components/Breadcrumbs'
-import { METRIC_VALUE_CLASS, MetricHeader, type TMetricBlock } from '@shared/components/MetricsCard'
+import { Button } from '@shared/components/Button'
+import { EmptyState } from '@shared/components/EmptyState'
 import { SearchBar } from '@shared/components/SearchBar'
 import { SwitchChainPrompt } from '@shared/components/SwitchChainPrompt'
 import { TokenLogo } from '@shared/components/TokenLogo'
 import { Tooltip } from '@shared/components/Tooltip'
+import { toolbarButtonClassName } from '@shared/components/toolbarButtonStyles'
 import { YearnLogoSpinner } from '@shared/components/YearnLogoSpinner'
 import { useNotifications } from '@shared/contexts/useNotifications'
 import { useWalletActions } from '@shared/contexts/useWallet'
@@ -71,8 +76,8 @@ import { getVaultKey } from '@shared/hooks/useVaultFilterUtils'
 import { IconCalendarDays } from '@shared/icons/IconCalendarDays'
 import { IconCheck } from '@shared/icons/IconCheck'
 import { IconChevron } from '@shared/icons/IconChevron'
+import { IconClose } from '@shared/icons/IconClose'
 import { IconCopy } from '@shared/icons/IconCopy'
-import { IconCross } from '@shared/icons/IconCross'
 import { IconDeposit } from '@shared/icons/IconDeposit'
 import { IconGitCompare } from '@shared/icons/IconGitCompare'
 import { IconHandCoins } from '@shared/icons/IconHandCoins'
@@ -83,18 +88,21 @@ import { IconStake } from '@shared/icons/IconStake'
 import { IconUnstake } from '@shared/icons/IconUnstake'
 import { IconWithdraw } from '@shared/icons/IconWithdraw'
 import { LogoYearn } from '@shared/icons/LogoYearn'
-import type { TSortDirection } from '@shared/types'
-import { cl, formatPercent, isZeroAddress, SUPPORTED_NETWORKS, toAddress, truncateHex } from '@shared/utils'
+import { cl, isZeroAddress, SUPPORTED_NETWORKS, toAddress, toNormalizedValue, truncateHex } from '@shared/utils'
 import { formatUSD } from '@shared/utils/format'
 import { copyToClipboard } from '@shared/utils/helpers'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import { getNetwork } from '@shared/utils/wagmi'
 import { TransactionOverlay, type TransactionStep } from '@yearn/vault-widget/advanced'
+import { useWalletStartupPending } from '@yearn/wallet-ui'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { CSSProperties, ReactElement } from 'react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type Address, keccak256 } from 'viem'
+import { useConnection } from 'wagmi'
 import { env } from '@/env'
+import { MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
 import Image from '/src/components/Image'
 import {
   doesActivityEntryMatchSearch,
@@ -104,39 +112,16 @@ import {
   isZapNotification,
   toLocalActivityEntry
 } from './activity.helpers'
-import type {
-  TGrowthDisplayMode,
-  TPortfolioHistoryChartTab,
-  TPortfolioHistoryChartTimeframe
-} from './components/PortfolioHistoryChart'
 import {
   getReceiptValidatedLocalActivityNotifications,
   useLocalActivityReceiptStatuses
 } from './hooks/useLocalActivityReceiptStatuses'
 import { usePortfolioActivity } from './hooks/usePortfolioActivity'
-import {
-  comparePortfolioGrowthVaults,
-  type TMappedPortfolioGrowthVault,
-  toPortfolioGrowthDisplay
-} from './hooks/usePortfolioGrowth'
-import type {
-  TPortfolioActivityEntry,
-  TPortfolioActivityTypeFilter,
-  TPortfolioHistoryDenomination,
-  TPortfolioHistoryTimeframe
-} from './types/api'
-
-const currencyFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-})
+import type { TPortfolioActivityEntry, TPortfolioActivityTypeFilter } from './types/api'
 
 const headingTooltipClassName =
   'rounded-lg border border-border bg-surface-secondary px-2 py-1 text-xs text-text-primary'
-const metricTooltipContentClassName = 'flex max-w-[280px] flex-col gap-1 leading-relaxed'
-const metricCardClassName = 'bg-surface px-5 py-3 md:px-5 md:py-2.5'
+const EMPTY_SAVED_PORTFOLIO: TSavedPortfolio = { wallets: [], walletNames: {}, bundles: [] }
 const PORTFOLIO_TABS = [
   { key: 'positions', label: 'Account Overview' },
   { key: 'activity', label: 'Activity' },
@@ -145,37 +130,13 @@ const PORTFOLIO_TABS = [
 
 type TPortfolioTabKey = (typeof PORTFOLIO_TABS)[number]['key']
 
-type TPortfolioHeaderProps = Pick<
-  TPortfolioModel,
-  'blendedMetrics' | 'hasKatanaHoldings' | 'isHoldingsLoading' | 'isSearchingBalances' | 'totalPortfolioValue'
-> & {
-  isProtocolReturnLoading: boolean
-  annualizedProtocolReturnPct: number | null | undefined
-  annualizedIsPartial: boolean
-}
-
-type TPortfolioHoldingsProps = Pick<
-  TPortfolioModel,
-  | 'hasHoldings'
-  | 'holdingsRows'
-  | 'isActive'
-  | 'isHoldingsLoading'
-  | 'openLoginModal'
-  | 'sortBy'
-  | 'sortDirection'
-  | 'setSortBy'
-  | 'setSortDirection'
-  | 'vaultFlags'
-> & {
-  growthVaultsByKey: ReadonlyMap<string, TMappedPortfolioGrowthVault>
-  isGrowthLoading: boolean
-}
-
 type TPortfolioSuggestedProps = Pick<TPortfolioModel, 'hasHoldings' | 'isActive' | 'suggestedRows'>
 
-type TPortfolioActivityProps = Pick<TPortfolioModel, 'isActive' | 'openLoginModal'>
+type TPortfolioActivityProps = Pick<TPortfolioModel, 'isActive' | 'openLoginModal'> & {
+  savedWallets?: readonly Address[]
+}
 
-type TPortfolioClaimRewardsProps = Pick<TPortfolioModel, 'isActive' | 'openLoginModal'>
+type TPortfolioClaimRewardsProps = Pick<TPortfolioModel, 'isActive' | 'openLoginModal'> & { wallet?: Address }
 
 const ACTIVITY_ACTION_LABELS: Record<TPortfolioActivityEntry['action'], string> = {
   deposit: 'Deposit',
@@ -444,6 +405,7 @@ function getActivityEntryTitle(entry: TPortfolioActivityEntry): string {
 
 function getActivityEntryKey(entry: TPortfolioActivityEntry, index: number): string {
   return [
+    entry.wallet,
     entry.chainId,
     entry.txHash,
     entry.vaultAddress,
@@ -923,7 +885,7 @@ function ActivityDateRangeModal({
                     className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-text-secondary hover:border-border hover:text-text-primary"
                     aria-label="Close date range"
                   >
-                    <IconCross className="size-4" />
+                    <IconClose />
                   </button>
                 </div>
 
@@ -1316,6 +1278,7 @@ function IndexedActivityRow({
                 </div>
               </div>
               <div className="mt-1 hidden w-full flex-wrap items-center justify-start gap-2 text-left text-xs text-text-primary/70 md:flex">
+                {entry.wallet ? <PortfolioWalletLabel wallet={entry.wallet} className="wrap-anywhere" /> : null}
                 <VaultsListChip
                   label={displayName}
                   isActive={isVaultFilterActive}
@@ -1352,6 +1315,7 @@ function IndexedActivityRow({
         </div>
 
         <div className="z-10 flex w-full flex-wrap items-center justify-start gap-1.5 pl-11 text-left text-xs text-text-primary/70 md:hidden">
+          {entry.wallet ? <PortfolioWalletLabel wallet={entry.wallet} className="wrap-anywhere" /> : null}
           <VaultsListChip
             label={chainName}
             isActive={isChainFilterActive}
@@ -1555,151 +1519,6 @@ function PortfolioPageLayout({ children }: { children: ReactElement }): ReactEle
   )
 }
 
-function PortfolioHeaderSection({
-  blendedMetrics,
-  hasKatanaHoldings,
-  isHoldingsLoading,
-  isSearchingBalances,
-  isProtocolReturnLoading,
-  annualizedProtocolReturnPct,
-  annualizedIsPartial,
-  totalPortfolioValue
-}: TPortfolioHeaderProps): ReactElement {
-  const annualizedProtocolReturnTooltip = (
-    <div className={metricTooltipContentClassName}>
-      <p>{'All-time annualized protocol return while funds were actually held in your wallet.'}</p>
-
-      <p>{'Time-weighted by baseline vault exposure. Price moves are excluded.'}</p>
-      {annualizedIsPartial ? (
-        <p>{'Some vaults could not be valued. This return covers only the included vaults.'}</p>
-      ) : null}
-    </div>
-  )
-
-  const katanaTooltipContent = (
-    <div className={headingTooltipClassName}>
-      <p>{'*One or more vaults are receiving extra incentives.'}</p>
-      <p>{'*There may be conditions to earn this rate.'}</p>
-    </div>
-  )
-
-  const metricSpinner = (
-    <span className="inline-flex h-6 w-20 items-center justify-center">
-      <IconSpinner className="size-4 text-text-secondary" />
-    </span>
-  )
-
-  function renderApyValue(value: string, shouldShowAsterisk: boolean): ReactElement {
-    if (!shouldShowAsterisk) {
-      return <span>{value}</span>
-    }
-    return (
-      <span className="relative inline-flex items-center">
-        {value}
-        <Tooltip
-          className="ml-1 cursor-default !h-auto !w-auto !gap-0 !justify-start"
-          openDelayMs={150}
-          side="top"
-          tooltip={katanaTooltipContent}
-        >
-          <span className="text-md text-text-secondary transition-colors hover:text-accent-500">{'*'}</span>
-        </Tooltip>
-      </span>
-    )
-  }
-
-  function renderApyMetric(apyValue: number | null): ReactElement {
-    if (isHoldingsLoading) return metricSpinner
-    if (apyValue === null) return <span>{'—'}</span>
-    return renderApyValue(formatPercent(apyValue, 2, 2), hasKatanaHoldings)
-  }
-
-  function renderCurrencyMetric(value: number | null): ReactElement {
-    if (isHoldingsLoading) return metricSpinner
-    if (value === null) return <span>{'—'}</span>
-    return <span>{currencyFormatter.format(value)}</span>
-  }
-
-  function renderSignedPercentMetric(value: number | null | undefined): ReactElement {
-    if (isProtocolReturnLoading) return metricSpinner
-    if (value === null || value === undefined) return <span>{'—'}</span>
-
-    const absoluteValue = formatPercent(Math.abs(value), 2, 2, 10_000)
-    const signedValue = value > 0 ? `+${absoluteValue}` : value < 0 ? `-${absoluteValue}` : absoluteValue
-
-    return <span className={'text-text-primary'}>{signedValue}</span>
-  }
-
-  const metrics: TMetricBlock[] = [
-    {
-      key: 'total-balance',
-      header: <MetricHeader label="Total Vault Balance" tooltip="Total USD value of all your vault deposits." />,
-      value: (
-        <span className={METRIC_VALUE_CLASS}>
-          {isSearchingBalances || isHoldingsLoading ? metricSpinner : currencyFormatter.format(totalPortfolioValue)}
-        </span>
-      )
-    },
-    {
-      key: 'est-annual',
-      header: (
-        <MetricHeader
-          label="Est. Annual Return"
-          tooltip="Projects potential returns based on your blended current APY."
-        />
-      ),
-      value: <span className={METRIC_VALUE_CLASS}>{renderCurrencyMetric(blendedMetrics.estimatedAnnualReturn)}</span>
-    },
-    {
-      key: 'current-apy',
-      header: <MetricHeader label="Current APY" tooltip="Weighted by your total deposits across all Yearn vaults." />,
-      value: <span className={METRIC_VALUE_CLASS}>{renderApyMetric(blendedMetrics.blendedCurrentAPY)}</span>
-    },
-    {
-      key: '30-day-apy',
-      header: <MetricHeader label="30-day APY" tooltip="Blended 30-day performance using your current positions." />,
-      value: <span className={METRIC_VALUE_CLASS}>{renderApyMetric(blendedMetrics.blendedHistoricalAPY)}</span>
-    },
-    {
-      key: 'annualized-protocol-return',
-      header: (
-        <MetricHeader
-          label="All-Time Annualized Return"
-          mobileLabel="All-Time Ann."
-          tooltip={annualizedProtocolReturnTooltip}
-        />
-      ),
-      value: <span className={METRIC_VALUE_CLASS}>{renderSignedPercentMetric(annualizedProtocolReturnPct)}</span>
-    }
-  ]
-  const mobileMetrics = [metrics[0], metrics[2], metrics[1], metrics[4]]
-
-  return (
-    <section className="h-full bg-surface">
-      <div className="grid grid-cols-2 gap-px bg-border md:hidden">
-        {mobileMetrics.map((item) => (
-          <div key={item.key} className={metricCardClassName}>
-            <div className="flex items-center justify-between">{item.header}</div>
-            <div className="pt-0.5">{item.value}</div>
-            {item.secondaryLabel ? <div>{item.secondaryLabel}</div> : null}
-            {item.footnote ? <div className="pt-1.5">{item.footnote}</div> : null}
-          </div>
-        ))}
-      </div>
-      <div className="hidden h-full grid-rows-5 gap-px bg-border md:grid">
-        {metrics.map((item) => (
-          <div key={item.key} className={metricCardClassName}>
-            <div className="flex items-center justify-between">{item.header}</div>
-            <div className="pt-0.5">{item.value}</div>
-            {item.secondaryLabel ? <div>{item.secondaryLabel}</div> : null}
-            {item.footnote ? <div className="pt-1.5">{item.footnote}</div> : null}
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function PortfolioTabSelector({
   activeTab,
   hasClaimableRewards,
@@ -1744,16 +1563,21 @@ function PortfolioTabSelector({
   )
 }
 
-function PortfolioActivitySection({ isActive, openLoginModal }: TPortfolioActivityProps): ReactElement {
+function PortfolioActivitySection({ isActive, openLoginModal, savedWallets }: TPortfolioActivityProps): ReactElement {
   const trackEvent = usePlausible()
   const { allVaults } = useYearn()
   const { getToken } = useTokenList()
-  const { cachedEntries, isLoading: notificationsLoading, error: notificationsError } = useNotifications()
+  const { cachedEntries, isLoading, error } = useNotifications()
+  const notificationsLoading = !savedWallets && isLoading
+  const notificationsError = !savedWallets ? error : null
   const localActivityNotifications = useMemo(
-    () => cachedEntries.filter((entry) => Boolean(getNotificationActivityAction(entry))),
-    [cachedEntries]
+    () => (savedWallets ? [] : cachedEntries.filter((entry) => Boolean(getNotificationActivityAction(entry)))),
+    [cachedEntries, savedWallets]
   )
-  const localActivityReceiptStatuses = useLocalActivityReceiptStatuses(localActivityNotifications, isActive)
+  const localActivityReceiptStatuses = useLocalActivityReceiptStatuses(
+    localActivityNotifications,
+    isActive && !savedWallets
+  )
   const receiptValidatedCachedEntries = useMemo(
     () => getReceiptValidatedLocalActivityNotifications(localActivityNotifications, localActivityReceiptStatuses),
     [localActivityNotifications, localActivityReceiptStatuses]
@@ -1787,12 +1611,17 @@ function PortfolioActivitySection({ isActive, openLoginModal }: TPortfolioActivi
     hasMore: indexedHasMore,
     availableChainIds: activityAvailableChainIds,
     loadMore: loadMoreIndexedActivity
-  } = usePortfolioActivity(10, isActive, {
-    type: apiActivityType,
-    chainId: activityChainId,
-    startTimestamp: activityStartTimestamp,
-    endTimestamp: activityEndTimestamp
-  })
+  } = usePortfolioActivity(
+    10,
+    isActive || Boolean(savedWallets?.length),
+    {
+      type: apiActivityType,
+      chainId: activityChainId,
+      startTimestamp: activityStartTimestamp,
+      endTimestamp: activityEndTimestamp
+    },
+    savedWallets
+  )
   const selectedActivityChains = useMemo(() => (activityChainId === null ? null : [activityChainId]), [activityChainId])
   const activityChainOptions = useChainOptions(selectedActivityChains)
   useEffect(() => {
@@ -2119,7 +1948,7 @@ function PortfolioActivitySection({ isActive, openLoginModal }: TPortfolioActivi
                 onClick={handleActivityMobileSearchClose}
                 aria-label="Close activity search"
               >
-                <IconCross className="size-3" />
+                <IconClose />
               </button>
             </div>
           ) : (
@@ -2324,7 +2153,7 @@ function PortfolioActivitySection({ isActive, openLoginModal }: TPortfolioActivi
 
   return (
     <section className={'flex flex-col'}>
-      {!isActive ? (
+      {!isActive && !savedWallets?.length ? (
         <EmptySectionCard
           title="Connect a wallet to view activity"
           description="Review your recent Yearn transactions."
@@ -2464,16 +2293,24 @@ function ChainMerkleRewardsFetcher({
   return null
 }
 
-function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioClaimRewardsProps): ReactElement {
-  const { address: userAddress } = useWeb3()
+function PortfolioClaimRewardsSection({ isActive, openLoginModal, wallet }: TPortfolioClaimRewardsProps): ReactElement {
+  const { address: connectedAddress } = useWeb3()
+  const headingId = useId()
+  const userAddress = wallet ? toAddress(wallet) : connectedAddress
+  const canReadRewards = Boolean(userAddress && (wallet || isActive))
+  const canClaim = Boolean(isActive && connectedAddress && userAddress === toAddress(connectedAddress))
   const { vaults } = useYearn()
   const {
     governanceReward,
     isLoading: isGovernanceLoading,
     refetch: refetchGovernance
-  } = useGovernancePositions(isActive)
+  } = useGovernancePositions(canReadRewards, userAddress)
   const governanceRewards = useMemo(() => (governanceReward ? [governanceReward] : []), [governanceReward])
-  const { reward: ycrvReward, isLoading: isYcrvLoading, refetch: refetchYcrv } = useYcrvPosition(isActive)
+  const {
+    reward: ycrvReward,
+    isLoading: isYcrvLoading,
+    refetch: refetchYcrv
+  } = useYcrvPosition(canReadRewards, userAddress)
   const ycrvRewards = useMemo(() => (ycrvReward ? [ycrvReward] : []), [ycrvReward])
   const trackEvent = usePlausible()
   const stakingVaults = useMemo(
@@ -2574,7 +2411,7 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
 
       const hasStakingVaultsOnChain = stakingVaults.some((v) => getVaultChainID(v) === chainId)
       const stakingIsLoading = hasStakingVaultsOnChain ? (staking?.isLoading ?? false) : false
-      const merkleIsLoading = merkle?.isLoading ?? false
+      const merkleIsLoading = merkle?.isLoading ?? (canReadRewards && supportsYearnMerkleRewards(chainId))
       const governanceIsLoading = chainId === GOVERNANCE_CHAIN_ID && isGovernanceLoading
       const ycrvIsLoading = chainId === YCRV_CHAIN_ID && isYcrvLoading
 
@@ -2594,6 +2431,7 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
       }
     })
   }, [
+    canReadRewards,
     chainIds,
     chainMerkleData,
     chainStakingData,
@@ -2627,13 +2465,17 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
     return selectedChainData && selectedChainData.rewardCount > 0 ? [selectedChainData] : []
   }, [selectedChainId, chainRewardsData, selectedChainData])
 
-  const handleStartClaim = useCallback((step: TransactionStep, merkleRewardKeys: string[] = [], chainId?: number) => {
-    setActiveStep(step)
-    setActiveMerkleClaim(
-      chainId !== undefined && merkleRewardKeys.length > 0 ? { chainId, keys: merkleRewardKeys } : undefined
-    )
-    setIsOverlayOpen(true)
-  }, [])
+  const handleStartClaim = useCallback(
+    (step: TransactionStep, merkleRewardKeys: string[] = [], chainId?: number) => {
+      if (!canClaim) return
+      setActiveStep(step)
+      setActiveMerkleClaim(
+        chainId !== undefined && merkleRewardKeys.length > 0 ? { chainId, keys: merkleRewardKeys } : undefined
+      )
+      setIsOverlayOpen(true)
+    },
+    [canClaim]
+  )
 
   const handleBeforeSuccess = useCallback(async () => {
     if (activeMerkleClaim) {
@@ -2679,10 +2521,60 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
     setActiveMerkleClaim(undefined)
     setActiveStep(undefined)
     setIsOverlayOpen(false)
-  }, [userAddress])
+  }, [canClaim, userAddress])
 
   function getChainLogoUrl(chainId: number): string {
     return `${env.NEXT_PUBLIC_BASE_YEARN_ASSETS_URI}/chains/${chainId}/logo.svg`
+  }
+
+  function renderReadOnlyRewards(chain: TChainRewardData): ReactElement[] {
+    const walletRewards: Array<{
+      key: string
+      tokenAddress: Address
+      symbol: string
+      amount: number
+      usdValue: number
+      usdValueUnavailable?: boolean
+    }> = [
+      ...chain.governanceRewards.map((reward) => ({
+        ...reward,
+        key: `governance-${reward.tokenAddress}`,
+        amount: reward.amountNormalized
+      })),
+      ...chain.ycrvRewards.map((reward) => ({
+        ...reward,
+        key: `ycrv-${reward.tokenAddress}`,
+        amount: reward.amountNormalized
+      })),
+      ...chain.stakingRewards.flatMap(({ vault, rewards }) =>
+        rewards.map((reward) => ({
+          ...reward,
+          key: `staking-${getVaultAddress(vault)}-${reward.tokenAddress}`,
+          amount: toNormalizedValue(reward.amount, reward.decimals)
+        }))
+      ),
+      ...chain.merkleRewards.map((reward) => ({
+        key: `merkle-${reward.token.address}`,
+        tokenAddress: reward.token.address,
+        symbol: reward.token.symbol,
+        amount: toNormalizedValue(reward.totalUnclaimed, reward.token.decimals),
+        usdValue: reward.totalUsdValue
+      }))
+    ]
+    return walletRewards.map((reward, index) => (
+      <RewardRow
+        key={reward.key}
+        chainId={chain.chainId}
+        currentChainId={currentChainId}
+        tokenAddress={reward.tokenAddress}
+        symbol={reward.symbol}
+        amount={reward.amount.toString()}
+        usdValue={reward.usdValue}
+        usdValueUnavailable={reward.usdValueUnavailable}
+        isFirst={index === 0}
+        onConnect={isActive ? undefined : openLoginModal}
+      />
+    ))
   }
 
   function renderRewardsContent(): ReactElement {
@@ -2698,7 +2590,7 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
       return <p className="py-8 text-center text-sm text-text-secondary">No rewards found!</p>
     }
     const isAllChainsView = selectedChainId === null
-    const showChainHeader = isAllChainsView && displayedRewards.length > 1
+    const showChainHeader = isAllChainsView && (Boolean(wallet) || displayedRewards.length > 1)
     const needsSwitchChain = (chainData: TChainRewardData): boolean =>
       !isAllChainsView && currentChainId !== chainData.chainId && chainData.rewardCount > 0
 
@@ -2716,73 +2608,81 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
                 <span className="text-sm font-semibold text-text-primary">{chainData.chainName}</span>
               </div>
             )}
-            {chainData.governanceRewards.map((reward, rewardIdx) => (
-              <GovernanceRewardRow
-                key={`governance-${reward.tokenAddress}`}
-                reward={reward}
-                userAddress={userAddress}
-                onStartClaim={handleStartClaim}
-                isFirst={rewardIdx === 0}
-                isAllChainsView={isAllChainsView}
-                onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
-              />
-            ))}
-            {chainData.ycrvRewards.map((reward, rewardIdx) => (
-              <YcrvRewardRow
-                key={`ycrv-${reward.tokenAddress}`}
-                reward={reward}
-                userAddress={userAddress}
-                onStartClaim={handleStartClaim}
-                isFirst={chainData.governanceRewards.length === 0 && rewardIdx === 0}
-                isAllChainsView={isAllChainsView}
-                onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
-              />
-            ))}
-            {chainData.stakingRewards.flatMap((sr, srIdx) =>
-              sr.rewards.map((reward, rewardIdx) => (
-                <StakingRewardRow
-                  key={`${getVaultAddress(sr.vault)}-${reward.tokenAddress}`}
-                  reward={reward}
-                  stakingAddress={sr.stakingAddress}
-                  stakingSource={sr.stakingSource}
-                  chainId={chainData.chainId}
-                  onStartClaim={(step, merkleRewardRoots) =>
-                    handleStartClaim(step, merkleRewardRoots, chainData.chainId)
-                  }
-                  isFirst={
-                    chainData.governanceRewards.length === 0 &&
-                    chainData.ycrvRewards.length === 0 &&
-                    srIdx === 0 &&
-                    rewardIdx === 0
-                  }
-                  isAllChainsView={isAllChainsView}
-                  onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
-                />
-              ))
-            )}
-            {chainData.merkleRewards.map((groupedReward, idx) => (
-              <MerkleRewardRow
-                key={groupedReward.token.address}
-                groupedReward={groupedReward}
-                userAddress={userAddress!}
-                chainId={chainData.chainId}
-                onStartClaim={(step, merkleRewardRoots) => handleStartClaim(step, merkleRewardRoots, chainData.chainId)}
-                isFirst={
-                  idx === 0 &&
-                  chainData.governanceRewards.length === 0 &&
-                  chainData.ycrvRewards.length === 0 &&
-                  chainData.stakingRewards.length === 0
-                }
-                isAllChainsView={isAllChainsView}
-                onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
-              />
-            ))}
-            {needsSwitchChain(chainData) && (
-              <SwitchChainPrompt
-                chainId={chainData.chainId}
-                onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
-                isSwitching={isSwitchingChain}
-              />
+            {!canClaim ? (
+              renderReadOnlyRewards(chainData)
+            ) : (
+              <>
+                {chainData.governanceRewards.map((reward, rewardIdx) => (
+                  <GovernanceRewardRow
+                    key={`governance-${reward.tokenAddress}`}
+                    reward={reward}
+                    userAddress={userAddress}
+                    onStartClaim={handleStartClaim}
+                    isFirst={rewardIdx === 0}
+                    isAllChainsView={isAllChainsView}
+                    onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
+                  />
+                ))}
+                {chainData.ycrvRewards.map((reward, rewardIdx) => (
+                  <YcrvRewardRow
+                    key={`ycrv-${reward.tokenAddress}`}
+                    reward={reward}
+                    userAddress={userAddress}
+                    onStartClaim={handleStartClaim}
+                    isFirst={chainData.governanceRewards.length === 0 && rewardIdx === 0}
+                    isAllChainsView={isAllChainsView}
+                    onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
+                  />
+                ))}
+                {chainData.stakingRewards.flatMap((sr, srIdx) =>
+                  sr.rewards.map((reward, rewardIdx) => (
+                    <StakingRewardRow
+                      key={`${getVaultAddress(sr.vault)}-${reward.tokenAddress}`}
+                      reward={reward}
+                      stakingAddress={sr.stakingAddress}
+                      stakingSource={sr.stakingSource}
+                      chainId={chainData.chainId}
+                      onStartClaim={(step, merkleRewardRoots) =>
+                        handleStartClaim(step, merkleRewardRoots, chainData.chainId)
+                      }
+                      isFirst={
+                        chainData.governanceRewards.length === 0 &&
+                        chainData.ycrvRewards.length === 0 &&
+                        srIdx === 0 &&
+                        rewardIdx === 0
+                      }
+                      isAllChainsView={isAllChainsView}
+                      onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
+                    />
+                  ))
+                )}
+                {chainData.merkleRewards.map((groupedReward, idx) => (
+                  <MerkleRewardRow
+                    key={groupedReward.token.address}
+                    groupedReward={groupedReward}
+                    userAddress={userAddress!}
+                    chainId={chainData.chainId}
+                    onStartClaim={(step, merkleRewardRoots) =>
+                      handleStartClaim(step, merkleRewardRoots, chainData.chainId)
+                    }
+                    isFirst={
+                      idx === 0 &&
+                      chainData.governanceRewards.length === 0 &&
+                      chainData.ycrvRewards.length === 0 &&
+                      chainData.stakingRewards.length === 0
+                    }
+                    isAllChainsView={isAllChainsView}
+                    onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
+                  />
+                ))}
+                {needsSwitchChain(chainData) && (
+                  <SwitchChainPrompt
+                    chainId={chainData.chainId}
+                    onSwitchChain={() => switchChainAsync({ chainId: chainData.chainId })}
+                    isSwitching={isSwitchingChain}
+                  />
+                )}
+              </>
             )}
           </div>
         ))}
@@ -2790,7 +2690,7 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
     )
   }
 
-  if (!isActive) {
+  if (!canReadRewards) {
     return (
       <section className="flex flex-col gap-2">
         <div>
@@ -2810,103 +2710,124 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
   }
 
   return (
-    <section className="relative flex flex-col gap-2 sm:gap-2">
+    <section
+      aria-labelledby={wallet ? headingId : undefined}
+      className={wallet ? 'min-w-0 bg-surface' : 'relative flex flex-col gap-2'}
+    >
       {stakingVaults.map((vault) => (
         <ChainStakingRewardsFetcher
           key={getVaultKey(vault)}
           vault={vault}
           userAddress={userAddress}
-          isActive={isActive}
+          isActive={canReadRewards}
           onRewards={handleStakingRewards}
         />
       ))}
-      {chainIds.map((chainId) => (
+      {chainIds.filter(supportsYearnMerkleRewards).map((chainId) => (
         <ChainMerkleRewardsFetcher
           key={`merkle-${chainId}`}
           chainId={chainId}
           userAddress={userAddress}
-          isActive={isActive}
+          isActive={canReadRewards}
           onRewards={handleMerkleRewards}
           hiddenRewardKeys={hiddenMerkleRewardKeys[chainId] ?? []}
         />
       ))}
 
-      <div className="overflow-hidden rounded-lg border border-border bg-surface">
-        <div className="flex flex-col md:flex-row">
-          {/* Left sidebar - Chain selector (hidden on mobile, defaults to All Chains view) */}
-          <div className="hidden bg-surface-secondary md:block md:w-64 md:shrink-0 md:border-r md:border-border">
-            {/* All chains option */}
-            <div className="border-b border-border">
-              <button
-                type="button"
-                onClick={() => setSelectedChainId(null)}
-                className={cl(
-                  'flex w-full items-center justify-between px-4 py-4 transition-colors',
-                  selectedChainId === null
-                    ? 'bg-surface text-text-primary'
-                    : 'text-text-secondary hover:bg-surface/50 hover:text-text-primary'
-                )}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex size-8 items-center justify-center rounded-full bg-surface-secondary">
-                    <span className="text-sm font-bold text-text-primary">All</span>
-                  </div>
-                  <span className="font-medium">All Chains</span>
-                  {selectedChainId === null && <span className="size-2 rounded-full bg-green-500" />}
-                </div>
-                <span className="text-sm font-medium">{totalRewardCount || '-'}</span>
-              </button>
-            </div>
-
-            {/* Chain list */}
-            {[...chainRewardsData]
-              .sort((a, b) => b.rewardCount - a.rewardCount)
-              .map((chainData, index) => {
-                const chainId = chainData.chainId
-                const isSelected = selectedChainId === chainId
-                return (
-                  <button
-                    key={chainId}
-                    type="button"
-                    onClick={() => setSelectedChainId(chainId)}
-                    className={cl(
-                      'flex w-full items-center justify-between px-4 py-3 transition-colors',
-                      index > 0 ? 'border-t border-border' : '',
-                      isSelected
-                        ? 'bg-surface text-text-primary'
-                        : 'text-text-secondary hover:bg-surface/50 hover:text-text-primary'
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Image src={getChainLogoUrl(chainId)} alt={chainData.chainName} className="size-8 rounded-full" />
-                      <span className="font-medium">{chainData.chainName}</span>
-                      {isSelected && <span className="size-2 rounded-full bg-green-500" />}
-                    </div>
-                    <span className="text-sm font-medium">{chainData.rewardCount || '-'}</span>
-                  </button>
-                )
-              })}
+      {wallet ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-surface-secondary px-4 py-2.5 md:px-6">
+            <h3 id={headingId} className="min-w-0 font-semibold text-sm">
+              <PortfolioWalletLabel wallet={wallet} className="wrap-anywhere" />
+            </h3>
+            {!isLoading && totalRewardCount > 0 ? (
+              <span className="text-sm font-semibold">{totalUsdUnavailable ? '—' : formatUSD(totalUsd, 2, 2)}</span>
+            ) : null}
           </div>
+          <div className="px-4 pt-2 pb-4 md:px-6">{renderRewardsContent()}</div>
+        </>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          <div className="flex flex-col md:flex-row">
+            {/* Left sidebar - Chain selector (hidden on mobile, defaults to All Chains view) */}
+            <div className="hidden bg-surface-secondary md:block md:w-64 md:shrink-0 md:border-r md:border-border">
+              {/* All chains option */}
+              <div className="border-b border-border">
+                <button
+                  type="button"
+                  onClick={() => setSelectedChainId(null)}
+                  className={cl(
+                    'flex w-full items-center justify-between px-4 py-4 transition-colors',
+                    selectedChainId === null
+                      ? 'bg-surface text-text-primary'
+                      : 'text-text-secondary hover:bg-surface/50 hover:text-text-primary'
+                  )}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-8 items-center justify-center rounded-full bg-surface-secondary">
+                      <span className="text-sm font-bold text-text-primary">All</span>
+                    </div>
+                    <span className="font-medium">All Chains</span>
+                    {selectedChainId === null && <span className="size-2 rounded-full bg-green-500" />}
+                  </div>
+                  <span className="text-sm font-medium">{totalRewardCount || '-'}</span>
+                </button>
+              </div>
 
-          {/* Right content - Rewards panel */}
-          <div className="flex-1">
-            {/* Header - stacked on mobile for prominent total display */}
-            <div className="flex min-h-[64px] flex-col items-center justify-center gap-1 border-b border-border px-6 py-4 md:flex-row md:justify-between md:gap-0 md:py-0">
-              <h3 className="text-lg font-semibold text-text-primary">Claimable Rewards</h3>
-              <span className="text-2xl font-bold text-text-primary md:text-xl">
-                {totalUsdUnavailable
-                  ? '—'
-                  : formatUSD(selectedChainId === null ? totalUsd : (selectedChainData?.totalUsd ?? 0), 2, 2)}
-              </span>
+              {/* Chain list */}
+              {[...chainRewardsData]
+                .sort((a, b) => b.rewardCount - a.rewardCount)
+                .map((chainData, index) => {
+                  const chainId = chainData.chainId
+                  const isSelected = selectedChainId === chainId
+                  return (
+                    <button
+                      key={chainId}
+                      type="button"
+                      onClick={() => setSelectedChainId(chainId)}
+                      className={cl(
+                        'flex w-full items-center justify-between px-4 py-3 transition-colors',
+                        index > 0 ? 'border-t border-border' : '',
+                        isSelected
+                          ? 'bg-surface text-text-primary'
+                          : 'text-text-secondary hover:bg-surface/50 hover:text-text-primary'
+                      )}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Image
+                          src={getChainLogoUrl(chainId)}
+                          alt={chainData.chainName}
+                          className="size-8 rounded-full"
+                        />
+                        <span className="font-medium">{chainData.chainName}</span>
+                        {isSelected && <span className="size-2 rounded-full bg-green-500" />}
+                      </div>
+                      <span className="text-sm font-medium">{chainData.rewardCount || '-'}</span>
+                    </button>
+                  )
+                })}
             </div>
 
-            {/* Content */}
-            <div className="px-6 pb-6 pt-2">{renderRewardsContent()}</div>
+            {/* Right content - Rewards panel */}
+            <div className="flex-1">
+              {/* Header - stacked on mobile for prominent total display */}
+              <div className="flex min-h-[64px] flex-col items-center justify-center gap-1 border-b border-border px-6 py-4 md:flex-row md:justify-between md:gap-0 md:py-0">
+                <h3 className="text-lg font-semibold text-text-primary">Claimable Rewards</h3>
+                <span className="text-2xl font-bold text-text-primary md:text-xl">
+                  {totalUsdUnavailable
+                    ? '—'
+                    : formatUSD(selectedChainId === null ? totalUsd : (selectedChainData?.totalUsd ?? 0), 2, 2)}
+                </span>
+              </div>
+
+              {/* Content */}
+              <div className="px-6 pb-6 pt-2">{renderRewardsContent()}</div>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {isOverlayOpen && (
+      {canClaim && isOverlayOpen && (
         <TransactionOverlay
           isOpen={isOverlayOpen}
           onClose={handleOverlayClose}
@@ -2922,206 +2843,28 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal }: TPortfolioCl
   )
 }
 
-function PortfolioHoldingsSection({
-  growthVaultsByKey,
-  hasHoldings,
-  holdingsRows,
-  isActive,
-  isGrowthLoading,
-  isHoldingsLoading,
-  openLoginModal,
-  sortBy,
-  sortDirection,
-  setSortBy,
-  setSortDirection,
-  vaultFlags
-}: TPortfolioHoldingsProps): ReactElement {
-  const unsortedVaultRows = holdingsRows.filter((row) => row.type === 'vault')
-  const vaultRows =
-    sortBy === 'growth'
-      ? unsortedVaultRows.toSorted((left, right) =>
-          comparePortfolioGrowthVaults(growthVaultsByKey.get(left.key), growthVaultsByKey.get(right.key), sortDirection)
-        )
-      : unsortedVaultRows
-  const otherPositionRows = holdingsRows.filter((row) => row.type !== 'vault')
-
-  function handleSort(newSortBy: string, newDirection: TSortDirection): void {
-    setSortBy(newSortBy as TPortfolioSortBy)
-    setSortDirection(newDirection)
-  }
-
-  function renderHoldingsTable({
-    description,
-    nameLabel,
-    rows,
-    showGrowthColumn = false,
-    title
-  }: {
-    description?: string
-    nameLabel: string
-    rows: typeof holdingsRows
-    showGrowthColumn?: boolean
-    title: string
-  }): ReactElement | null {
-    if (rows.length === 0) return null
-
-    const metricColumnSpan = showGrowthColumn ? 'col-span-3' : 'col-span-4'
-
-    return (
-      <section className="flex flex-col gap-2">
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
-          {description ? <p className="text-sm text-text-secondary">{description}</p> : null}
-        </div>
-        <div className="rounded-lg">
-          <div className="flex flex-col">
-            <div
-              className="relative md:sticky md:z-30"
-              style={{
-                top: 'calc(var(--header-height) + var(--portfolio-breadcrumbs-height) + var(--portfolio-tabs-height))'
-              }}
-            >
-              <div aria-hidden={true} className="pointer-events-none absolute inset-0 z-0 bg-app" />
-              <VaultsListHead
-                sortBy={sortBy}
-                sortDirection={sortDirection}
-                onSort={handleSort}
-                wrapperClassName="relative z-10 rounded-t-lg border border-border bg-surface-secondary"
-                containerClassName="relative z-10 rounded-t-lg bg-surface-secondary"
-                leftColumnClassName={showGrowthColumn ? 'col-span-9' : undefined}
-                rightColumnClassName={showGrowthColumn ? 'col-span-15' : undefined}
-                items={[
-                  {
-                    type: 'sort',
-                    label: nameLabel,
-                    value: 'vault',
-                    sortable: false,
-                    className: 'col-span-12'
-                  },
-                  {
-                    type: 'sort',
-                    label: 'Est. APY',
-                    value: 'estAPY',
-                    sortable: true,
-                    className: metricColumnSpan
-                  },
-                  {
-                    type: 'sort',
-                    label: 'TVL',
-                    value: 'tvl',
-                    sortable: true,
-                    className: metricColumnSpan
-                  },
-                  ...(showGrowthColumn
-                    ? [
-                        {
-                          type: 'sort' as const,
-                          label: 'Growth',
-                          value: 'growth',
-                          sortable: true,
-                          className: metricColumnSpan
-                        }
-                      ]
-                    : []),
-                  {
-                    type: 'sort',
-                    label: 'Your Holdings',
-                    value: 'deposited',
-                    sortable: true,
-                    className: `${metricColumnSpan} justify-end`
-                  }
-                ]}
-              />
-            </div>
-            <div className="overflow-hidden rounded-lg border-x border-b border-border md:rounded-t-none">
-              <div className="flex flex-col gap-px bg-border">
-                {rows.map((row) =>
-                  row.type === 'vault' ? (
-                    <VaultsListRow
-                      key={row.key}
-                      currentVault={row.vault}
-                      flags={vaultFlags[row.key]}
-                      hrefOverride={row.hrefOverride}
-                      isPortfolioGrowthLoading={isGrowthLoading}
-                      portfolioGrowth={toPortfolioGrowthDisplay(growthVaultsByKey.get(row.key))}
-                      yvUsdPositionApy={row.yvUsdPositionApy}
-                      showBoostDetails={false}
-                      activeProductType="all"
-                      showStrategies
-                      showAllocatorChip={false}
-                      showProductTypeChipOverride={true}
-                      showHoldingsChipOverride={false}
-                      mobileSecondaryMetric="holdings"
-                      expandedChartVariant="portfolio-user-tvl-overlay"
-                      clickEventName={PLAUSIBLE_EVENTS.VAULT_CLICK_PORTFOLIO_LIST_ROW}
-                    />
-                  ) : row.type === 'governance' ? (
-                    <GovernancePositionRow key={row.key} position={row.position} />
-                  ) : (
-                    <ProtocolPositionRow key={row.key} position={row.position} />
-                  )
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    )
-  }
-
-  function renderHoldingsContent(): ReactElement {
-    if (isHoldingsLoading) {
-      return (
-        <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-sm text-text-secondary sm:px-6 sm:py-16">
-          <YearnLogoSpinner className="size-12" logoClassName="size-8" />
-          <span>{'Searching for portfolio balances...'}</span>
-        </div>
-      )
-    }
-    if (!hasHoldings) {
-      return (
-        <EmptySectionCard
-          title="No portfolio positions yet"
-          description="Deposit into a Yearn vault, stake YFI, or stake yCRV to see it here."
-          ctaLabel="Explore Vaults"
-          ctaClassName="yearn--button--nextgen min-h-[44px] px-6"
-          href="/vaults"
-        />
-      )
-    }
-    return (
-      <div className="flex flex-col gap-6">
-        {renderHoldingsTable({
-          nameLabel: 'Vault Name',
-          rows: vaultRows,
-          showGrowthColumn: true,
-          title: 'Vaults'
-        })}
-        {renderHoldingsTable({
-          description: 'Balances not included in charts and totals above',
-          nameLabel: 'Position',
-          rows: otherPositionRows,
-          title: 'Other Positions'
-        })}
-      </div>
-    )
-  }
-
+function SavedWalletRewards({
+  wallets,
+  connected,
+  openLoginModal
+}: {
+  wallets: Address[]
+  connected: Address | null
+  openLoginModal: TPortfolioModel['openLoginModal']
+}): ReactElement {
   return (
-    <section className="flex flex-col gap-2">
-      {!isActive ? (
-        <div className="flex flex-col gap-2">
-          <EmptySectionCard
-            title="Connect a wallet to view your portfolio."
-            ctaLabel="Connect wallet"
-            onClick={openLoginModal}
-            secondaryCtaLabel="Explore Vaults"
-            secondaryCtaHref="/vaults"
+    <section aria-label="Claimable Rewards" className="flex flex-col gap-2">
+      <h2 className="font-semibold text-lg text-text-primary">Claimable Rewards</h2>
+      <div className="flex flex-col gap-px overflow-hidden rounded-lg border border-border bg-border">
+        {wallets.map((wallet) => (
+          <PortfolioClaimRewardsSection
+            key={wallet}
+            wallet={wallet}
+            isActive={Boolean(connected)}
+            openLoginModal={openLoginModal}
           />
-        </div>
-      ) : (
-        renderHoldingsContent()
-      )}
+        ))}
+      </div>
     </section>
   )
 }
@@ -3203,25 +2946,251 @@ function PortfolioSuggestedSection({
   )
 }
 
+function replaceSharedBundleUrl(bundleId?: string): void {
+  const url = new URL(window.location.href)
+  if (bundleId) {
+    url.searchParams.delete('wallet')
+    url.searchParams.delete('view')
+    url.searchParams.set('bundle', bundleId)
+  }
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+}
+
 function PortfolioPage(): ReactElement {
   const model = usePortfolioModel()
+  const { address, isConnected, isConnecting, isReconnecting } = useConnection()
+  const isWalletStartupPending = useWalletStartupPending()
+  // Wagmi uses "connecting" to restore a connector when there's no current account.
+  const isResolvingWallet = isWalletStartupPending || isConnecting || isReconnecting
+  const connected = isConnected && address ? normalizeSavedWallet(address) : null
+  const { value: savedPortfolio, set: setSavedPortfolio } = useLocalStorageValue<
+    TSavedPortfolio,
+    TSavedPortfolio,
+    false
+  >('yearn.fi/saved-portfolio-wallets', {
+    defaultValue: EMPTY_SAVED_PORTFOLIO,
+    initializeWithValue: false,
+    parse: parseSavedPortfolio
+  })
+  const { bundles, wallets: walletLibrary, walletNames } = savedPortfolio ?? EMPTY_SAVED_PORTFOLIO
+  const [walletManagerPresentation, setWalletManagerPresentation] = useState<'dropdown' | 'modal' | null>(null)
+  const isWalletManagerOpen = walletManagerPresentation !== null
+  const [walletManagerAnchor, setWalletManagerAnchor] = useState<HTMLButtonElement | null>(null)
+  const walletManagerId = useId()
+  const [shareError, setShareError] = useState(false)
+  const [sharedBundle, setSharedBundle] = useState<TBundleSnapshot | null>(null)
   const trackEvent = usePlausible()
-  const [historyDenomination, setHistoryDenomination] = useState<TPortfolioHistoryDenomination>('usd')
-  const [historyTimeframe, setHistoryTimeframe] = useState<TPortfolioHistoryChartTimeframe>('1y')
-  const [historyChartTab, setHistoryChartTab] = useState<TPortfolioHistoryChartTab>('balance')
-  const [historyGrowthDisplayModeOverride, setHistoryGrowthDisplayModeOverride] = useState<TGrowthDisplayMode | null>(
-    null
-  )
   const searchParams = useSearchParams()
+  const requestedBundle = searchParams.get('bundle')
+  const requestedWallet = searchParams.get('wallet')
+  const view = searchParams.get('view')
+  const savedWalletOptions = useMemo(
+    () => walletLibrary.map((wallet) => ({ id: keccak256(wallet), wallet })),
+    [walletLibrary]
+  )
+  const isSavedViewRequested = Boolean(requestedWallet || requestedBundle) || view === 'saved-wallets'
+  const isImplicitSavedFallback = !connected && view !== 'connected' && !isSavedViewRequested
+  const useSavedFallback = isSavedViewRequested || (isImplicitSavedFallback && !isResolvingWallet)
+  const activeWallet =
+    savedWalletOptions.find(({ id }) => id === requestedWallet) ??
+    (useSavedFallback && !bundles.length ? savedWalletOptions[0] : undefined)
+  const activeWalletLabel = activeWallet && walletNames[activeWallet.wallet]
+  const activeWalletName = usePortfolioWalletName(activeWalletLabel ? undefined : activeWallet?.wallet)
+  const activeBundle = activeWallet
+    ? undefined
+    : (bundles.find(({ id }) => id === requestedBundle) ?? (useSavedFallback ? bundles[0] : undefined))
+  const isViewingWallets = Boolean(activeBundle || activeWallet) || isSavedViewRequested
+  const savedWallets = useMemo(
+    () => (activeWallet ? [activeWallet.wallet] : activeBundle?.wallets),
+    [activeWallet, activeBundle]
+  )
+  const positionWallets = useMemo(
+    () => (isViewingWallets ? savedWallets : connected ? [connected] : undefined),
+    [connected, isViewingWallets, savedWallets]
+  )
+  const showWalletManagerInHeader = isViewingWallets ? Boolean(savedWallets?.length) : Boolean(connected)
+  const portfolioSelection = activeWallet
+    ? `wallet:${activeWallet.id}`
+    : activeBundle
+      ? `bundle:${activeBundle.id}`
+      : ''
+  const connectedWalletLabel = connected ? `Connected wallet (${truncateHex(connected, 4)})` : 'Connected wallet'
+  const portfolioSelectionLabel = activeWallet
+    ? (activeWalletLabel ?? activeWalletName ?? truncateHex(activeWallet.wallet, 6))
+    : (activeBundle?.name ?? connectedWalletLabel)
+  const portfolioOptionGroups = [
+    {
+      label: undefined,
+      options: connected || !isViewingWallets ? [{ value: '', label: connectedWalletLabel }] : []
+    },
+    {
+      label: 'Bundles',
+      defaultOpen: Boolean(activeBundle),
+      options: bundles.map(({ id, name }) => ({ value: `bundle:${id}`, label: name }))
+    },
+    {
+      label: 'Saved wallets',
+      defaultOpen: Boolean(activeWallet),
+      options: savedWalletOptions.map(({ id, wallet }) => ({
+        value: `wallet:${id}`,
+        label: <PortfolioWalletLabel wallet={wallet} name={walletNames[wallet]} />
+      }))
+    }
+  ].filter(({ options }) => options.length > 0)
   const pathname = usePathname() || '/portfolio'
   const router = useRouter()
   const varsRef = useRef<HTMLDivElement>(null)
   const breadcrumbsRef = useRef<HTMLDivElement>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
-  const historyFetchTimeframe: TPortfolioHistoryTimeframe = historyTimeframe === 'all' ? 'all' : '1y'
   const { onRefresh } = useWalletActions()
 
-  usePortfolioEntryRefresh({ isActive: model.isActive, onRefresh })
+  usePortfolioEntryRefresh({ isActive: model.isActive && !isViewingWallets, onRefresh })
+
+  useEffect(() => {
+    if (!savedPortfolio) return
+
+    // The fragment can change without a Next navigation. Do not save new bundles from URL state alone.
+    function openSharedBundle(portfolio: TSavedPortfolio) {
+      const shared = new URLSearchParams(window.location.hash.slice(1)).get('bundle')
+      const snapshot = shared === null ? null : parseBundleShare(shared)
+      const existing = snapshot && findBundleBySnapshot(portfolio.bundles, snapshot)
+      setShareError(shared !== null && !snapshot)
+      setSharedBundle(existing ? null : snapshot)
+      if (existing || (shared !== null && !snapshot)) replaceSharedBundleUrl(existing ? existing.id : undefined)
+    }
+
+    const onHashChange = () => openSharedBundle(savedPortfolio)
+    onHashChange()
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [savedPortfolio])
+
+  function dismissSharedBundle(): void {
+    replaceSharedBundleUrl()
+    setSharedBundle(null)
+  }
+
+  function importSharedBundle(): void {
+    if (!sharedBundle) return
+    const existing = findBundleBySnapshot(bundles, sharedBundle)
+    const bundle = existing ?? { id: crypto.randomUUID(), ...sharedBundle }
+    replaceSharedBundleUrl(bundle.id)
+    setSharedBundle(null)
+    if (existing) return
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      return {
+        ...previous,
+        bundles: [...previous.bundles, bundle],
+        wallets: prependNewWallets(previous.wallets, bundle.wallets)
+      }
+    })
+  }
+
+  function selectPortfolio(selection: string): void {
+    const query = new URLSearchParams({ view: 'connected' })
+    if (selection.startsWith('wallet:')) {
+      query.delete('view')
+      query.set('wallet', selection.slice('wallet:'.length))
+    } else if (selection.startsWith('bundle:')) {
+      query.delete('view')
+      query.set('bundle', selection.slice('bundle:'.length))
+    }
+    if (activeTab !== 'positions') query.set('tab', activeTab)
+    router.push(`${pathname}?${query}`, { scroll: false })
+  }
+
+  function createBundle(bundle: TPortfolioBundle): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      return {
+        ...previous,
+        bundles: [...previous.bundles, bundle],
+        wallets: prependNewWallets(previous.wallets, bundle.wallets)
+      }
+    })
+    selectPortfolio(`bundle:${bundle.id}`)
+  }
+
+  const updateBundle = useCallback(
+    (bundleId: string, update: (bundle: TPortfolioBundle) => TPortfolioBundle): void => {
+      setSavedPortfolio((current) => {
+        const previous = current ?? EMPTY_SAVED_PORTFOLIO
+        const existing = previous.bundles.find(({ id }) => id === bundleId)
+        if (!existing) return previous
+
+        const bundle = update(existing)
+        const addedWallets = bundle.wallets.filter((wallet) => !existing.wallets.includes(wallet))
+        return {
+          ...previous,
+          bundles: previous.bundles.map((entry) => (entry.id === bundleId ? bundle : entry)),
+          wallets: prependNewWallets(previous.wallets, addedWallets)
+        }
+      })
+    },
+    [setSavedPortfolio]
+  )
+
+  function deleteBundle(bundleId: string): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      return { ...previous, bundles: previous.bundles.filter(({ id }) => id !== bundleId) }
+    })
+    if (activeBundle?.id === bundleId) {
+      replaceRemovedSelection(bundles.find(({ id }) => id !== bundleId)?.id, walletLibrary[0])
+    }
+  }
+
+  const addSavedWallets = useCallback(
+    (wallets: Address[]): void => {
+      if (!wallets.length) return
+      setSavedPortfolio((current) => {
+        const previous = current ?? EMPTY_SAVED_PORTFOLIO
+        const nextWallets = prependNewWallets(previous.wallets, wallets)
+        return nextWallets === previous.wallets ? previous : { ...previous, wallets: nextWallets }
+      })
+    },
+    [setSavedPortfolio]
+  )
+
+  function removeSavedWallet(address: Address): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      const walletNames = { ...previous.walletNames }
+      delete walletNames[address]
+      return { ...previous, walletNames, wallets: previous.wallets.filter((wallet) => wallet !== address) }
+    })
+    if (activeWallet?.wallet === address) {
+      const nextWallet = walletLibrary.find((wallet) => wallet !== address)
+      replaceRemovedSelection(nextWallet ? undefined : bundles[0]?.id, nextWallet)
+    }
+  }
+
+  function renameSavedWallet(address: Address, name: string): void {
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      if (!previous.wallets.includes(address)) return previous
+      const walletNames = { ...previous.walletNames }
+      if (name) walletNames[address] = name
+      else delete walletNames[address]
+      return { ...previous, walletNames }
+    })
+  }
+
+  function replaceRemovedSelection(bundleId?: string, wallet?: Address): void {
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.delete('bundle')
+    nextParams.delete('wallet')
+    nextParams.delete('view')
+    if (bundleId) {
+      nextParams.set('bundle', bundleId)
+    } else if (wallet) {
+      nextParams.set('wallet', keccak256(wallet))
+    } else {
+      nextParams.set('view', connected ? 'connected' : 'saved-wallets')
+    }
+    replaceSearchParams(nextParams)
+  }
 
   const replaceSearchParams = useCallback(
     (nextParams: URLSearchParams): void => {
@@ -3238,61 +3207,6 @@ function PortfolioPage(): ReactElement {
     }
     return 'positions'
   }, [searchParams])
-  const shouldLoadPositionsHistory = shouldLoadPortfolioHistory({
-    isActive: model.isActive,
-    isPositionsTab: activeTab === 'positions'
-  })
-  const portfolioHistory = usePortfolioHistoryCoordinator(
-    historyDenomination,
-    historyFetchTimeframe,
-    shouldLoadPositionsHistory,
-    model.liveBalanceSnapshot
-  )
-  const {
-    data: historyData,
-    denomination: resolvedHistoryDenomination,
-    isLoading: historyLoading,
-    progress: historyProgress,
-    error: historyError,
-    isEmpty: historyEmpty
-  } = portfolioHistory.balance
-  const {
-    data: protocolReturnHistoryData,
-    summary: protocolReturnHistorySummary,
-    familySeries: protocolReturnHistoryFamilySeries,
-    isLoading: protocolReturnHistoryLoading,
-    progress: protocolReturnHistoryProgress,
-    error: protocolReturnHistoryError,
-    isEmpty: protocolReturnHistoryEmpty
-  } = portfolioHistory.protocolReturn
-  const annualizedProtocolReturnPct = protocolReturnHistoryData?.at(-1)?.annualizedProtocolReturnPct
-  const hasProtocolReturnSnapshot = protocolReturnHistoryData !== null
-  const resolvedGrowthDisplayMode =
-    historyGrowthDisplayModeOverride ?? protocolReturnHistorySummary?.recommendedGrowthDisplay ?? 'index'
-  const historyChartProgress = historyChartTab === 'balance' ? historyProgress : protocolReturnHistoryProgress
-  const historyChartElement = (
-    <PortfolioHistoryChart
-      balanceData={historyData}
-      protocolReturnData={protocolReturnHistoryData}
-      protocolReturnSummary={protocolReturnHistorySummary}
-      protocolReturnFamilySeries={protocolReturnHistoryFamilySeries}
-      denomination={resolvedHistoryDenomination}
-      timeframe={historyTimeframe}
-      activeTab={historyChartTab}
-      growthDisplayModeOverride={historyGrowthDisplayModeOverride}
-      onGrowthDisplayModeOverrideChange={setHistoryGrowthDisplayModeOverride}
-      balanceIsLoading={model.isHoldingsLoading || historyLoading}
-      balanceIsEmpty={historyEmpty}
-      balanceError={historyError}
-      protocolReturnIsLoading={model.isHoldingsLoading || protocolReturnHistoryLoading}
-      protocolReturnIsEmpty={protocolReturnHistoryEmpty}
-      protocolReturnError={protocolReturnHistoryError}
-      embedded
-      loadingProgress={historyChartProgress}
-      className="min-h-0 flex-1 rounded-t-lg min-[920px]:rounded-tr-none min-[920px]:rounded-bl-lg"
-    />
-  )
-
   const handleTabSelect = useCallback(
     (tab: TPortfolioTabKey) => {
       if (tab !== activeTab) {
@@ -3310,10 +3224,20 @@ function PortfolioPage(): ReactElement {
         nextParams.delete('tab')
       } else {
         nextParams.set('tab', tab)
+        if (activeBundle && !requestedBundle) nextParams.set('bundle', activeBundle.id)
       }
       replaceSearchParams(nextParams)
     },
-    [activeTab, model.hasHoldings, model.isActive, replaceSearchParams, searchParams, trackEvent]
+    [
+      activeBundle,
+      activeTab,
+      model.hasHoldings,
+      model.isActive,
+      replaceSearchParams,
+      requestedBundle,
+      searchParams,
+      trackEvent
+    ]
   )
 
   useEffect(() => {
@@ -3370,81 +3294,108 @@ function PortfolioPage(): ReactElement {
     </Tooltip>
   )
 
-  function renderTabContent(): ReactElement | null {
-    switch (activeTab) {
-      case 'positions':
-        if (model.isActive && model.isHoldingsLoading) {
-          return <PortfolioPositionsLoadingState />
-        }
+  const walletManagerTriggerProps = {
+    'data-portfolio-wallet-trigger': true,
+    'aria-haspopup': 'dialog',
+    'aria-expanded': isWalletManagerOpen,
+    'aria-controls': isWalletManagerOpen ? walletManagerId : undefined
+  } as const
 
-        return (
-          <div className="flex flex-col gap-6 sm:gap-4">
-            {model.isActive ? (
-              <div
-                className={cl(
-                  'flex flex-col rounded-lg border border-border bg-surface shadow-[0_1px_0_rgba(15,23,42,0.02)]',
-                  historyChartTab === 'growth' ? 'overflow-visible' : 'overflow-hidden'
-                )}
-              >
-                <div className="grid items-stretch min-[920px]:grid-cols-[minmax(640px,1fr)_minmax(200px,340px)]">
-                  <PortfolioHistoryChartControls
-                    activeTab={historyChartTab}
-                    onActiveTabChange={setHistoryChartTab}
-                    denomination={resolvedHistoryDenomination}
-                    onDenominationChange={setHistoryDenomination}
-                    timeframe={historyTimeframe}
-                    onTimeframeChange={setHistoryTimeframe}
-                    resolvedGrowthDisplayMode={resolvedGrowthDisplayMode}
-                    onGrowthDisplayModeOverrideChange={setHistoryGrowthDisplayModeOverride}
-                    className="h-full rounded-t-lg bg-linear-to-b from-surface to-surface-secondary/20 min-[920px]:rounded-tr-none min-[920px]:rounded-bl-lg"
-                  >
-                    {historyChartElement}
-                  </PortfolioHistoryChartControls>
-                  <div className="overflow-hidden rounded-b-lg border-t border-border bg-linear-to-b from-surface to-surface-secondary/25 min-[920px]:rounded-tr-lg min-[920px]:rounded-bl-none min-[920px]:border-t-0 min-[920px]:border-l">
-                    <PortfolioHeaderSection
-                      blendedMetrics={model.blendedMetrics}
-                      isHoldingsLoading={model.isHoldingsLoading}
-                      isSearchingBalances={model.isSearchingBalances}
-                      hasKatanaHoldings={model.hasKatanaHoldings}
-                      isProtocolReturnLoading={
-                        model.isHoldingsLoading || (protocolReturnHistoryLoading && !hasProtocolReturnSnapshot)
-                      }
-                      annualizedProtocolReturnPct={annualizedProtocolReturnPct}
-                      annualizedIsPartial={Boolean(protocolReturnHistorySummary?.growthIsPartial?.usd)}
-                      totalPortfolioValue={model.totalPortfolioValue}
-                    />
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            <PortfolioHoldingsSection
-              growthVaultsByKey={portfolioHistory.growth.vaultsByKey}
-              hasHoldings={model.hasHoldings}
-              holdingsRows={model.holdingsRows}
-              isActive={model.isActive}
-              isGrowthLoading={portfolioHistory.growth.isLoading}
-              isHoldingsLoading={model.isHoldingsLoading}
-              openLoginModal={model.openLoginModal}
-              sortBy={model.sortBy}
-              sortDirection={model.sortDirection}
-              setSortBy={model.setSortBy}
-              setSortDirection={model.setSortDirection}
-              vaultFlags={model.vaultFlags}
+  function openViewWalletsModal(): void {
+    if (view === 'connected') {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('view')
+      replaceSearchParams(nextParams)
+    }
+    setWalletManagerPresentation('modal')
+  }
+
+  const manageWalletsButton = (
+    <button
+      type="button"
+      className={cl(toolbarButtonClassName, 'group gap-2 px-4')}
+      ref={setWalletManagerAnchor}
+      onClick={() => setWalletManagerPresentation((current) => (current ? null : 'dropdown'))}
+      {...walletManagerTriggerProps}
+    >
+      Manage wallets
+      <IconChevron aria-hidden className="size-4 shrink-0 group-aria-expanded:rotate-180" />
+    </button>
+  )
+
+  function renderTabContent(): ReactElement {
+    if (isImplicitSavedFallback && isResolvingWallet) return <PortfolioPositionsLoadingState />
+    if (isViewingWallets) {
+      if (savedPortfolio === undefined) return <PortfolioPositionsLoadingState />
+      if (!savedWallets?.length) {
+        return <EmptyState title="Add wallets to view a portfolio" action={manageWalletsButton} />
+      }
+      if (savedWallets.length > MAX_BUNDLE_WALLETS) {
+        return <EmptyState title={`Reduce this bundle to ${MAX_BUNDLE_WALLETS} wallets`} action={manageWalletsButton} />
+      }
+    }
+
+    if (activeTab === 'positions') {
+      if (!isViewingWallets && !connected && isResolvingWallet) return <PortfolioPositionsLoadingState />
+      return (
+        <div className="flex flex-col gap-6 sm:gap-4">
+          {positionWallets?.length ? (
+            <SavedWalletPortfolio
+              key={positionWallets.length === 1 ? positionWallets[0] : portfolioSelection}
+              wallets={positionWallets}
+              isConnectedView={!isViewingWallets}
+              isBundle={Boolean(activeBundle)}
             />
+          ) : (
+            <EmptySectionCard
+              title="Connect a wallet or view wallets"
+              ctaLabel="Connect wallet"
+              onClick={model.openLoginModal}
+              secondaryAction={
+                <button
+                  type="button"
+                  data-variant="outlined"
+                  className="yearn--button min-h-[44px] px-6"
+                  onClick={openViewWalletsModal}
+                  {...walletManagerTriggerProps}
+                >
+                  View wallets
+                </button>
+              }
+            />
+          )}
+          {!isViewingWallets && !model.isHoldingsLoading ? (
             <PortfolioSuggestedSection
               hasHoldings={model.hasHoldings}
               isActive={model.isActive}
               suggestedRows={model.suggestedRows}
             />
-          </div>
-        )
-      case 'activity':
-        return <PortfolioActivitySection isActive={model.isActive} openLoginModal={model.openLoginModal} />
-      case 'claim-rewards':
-        return <PortfolioClaimRewardsSection isActive={model.isActive} openLoginModal={model.openLoginModal} />
-      default:
-        return null
+          ) : null}
+        </div>
+      )
     }
+
+    if (activeTab === 'activity') {
+      return (
+        <PortfolioActivitySection
+          key={portfolioSelection}
+          isActive={!isViewingWallets && model.isActive}
+          savedWallets={isViewingWallets ? savedWallets : undefined}
+          openLoginModal={model.openLoginModal}
+        />
+      )
+    }
+
+    return isViewingWallets && savedWallets ? (
+      <SavedWalletRewards
+        key={portfolioSelection}
+        wallets={savedWallets}
+        connected={connected}
+        openLoginModal={model.openLoginModal}
+      />
+    ) : (
+      <PortfolioClaimRewardsSection isActive={model.isActive} openLoginModal={model.openLoginModal} />
+    )
   }
 
   return (
@@ -3464,9 +3415,45 @@ function PortfolioPage(): ReactElement {
             ]}
           />
         </div>
-        <div className="hidden flex-col gap-3 md:flex">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
           <div className="px-1">{overviewHeading}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            {bundles.length || walletLibrary.length ? (
+              <PortfolioSelectionDropdown
+                label={portfolioSelectionLabel}
+                ariaLabel={`Portfolio selection, ${portfolioSelectionLabel}`}
+                value={portfolioSelection}
+                onChange={selectPortfolio}
+                groups={portfolioOptionGroups}
+              />
+            ) : null}
+            {showWalletManagerInHeader ? manageWalletsButton : null}
+          </div>
         </div>
+        {shareError ? (
+          <p role="status" className="px-1 pb-2 text-sm text-text-secondary">
+            This bundle link is invalid.
+          </p>
+        ) : null}
+        {sharedBundle ? (
+          <section
+            aria-label="Import shared bundle"
+            className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3"
+          >
+            <p className="min-w-0 break-words text-sm" role="status">
+              Save “{sharedBundle.name}” and its {sharedBundle.wallets.length}{' '}
+              {sharedBundle.wallets.length === 1 ? 'wallet' : 'wallets'} to this browser?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outlined" onClick={dismissSharedBundle}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={importSharedBundle}>
+                Import bundle
+              </Button>
+            </div>
+          </section>
+        ) : null}
         <div
           ref={tabsRef}
           className="sticky z-30 bg-app pb-2"
@@ -3474,13 +3461,35 @@ function PortfolioPage(): ReactElement {
         >
           <PortfolioTabSelector
             activeTab={activeTab}
-            hasClaimableRewards={model.hasClaimableRewards}
+            hasClaimableRewards={
+              model.hasClaimableRewards &&
+              (!isViewingWallets || Boolean(connected && savedWallets?.includes(connected)))
+            }
             onSelectTab={handleTabSelect}
           />
         </div>
         <div className={'pt-4'} key={activeTab}>
           {renderTabContent()}
         </div>
+        {isWalletManagerOpen ? (
+          <PortfolioWalletDialog
+            anchor={walletManagerPresentation === 'dropdown' ? walletManagerAnchor : null}
+            centered={walletManagerPresentation === 'modal'}
+            dialogId={walletManagerId}
+            connected={connected}
+            bundles={bundles}
+            savedWallets={walletLibrary}
+            walletNames={walletNames}
+            initialBundleId={activeBundle?.id}
+            onAddWallets={addSavedWallets}
+            onRemoveWallet={removeSavedWallet}
+            onRenameWallet={renameSavedWallet}
+            onCreateBundle={createBundle}
+            onUpdateBundle={updateBundle}
+            onDelete={deleteBundle}
+            onClose={() => setWalletManagerPresentation(null)}
+          />
+        ) : null}
       </div>
     </PortfolioPageLayout>
   )

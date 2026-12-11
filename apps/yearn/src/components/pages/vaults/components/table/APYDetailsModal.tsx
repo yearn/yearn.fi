@@ -66,7 +66,7 @@ export function APYDetailsModal({ isOpen, onClose, title, children }: TAPYDetail
                     )}
                     aria-label={'Close APY details'}
                   >
-                    <IconClose className={'size-4'} />
+                    <IconClose />
                   </button>
                 </div>
                 <div className={'mt-4 text-sm leading-relaxed text-text-secondary'}>{children}</div>

@@ -1,8 +1,11 @@
+import { getVaultUserHistoryVaults } from '@pages/vaults/utils/vaultUserHistoryVaults'
 import { formatUnits } from 'viem'
+import { getBundleGrowthIdentity, loadBundleGrowthContext } from '@/server/lib/holdings/services/bundleGrowthContext'
 import { normalizeTokenDecimals } from '@/server/lib/holdings/services/pnlShared'
 import { selectProtocolReturnFamilySeriesCandidates } from '@/server/lib/holdings/services/protocolReturnFamilySeries'
 import { holdingsConfig } from '../config'
 import type { VaultMetadata } from '../types'
+import { getHistoricalHoldingsChart } from './aggregator'
 import {
   type CachedProtocolReturnHistory,
   getCachedProtocolReturnHistorySnapshot,
@@ -35,7 +38,7 @@ import {
   resolveNestedVaultValuation,
   type TNestedVaultValuation
 } from './nestedVaultPrices'
-import { mergeAddressScopedRawPnlEventsWithTransactionActivity } from './pnlEvents'
+import { mergeAddressScopedRawPnlEventsWithTransactionActivity, projectBundleGrowthEvents } from './pnlEvents'
 import { lowerCaseAddress, toVaultKey, ZERO } from './pnlShared'
 import type { TRawPnlEvent } from './pnlTypes'
 import {
@@ -46,11 +49,13 @@ import {
   type THistoricalPriceRequest
 } from './prices'
 import {
+  getLatestSettledHoldingsDayTimestamp,
   getSettledAddressScopedContext,
   getSettledPpsContext,
   getVaultIdentifiers,
   resolveSettledAddressScopedContext,
   selectEvents,
+  type TSettledAddressScopedContext,
   type TSettledAddressScopedContextSource
 } from './settledHoldingsContext'
 import { getStakingVaultAddress } from './staking'
@@ -1556,30 +1561,27 @@ function buildEffectiveSimpleFamilyEvents(txFamilyEvents: TRawPnlEvent[], userAd
       lowerCaseAddress(event.owner) === normalizedUserAddress &&
       lowerCaseAddress(event.vaultAddress) === lowerCaseAddress(firstEvent.familyVaultAddress)
   )
-  const matchedSameTxTransferInWithdrawalShares = minBigInt(
-    addressScopedTransferIns.reduce((total, event) => total + event.shares, ZERO),
-    addressScopedWithdrawals.reduce((total, event) => total + event.shares, ZERO)
-  )
-
-  addressEvents = stripMatchedShares(
-    addressEvents,
-    (event) =>
-      event.kind === 'transfer' &&
-      lowerCaseAddress(event.sender) !== ZERO_ADDRESS &&
-      lowerCaseAddress(event.sender) !== normalizedUserAddress &&
-      lowerCaseAddress(event.receiver) === normalizedUserAddress &&
-      lowerCaseAddress(event.vaultAddress) === lowerCaseAddress(firstEvent.familyVaultAddress),
-    matchedSameTxTransferInWithdrawalShares
-  )
-  addressEvents = stripMatchedShares(
-    addressEvents,
-    (event) =>
-      event.kind === 'withdrawal' &&
-      !event.isStakingVault &&
-      lowerCaseAddress(event.owner) === normalizedUserAddress &&
-      lowerCaseAddress(event.vaultAddress) === lowerCaseAddress(firstEvent.familyVaultAddress),
-    matchedSameTxTransferInWithdrawalShares
-  )
+  // Same-transaction reconciliation pairs receipts and withdrawals belonging to the same wallet.
+  new Set(addressScopedTransferIns.map((event) => event.scopeOwner)).forEach((owner) => {
+    const transfers = addressScopedTransferIns.filter((event) => event.scopeOwner === owner)
+    const withdrawals = addressScopedWithdrawals.filter((event) => event.scopeOwner === owner)
+    const matchedShares = minBigInt(
+      transfers.reduce((total, event) => total + event.shares, ZERO),
+      withdrawals.reduce((total, event) => total + event.shares, ZERO)
+    )
+    const transferIds = new Set(transfers.map((event) => event.id))
+    const withdrawalIds = new Set(withdrawals.map((event) => event.id))
+    addressEvents = stripMatchedShares(
+      addressEvents,
+      (event) => event.kind === 'transfer' && transferIds.has(event.id),
+      matchedShares
+    )
+    addressEvents = stripMatchedShares(
+      addressEvents,
+      (event) => event.kind === 'withdrawal' && withdrawalIds.has(event.id),
+      matchedShares
+    )
+  })
 
   const addressScopedTransferOuts = addressEvents.filter(
     (event): event is Extract<TRawPnlEvent, { kind: 'transfer' }> =>
@@ -1917,26 +1919,21 @@ function normalizeStakingWrapperEvents(txFamilyEvents: TRawPnlEvent[], userAddre
   return remainingEvents
 }
 
-function getProtocolReturnTimestamps(events: TRawPnlEvent[], timeframe: '1y' | 'all'): number[] {
+function getProtocolReturnTimestamps(
+  events: TRawPnlEvent[],
+  timeframe: '1y' | 'all',
+  latestSettledDayTimestamp: number
+): number[] {
   if (timeframe === '1y') {
-    return generateDailyTimestamps(holdingsConfig.historyDays, 1).map((timestamp) => toSettledDayTimestamp(timestamp))
+    return generateDailyTimestamps(holdingsConfig.historyDays, 0, latestSettledDayTimestamp * 1000).map(
+      toSettledDayTimestamp
+    )
   }
 
-  if (events.length === 0) {
-    return []
-  }
-
-  const settledTimestamps = generateDailyTimestamps(holdingsConfig.historyDays, 1)
-  const latestSettledTimestamp = settledTimestamps[settledTimestamps.length - 1] ?? 0
-  return generateDailyTimestampsFromRange(holdingsConfig.historyStartTimestamp, latestSettledTimestamp).map(
-    (timestamp) => toSettledDayTimestamp(timestamp)
+  if (events.length === 0) return []
+  return generateDailyTimestampsFromRange(holdingsConfig.historyStartTimestamp, latestSettledDayTimestamp).map(
+    toSettledDayTimestamp
   )
-}
-
-function getLatestProtocolReturnSettledDate(): string {
-  const timestamps = generateDailyTimestamps(holdingsConfig.historyDays, 1)
-  const latestTimestamp = timestamps[timestamps.length - 1] ?? 0
-  return timestampToDateString(toSettledDayTimestamp(latestTimestamp))
 }
 
 type TProtocolReturnHistoryTailPlan = {
@@ -2871,9 +2868,10 @@ export function buildProtocolReturnHistoryWithFamilies(
 async function calculateHoldingsProtocolReturnHistory(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
-  requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
-  settledAddressContext?: TSettledAddressScopedContextSource,
-  cached?: CachedProtocolReturnHistory<HoldingsProtocolReturnPortfolioResponse> | null
+  requestedVaultFilters: Array<{ chainId: number; vaultAddress: string }> | undefined,
+  settledAddressContext: TSettledAddressScopedContextSource,
+  cached?: CachedProtocolReturnHistory<HoldingsProtocolReturnPortfolioResponse> | null,
+  bundleMembers?: ReadonlySet<string>
 ): Promise<TProtocolReturnHistoryCalculation> {
   debugLog('protocol-return-history', 'starting holdings protocol return history calculation', {
     timeframe
@@ -2882,9 +2880,7 @@ async function calculateHoldingsProtocolReturnHistory(
 
   const requestedVaults = normalizeProtocolReturnVaultFilters(requestedVaultFilters)
   const singleRequestedVault = requestedVaults?.length === 1 ? requestedVaults[0] : undefined
-  const baseContext = await (settledAddressContext
-    ? resolveSettledAddressScopedContext(settledAddressContext)
-    : getSettledAddressScopedContext({ userAddress }))
+  const baseContext = await resolveSettledAddressScopedContext(settledAddressContext)
   const selection = selectEvents(baseContext, singleRequestedVault)
   const selectedEvents = filterEventsByRequestedVaults(selection.events, requestedVaults)
   const settledSelectedEvents = selectedEvents.filter((event) => event.blockTimestamp <= baseContext.maxTimestamp)
@@ -2906,8 +2902,11 @@ async function calculateHoldingsProtocolReturnHistory(
     maxTimestamp: baseContext.maxTimestamp
   })
   reportHoldingsProgress(40, 'Enriched historical wallet events', `${rawEvents.length} events`)
-  const settledEvents = rawEvents.filter((event) => event.blockTimestamp <= baseContext.maxTimestamp)
-  const timestamps = getProtocolReturnTimestamps(settledEvents, timeframe)
+  const effectiveRawEvents = bundleMembers
+    ? projectBundleGrowthEvents(rawEvents, bundleMembers, userAddress)
+    : rawEvents
+  const settledEvents = effectiveRawEvents.filter((event) => event.blockTimestamp <= baseContext.maxTimestamp)
+  const timestamps = getProtocolReturnTimestamps(settledEvents, timeframe, baseContext.latestSettledDayTimestamp)
   const latestTimestamp = timestamps[timestamps.length - 1] ?? baseContext.maxTimestamp
   const filteredVaultIdentifiers = filterVaultIdentifiersByRequestedVaults(
     getVaultIdentifiers(settledEvents),
@@ -3167,7 +3166,9 @@ export async function getHoldingsProtocolReturnPortfolio(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
   requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
-  settledAddressContext?: TSettledAddressScopedContextSource
+  settledAddressContext?: TSettledAddressScopedContextSource,
+  bundleMembers?: ReadonlySet<string>,
+  latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
 ): Promise<HoldingsProtocolReturnPortfolioResponse> {
   const requestedVaults = normalizeProtocolReturnVaultFilters(requestedVaultFilters)
   const cacheIdentity = getProtocolReturnHistoryCacheIdentity({
@@ -3176,7 +3177,7 @@ export async function getHoldingsProtocolReturnPortfolio(
     requestedVaults
   })
   const cacheKey = getProtocolReturnHistoryCacheKey(cacheIdentity)
-  const settledDate = getLatestProtocolReturnSettledDate()
+  const settledDate = timestampToDateString(toSettledDayTimestamp(latestSettledDayTimestamp))
   const inFlightKey = `${cacheKey}:${settledDate}`
   const inFlightEntry = inFlightProtocolReturnHistoryRequests.get(inFlightKey)
 
@@ -3223,8 +3224,9 @@ export async function getHoldingsProtocolReturnPortfolio(
       userAddress,
       timeframe,
       requestedVaultFilters,
-      settledAddressContext,
-      cached
+      settledAddressContext ?? (() => getSettledAddressScopedContext({ userAddress, latestSettledDayTimestamp })),
+      cached,
+      bundleMembers
     )
 
     const compactProtocolReturn = {
@@ -3269,6 +3271,46 @@ export async function getHoldingsProtocolReturnPortfolio(
     subscribe: progressBroadcaster.subscribe
   })
   return request
+}
+
+export async function getHoldingsBundleGrowth(
+  addresses: string[],
+  timeframe: '1y' | 'all',
+  vault?: TProtocolReturnVaultFilter & { valueMode: 'underlying' | 'usd' }
+): Promise<HoldingsProtocolReturnPortfolioResponse & { balanceData?: Array<{ date: string; value: number | null }> }> {
+  const members = [...new Set(addresses.map(lowerCaseAddress))].sort()
+  const first = members[0]
+  if (!first) throw new Error('Bundle growth requires a wallet.')
+  const isBundle = members.length > 1
+  const latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
+  const identity = isBundle ? getBundleGrowthIdentity(members) : first
+  const requestedVaults = vault ? getVaultUserHistoryVaults(vault) : undefined
+  const context: { promise?: Promise<TSettledAddressScopedContext> } = {}
+  const loadContext = () =>
+    (context.promise ??= isBundle
+      ? loadBundleGrowthContext(members, identity, latestSettledDayTimestamp)
+      : getSettledAddressScopedContext({ userAddress: first, latestSettledDayTimestamp }))
+  const growth = getHoldingsProtocolReturnPortfolio(
+    identity,
+    timeframe,
+    requestedVaults,
+    isBundle || vault?.valueMode === 'usd' ? loadContext : undefined,
+    isBundle ? new Set(members) : undefined,
+    latestSettledDayTimestamp
+  )
+  if (vault?.valueMode !== 'usd') return growth
+
+  const [result, balances] = await Promise.all([
+    growth,
+    getHistoricalHoldingsChart(identity, 'usd', timeframe, requestedVaults, loadContext(), undefined, true)
+  ])
+  return {
+    ...result,
+    balanceData: balances.dataPoints.map(({ date, value, coverage }) => ({
+      date,
+      value: coverage === 'complete' ? value : null
+    }))
+  }
 }
 
 export async function getHoldingsProtocolReturnHistory(

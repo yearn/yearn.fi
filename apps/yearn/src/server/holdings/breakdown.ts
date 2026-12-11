@@ -1,4 +1,5 @@
-import { GET_CORS_HEADERS, json, noContent, queryValue, WALLET_SCOPED_CACHE_CONTROL } from '../http'
+import { GET_CORS_HEADERS, json, noContent, queryValue, WALLET_SCOPED_CACHE_CONTROL } from '@/server/http'
+import { getLatestSettledHoldingsDayTimestamp } from '@/server/lib/holdings/services/settledHoldingsContext'
 
 function isValidAddress(address: string): boolean {
   return /^0x[a-fA-F0-9]{40}$/.test(address)
@@ -50,6 +51,9 @@ export async function GET(request: Request): Promise<Response> {
 
   const address = queryValue(request, 'address')
   const dateParam = queryValue(request, 'date')
+  const includeHiddenVaults = queryValue(request, 'includeHidden') === '1'
+  const includeCoverage = queryValue(request, 'coverage') === '1'
+  const denomination = queryValue(request, 'denomination') ?? 'usd'
 
   if (!address || typeof address !== 'string') {
     return json({ error: 'Missing required parameter: address' }, { status: 400, headers: GET_CORS_HEADERS })
@@ -63,10 +67,21 @@ export async function GET(request: Request): Promise<Response> {
   if (dateParam && breakdownTimestamp === null) {
     return json({ error: 'Invalid date format, expected YYYY-MM-DD' }, { status: 400, headers: GET_CORS_HEADERS })
   }
+  if (includeCoverage && (breakdownTimestamp === null || breakdownTimestamp > getLatestSettledHoldingsDayTimestamp())) {
+    return json({ error: 'Provide a settled UTC date' }, { status: 400, headers: GET_CORS_HEADERS })
+  }
+  if (includeCoverage && denomination !== 'usd' && denomination !== 'eth') {
+    return json({ error: 'Choose USD or ETH denomination' }, { status: 400, headers: GET_CORS_HEADERS })
+  }
 
   try {
-    const { getHoldingsBreakdown } = await import('../lib/holdings')
-    const breakdown = await getHoldingsBreakdown(address, breakdownTimestamp ?? undefined)
+    const { getHoldingsBreakdown } = await import('@/server/lib/holdings')
+    const breakdown = includeCoverage
+      ? await getHoldingsBreakdown(address.toLowerCase(), breakdownTimestamp ?? undefined, includeHiddenVaults, {
+          coverage: true,
+          denomination: denomination === 'eth' ? 'eth' : 'usd'
+        })
+      : await getHoldingsBreakdown(address, breakdownTimestamp ?? undefined, includeHiddenVaults)
 
     return json(breakdown, {
       headers: {

@@ -26,7 +26,7 @@ import { getVaultName as getDisplayVaultName } from '@shared/utils/helpers'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import Link from 'next/link'
 import type { ReactElement } from 'react'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import type { AxisDomain } from 'recharts/types/util/types'
 import { filterVisiblePortfolioVaultSeries } from '../hooks/portfolioVisibility'
@@ -38,7 +38,6 @@ import type {
   TPortfolioProtocolReturnHistorySummary
 } from '../types/api'
 import { PortfolioGrowthContributionsChart } from './PortfolioGrowthContributionsChart'
-import { PortfolioHistoryBreakdownModal } from './PortfolioHistoryBreakdownModal'
 
 export type TPortfolioHistoryChartTimeframe = '30d' | '90d' | '1y' | 'all'
 export type TPortfolioHistoryChartTab = 'balance' | 'growth' | 'annualized'
@@ -62,6 +61,7 @@ type TPortfolioHistoryChartProps = {
   protocolReturnError?: Error | null
   embedded?: boolean
   reserveControlSpace?: boolean
+  reserveNoticeSpace?: boolean
   loadingProgress?: {
     progress: number
     message: string
@@ -87,10 +87,6 @@ type TPortfolioHistoryTooltipProps = {
       [key: string]: unknown
     }
   }>
-}
-
-type TActiveChartState = {
-  activeLabel?: string | number
 }
 
 const NON_NEGATIVE_AUTO_DOMAIN: AxisDomain = [
@@ -158,10 +154,13 @@ const GROWTH_DISPLAY_MODES: Array<{ id: TGrowthDisplayMode; label: string }> = [
   { id: 'usd', label: 'USD' },
   { id: 'eth', label: 'ETH' }
 ]
-const PORTFOLIO_CHART_MARGIN = {
+export const PORTFOLIO_CHART_MARGIN = {
   ...CHART_WITH_AXES_MARGIN,
   bottom: 4
 }
+export const EMBEDDED_PORTFOLIO_CHART_CLASS_NAME =
+  'flex h-full min-h-[260px] flex-col bg-surface px-5 pt-16 pb-2 md:min-h-0 md:px-6 md:pb-3'
+export const PORTFOLIO_CHART_NOTICE_CLASS_NAME = 'h-10 shrink-0 text-xs text-text-secondary md:h-6'
 
 const EXAMPLE_PORTFOLIO_USD_DATA: TPortfolioHistoryChartData = [
   { date: '2025-05-01', value: 1800 },
@@ -287,7 +286,7 @@ function PortfolioChartDropdown<TValue extends string>({
         value={value}
         onChange={(event) => onChange(event.target.value as TValue)}
         className={cl(
-          'h-10 w-full appearance-none rounded-lg border border-border bg-surface-secondary py-2 pr-8 pl-3 md:h-8 md:py-1',
+          'h-10 w-full appearance-none rounded-lg border border-border bg-surface-secondary py-2 pr-6 pl-2 md:h-8 md:py-1 md:pr-8 md:pl-3',
           'text-xs font-semibold uppercase text-text-primary shadow-inner transition-colors',
           'hover:border-text-tertiary focus:border-primary focus:outline-none'
         )}
@@ -420,7 +419,7 @@ export function PortfolioHistoryChartControls({
           value={activeTab}
           options={CHART_TABS}
           onChange={handleChartTabChange}
-          className={'min-w-[140px] flex-1 md:hidden'}
+          className={'min-w-0 flex-1 md:hidden'}
         />
         <div className={cl('hidden items-center gap-1 md:flex md:w-auto', SELECTOR_BAR_STYLES.container)}>
           {CHART_TABS.map((tab) => (
@@ -445,7 +444,7 @@ export function PortfolioHistoryChartControls({
             value={timeframe}
             options={TIMEFRAME_OPTIONS}
             onChange={onTimeframeChange}
-            className={'min-w-[76px]'}
+            className={'min-w-[64px] md:min-w-[76px]'}
           />
           {shouldShowValueTypeSelector ? (
             <PortfolioChartDropdown
@@ -453,6 +452,7 @@ export function PortfolioHistoryChartControls({
               value={activeUnitValue}
               options={valueTypeOptions}
               onChange={handleValueTypeChange}
+              className={'min-w-[68px] md:min-w-[92px]'}
             />
           ) : null}
         </div>
@@ -517,11 +517,6 @@ function PortfolioHistoryTooltip({
         </span>
         <span className={'text-sm font-semibold text-text-primary'}>{formattedValue}</span>
       </div>
-      {activeTab === 'balance' ? (
-        <span className={'text-xs font-medium text-text-secondary'}>
-          {value > 0 && !point?.isLive ? 'Click to see breakdown' : 'No breakdown available for this point'}
-        </span>
-      ) : null}
     </div>
   )
 }
@@ -560,15 +555,12 @@ export function PortfolioHistoryChart({
   protocolReturnError,
   embedded = false,
   reserveControlSpace = true,
+  reserveNoticeSpace = false,
   loadingProgress,
   className
 }: TPortfolioHistoryChartProps): ReactElement {
-  const trackEvent = usePlausible()
   const { address } = useWeb3()
   const { allVaults } = useYearn()
-  const [hoveredBreakdownDate, setHoveredBreakdownDate] = useState<string | null>(null)
-  const [selectedBreakdownDate, setSelectedBreakdownDate] = useState<string | null>(null)
-  const [isBreakdownModalOpen, setIsBreakdownModalOpen] = useState(false)
   const gradientId = useId().replace(/:/g, '')
   const resolvedGrowthDisplayMode =
     growthDisplayModeOverride ?? protocolReturnSummary?.recommendedGrowthDisplay ?? 'index'
@@ -579,7 +571,7 @@ export function PortfolioHistoryChart({
 
   const sectionClassName = embedded
     ? reserveControlSpace
-      ? 'flex h-full min-h-[260px] flex-col bg-surface px-5 pt-16 pb-2 md:min-h-0 md:px-6 md:pt-16 md:pb-3'
+      ? EMBEDDED_PORTFOLIO_CHART_CLASS_NAME
       : 'flex h-full min-h-0 flex-col bg-surface p-5 md:p-6'
     : 'flex h-full flex-col gap-4 rounded-lg border border-border bg-surface p-6'
 
@@ -828,53 +820,6 @@ export function PortfolioHistoryChart({
     [denomination]
   )
 
-  const getBreakdownPoint = (date: string | null) => {
-    if (!date || activeTab !== 'balance') {
-      return null
-    }
-
-    const point = filteredBalanceData.find((balancePoint) => balancePoint.date === date) ?? null
-    return point?.isLive ? null : point
-  }
-
-  const handleChartMouseMove = (state: TActiveChartState | undefined): void => {
-    if (activeTab !== 'balance') {
-      return
-    }
-
-    const nextDate = typeof state?.activeLabel === 'string' ? state.activeLabel : null
-    setHoveredBreakdownDate((currentDate) => (currentDate === nextDate ? currentDate : nextDate))
-  }
-
-  const handleChartMouseLeave = (): void => {
-    if (activeTab !== 'balance') {
-      return
-    }
-
-    setHoveredBreakdownDate(null)
-  }
-
-  const handleChartClick = (state?: TActiveChartState): void => {
-    if (activeTab !== 'balance') {
-      return
-    }
-
-    const clickedDate = typeof state?.activeLabel === 'string' ? state.activeLabel : hoveredBreakdownDate
-    const selectedPoint = getBreakdownPoint(clickedDate)
-    if (!selectedPoint || Number(selectedPoint.value ?? 0) <= 0) {
-      return
-    }
-
-    trackEvent(PLAUSIBLE_EVENTS.PORTFOLIO_HISTORY_BREAKDOWN_CLICK, {
-      props: {
-        denomination,
-        timeframe
-      }
-    })
-    setSelectedBreakdownDate(selectedPoint.date)
-    setIsBreakdownModalOpen(true)
-  }
-
   if (activeIsLoading) {
     return (
       <section className={cl(sectionClassName, className)}>
@@ -997,10 +942,10 @@ export function PortfolioHistoryChart({
   if (activeTab === 'growth') {
     return (
       <section className={cl(sectionClassName, className)}>
-        {growthIsPartial ? (
-          <p className={'mb-2 text-xs text-text-secondary'}>
-            {`Some vaults could not be valued. ${growthLabel} data may be partial.`}
-          </p>
+        {reserveNoticeSpace || growthIsPartial ? (
+          <div className={PORTFOLIO_CHART_NOTICE_CLASS_NAME}>
+            {growthIsPartial ? `Some vaults could not be valued. ${growthLabel} data may be partial.` : null}
+          </div>
         ) : null}
         <div className={'min-h-0 flex-1'}>
           <PortfolioGrowthContributionsChart
@@ -1010,39 +955,20 @@ export function PortfolioHistoryChart({
             mode={resolvedGrowthDisplayMode}
           />
         </div>
-        <PortfolioHistoryBreakdownModal
-          date={selectedBreakdownDate}
-          isOpen={isBreakdownModalOpen}
-          onClose={() => setIsBreakdownModalOpen(false)}
-        />
       </section>
     )
   }
 
   return (
     <section className={cl(sectionClassName, className)}>
-      {annualizedIsPartial ? (
-        <p className={'mb-2 text-xs text-text-secondary'}>
-          {'Some vaults could not be valued. Annualized return data may be partial.'}
-        </p>
+      {reserveNoticeSpace || annualizedIsPartial ? (
+        <div className={PORTFOLIO_CHART_NOTICE_CLASS_NAME}>
+          {annualizedIsPartial ? 'Some vaults could not be valued. Annualized return data may be partial.' : null}
+        </div>
       ) : null}
       <div className={'min-h-0 flex-1'}>
-        <ChartContainer
-          config={chartConfig}
-          style={{ height: '100%', aspectRatio: 'unset' }}
-          className={
-            activeTab === 'balance' && Number(getBreakdownPoint(hoveredBreakdownDate)?.value ?? 0) > 0
-              ? 'cursor-pointer'
-              : undefined
-          }
-        >
-          <ComposedChart
-            data={activeData}
-            margin={PORTFOLIO_CHART_MARGIN}
-            onMouseMove={handleChartMouseMove}
-            onMouseLeave={handleChartMouseLeave}
-            onClick={handleChartClick}
-          >
+        <ChartContainer config={chartConfig} style={{ height: '100%', aspectRatio: 'unset' }}>
+          <ComposedChart data={activeData} margin={PORTFOLIO_CHART_MARGIN}>
             <defs>
               <linearGradient id={`${gradientId}-history`} x1="0" x2="0" y1="0" y2="1">
                 <stop offset="5%" stopColor="var(--color-value)" stopOpacity={0.5} />
@@ -1106,11 +1032,6 @@ export function PortfolioHistoryChart({
           </ComposedChart>
         </ChartContainer>
       </div>
-      <PortfolioHistoryBreakdownModal
-        date={selectedBreakdownDate}
-        isOpen={isBreakdownModalOpen}
-        onClose={() => setIsBreakdownModalOpen(false)}
-      />
     </section>
   )
 }

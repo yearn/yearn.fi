@@ -1,4 +1,4 @@
-import { IconCross } from '@yearn/vault-widget/internal/icons/IconCross'
+import { CloseIcon } from '@yearn/vault-widget/icons'
 import { cl } from '@yearn/vault-widget/internal/utils'
 import {
   clampZapSlippage,
@@ -93,7 +93,7 @@ export const SettingsPanel: FC<SettingsPanelProps> = ({ isActive, onClose, varia
               aria-label="Close settings"
               className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
             >
-              <IconCross className="size-3.5" />
+              <CloseIcon />
             </button>
           ) : null}
         </div>

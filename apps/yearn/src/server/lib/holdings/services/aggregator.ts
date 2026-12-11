@@ -1,3 +1,4 @@
+import type { TWalletHistoryCoverage } from '@/types/holdingsHistory'
 import { holdingsConfig } from '../config'
 import type { VaultMetadata } from '../types'
 import type { CachedTotal } from './cache'
@@ -47,7 +48,7 @@ export interface HoldingsHistoryResponse {
   periodDays: number
   timeframe: HoldingsHistoryTimeframe
   hasActivity: boolean
-  dataPoints: Array<{ date: string; timestamp: number; totalUsdValue: number }>
+  dataPoints: Array<{ date: string; timestamp: number; totalUsdValue: number; coverage?: TWalletHistoryCoverage }>
 }
 
 export type HoldingsHistoryDenomination = 'usd' | 'eth'
@@ -60,7 +61,7 @@ export interface HoldingsHistoryChartResponse {
   timeframe: HoldingsHistoryTimeframe
   denomination: HoldingsHistoryDenomination
   hasActivity: boolean
-  dataPoints: Array<{ date: string; timestamp: number; value: number }>
+  dataPoints: Array<{ date: string; timestamp: number; value: number; coverage?: TWalletHistoryCoverage }>
 }
 
 const ETHEREUM_WETH_ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
@@ -86,6 +87,7 @@ export interface HoldingsBreakdownResponse {
   version: 'all'
   date: string
   timestamp: number
+  ethPriceUsd?: number | null
   summary: {
     totalVaults: number
     vaultsWithShares: number
@@ -93,14 +95,27 @@ export interface HoldingsBreakdownResponse {
     missingMetadata: number
     missingPps: number
     missingPrice: number
+    hasIncompleteShares?: true
   }
   vaults: HoldingsBreakdownVaultResponse[]
+  hiddenVaults?: HoldingsBreakdownVaultResponse[]
   issues: {
     missingMetadata: string[]
     missingPps: string[]
     missingPrice: string[]
   }
   message?: string
+}
+
+function getUsdPositionValue(shares: number, pps: number | null, tokenPrice: number | null): number | null {
+  if (!pps || pps <= 0 || !tokenPrice || tokenPrice <= 0) return null
+  const value = shares * pps * tokenPrice
+  return Number.isFinite(value) ? value : null
+}
+
+async function getHistoricalEthUsdPrices(timestamps: number[]): Promise<Map<number, number> | undefined> {
+  const priceMap = await fetchHistoricalPrices([{ chainId: 1, address: ETHEREUM_WETH_ADDRESS }], timestamps)
+  return priceMap.get(`${getChainPrefix(1)}:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`)
 }
 
 function filterVisibleVaults<
@@ -248,7 +263,8 @@ export async function getHistoricalHoldings(
   timeframe: HoldingsHistoryTimeframe = '1y',
   requestedVaults?: HoldingsVaultFilter[],
   settledContext?: TSettledAddressScopedContextSource,
-  loadCacheValidationVaults?: () => Promise<HoldingsVaultFilter[]>
+  loadCacheValidationVaults?: () => Promise<HoldingsVaultFilter[]>,
+  includeCoverage = false
 ): Promise<HoldingsHistoryResponse> {
   const defaultDays = holdingsConfig.historyDays
   const loadSettledContext = (): Promise<TSettledAddressScopedContext> =>
@@ -256,7 +272,9 @@ export async function getHistoricalHoldings(
       ? resolveSettledAddressScopedContext(settledContext)
       : getSettledAddressScopedContext({ userAddress })
   const initialContext = typeof settledContext === 'function' ? null : await loadSettledContext()
-  const dayTimestamps = generateDailyTimestamps(defaultDays, 1)
+  const dayTimestamps = initialContext
+    ? generateDailyTimestamps(defaultDays, 0, initialContext.latestSettledDayTimestamp * 1000)
+    : generateDailyTimestamps(defaultDays, 1)
   const latestSettledDayTimestamp =
     initialContext?.latestSettledDayTimestamp ?? dayTimestamps[dayTimestamps.length - 1] ?? 0
   const timestamps =
@@ -280,7 +298,7 @@ export async function getHistoricalHoldings(
     const startDate = timestampToDateString(timestamps[0])
     const endDate = timestampToDateString(timestamps[timestamps.length - 1])
     const cachedResult = await getCachedTotalsWithTimestamp(userAddress, startDate, endDate)
-    cachedTotals = cachedResult.totals
+    cachedTotals = includeCoverage ? cachedResult.totals.filter((total) => total.verified) : cachedResult.totals
     oldestUpdatedAt = cachedResult.oldestUpdatedAt
   }
   debugLog('history', 'loaded cached totals for request', {
@@ -291,6 +309,9 @@ export async function getHistoricalHoldings(
   reportHoldingsProgress(28, 'Checked cached historical totals', `${cachedTotals.length} cached days`)
 
   let cachedByDate = new Map(cachedTotals.map((total) => [total.date, total.usdValue]))
+  const coverageByDate = new Map<string, TWalletHistoryCoverage>()
+  const pointCoverage = (date: string) =>
+    includeCoverage ? { coverage: coverageByDate.get(date) ?? ('complete' as const) } : {}
 
   const hasInitialFullCacheCoverage =
     timestamps.length > 0 && timestamps.every((timestamp) => cachedByDate.has(timestampToDateString(timestamp)))
@@ -315,7 +336,8 @@ export async function getHistoricalHoldings(
       const dataPoints = timestamps.map((timestamp) => ({
         date: timestampToDateString(timestamp),
         timestamp: toSettledDayTimestamp(timestamp),
-        totalUsdValue: cachedByDate.get(timestampToDateString(timestamp)) ?? 0
+        totalUsdValue: cachedByDate.get(timestampToDateString(timestamp)) ?? 0,
+        ...pointCoverage(timestampToDateString(timestamp))
       }))
       debugLog('history', 'serving validated portfolio history cache before loading wallet context', {
         dataPoints: dataPoints.length,
@@ -385,7 +407,8 @@ export async function getHistoricalHoldings(
     const dataPoints = timestamps.map((timestamp) => ({
       date: timestampToDateString(timestamp),
       timestamp: toSettledDayTimestamp(timestamp),
-      totalUsdValue: cachedByDate.get(timestampToDateString(timestamp)) ?? 0
+      totalUsdValue: cachedByDate.get(timestampToDateString(timestamp)) ?? 0,
+      ...pointCoverage(timestampToDateString(timestamp))
     }))
     debugLog('history', 'serving fully cached historical holdings', {
       dataPoints: dataPoints.length,
@@ -429,7 +452,8 @@ export async function getHistoricalHoldings(
         dataPoints: timestamps.map((ts) => ({
           date: timestampToDateString(ts),
           timestamp: toSettledDayTimestamp(ts),
-          totalUsdValue: 0
+          totalUsdValue: 0,
+          ...pointCoverage(timestampToDateString(ts))
         }))
       }
     } else if (vaults.length === 0) {
@@ -442,7 +466,8 @@ export async function getHistoricalHoldings(
         dataPoints: timestamps.map((ts) => ({
           date: timestampToDateString(ts),
           timestamp: toSettledDayTimestamp(ts),
-          totalUsdValue: 0
+          totalUsdValue: 0,
+          ...pointCoverage(timestampToDateString(ts))
         }))
       }
     } else {
@@ -471,7 +496,8 @@ export async function getHistoricalHoldings(
         priceRequests,
         vaultMetadata,
         ppsData: ppsContext.ppsData,
-        underlyingPriceLookup: 'exact'
+        underlyingPriceLookup: 'exact',
+        requirePriorPps: includeCoverage
       })
       debugLog('history', 'resolved metadata and PPS for history', {
         vaults: ppsContext.ppsIdentifiers.length,
@@ -486,42 +512,42 @@ export async function getHistoricalHoldings(
         failedPriceBatches: upstreamFailures.priceBatches
       })
 
-      for (const timestamp of missingTimestamps) {
+      missingTimestamps.forEach((timestamp) => {
         const valuationTimestamp = toSettledDayTimestamp(timestamp)
-        let dayTotal = 0
-
-        for (const vault of vaults) {
-          const vaultKey = `${vault.chainId}:${vault.vaultAddress}`
-          const metadata = vaultMetadata.get(vaultKey)
-
-          if (!metadata) continue
-
+        const day = { value: 0, held: 0, valued: 0 }
+        vaults.forEach((vault) => {
           const shares = getIndexedShareBalanceAtTimestamp(
             positionTimelineIndex,
             vault.vaultAddress,
             vault.chainId,
-            valuationTimestamp
+            valuationTimestamp,
+            includeCoverage
           )
-
-          if (shares === BigInt(0)) continue
-
+          if (shares === 0n) return
+          day.held += 1
+          const vaultKey = toVaultKey(vault.chainId, vault.vaultAddress)
+          const metadata = vaultMetadata.get(vaultKey)
+          if (!metadata || shares < 0n) return
           const ppsMap = ppsContext.ppsData.get(vaultKey)
-          const pps = ppsMap ? getPPS(ppsMap, valuationTimestamp) : null
-
-          if (pps === null || !Number.isFinite(pps) || pps <= 0) continue
-
-          const priceKey = `${getChainPrefix(vault.chainId)}:${metadata.token.address.toLowerCase()}`
-          const tokenPriceMap = priceData.get(priceKey)
-          const tokenPrice = tokenPriceMap?.get(valuationTimestamp) ?? 0
-
-          const sharesFloat = Number(shares) / 10 ** metadata.decimals
-          const usdValue = sharesFloat * pps * tokenPrice
-
-          dayTotal += usdValue
+          const pps = ppsMap ? getPPS(ppsMap, valuationTimestamp, includeCoverage) : null
+          const priceKey = `${getChainPrefix(metadata.chainId)}:${metadata.token.address.toLowerCase()}`
+          const tokenPrice = priceData.get(priceKey)?.get(valuationTimestamp) ?? null
+          const usdValue = getUsdPositionValue(Number(shares) / 10 ** metadata.decimals, pps, tokenPrice)
+          if (usdValue === null) return
+          day.value += usdValue
+          day.valued += 1
+        })
+        const date = timestampToDateString(timestamp)
+        const isComplete = day.held === day.valued
+        if (includeCoverage && !isComplete) {
+          coverageByDate.set(date, day.valued > 0 ? 'partial' : 'unavailable')
         }
-
-        newTotals.push({ date: timestampToDateString(timestamp), usdValue: dayTotal })
-      }
+        newTotals.push({
+          date,
+          usdValue: day.value,
+          ...(includeCoverage && isComplete ? { verified: true as const } : {})
+        })
+      })
 
       debugLog('history', 'calculated uncached daily totals', {
         newTotals: newTotals.length,
@@ -530,13 +556,14 @@ export async function getHistoricalHoldings(
       reportHoldingsProgress(88, 'Calculated uncached chart history', `${newTotals.length} daily totals`)
     }
 
+    const eligibleTotals = includeCoverage ? newTotals.filter((total) => total.verified) : newTotals
     if (
       shouldWriteCache &&
-      newTotals.length > 0 &&
+      eligibleTotals.length > 0 &&
       upstreamFailures.priceBatches === 0 &&
       upstreamFailures.ppsVaults === 0
     ) {
-      const savedTotals = await saveCachedTotals(userAddress, newTotals)
+      const savedTotals = await saveCachedTotals(userAddress, eligibleTotals)
       debugLog(
         'history',
         savedTotals ? 'saved recalculated totals to cache' : 'did not save recalculated totals to cache',
@@ -575,7 +602,8 @@ export async function getHistoricalHoldings(
   const dataPoints = timestamps.map((ts) => ({
     date: timestampToDateString(ts),
     timestamp: toSettledDayTimestamp(ts),
-    totalUsdValue: cachedByDate.get(timestampToDateString(ts)) ?? 0
+    totalUsdValue: cachedByDate.get(timestampToDateString(ts)) ?? 0,
+    ...pointCoverage(timestampToDateString(ts))
   }))
   debugLog('history', 'completed historical holdings aggregation', {
     dataPoints: dataPoints.length,
@@ -598,14 +626,16 @@ export async function getHistoricalHoldingsChart(
   timeframe: HoldingsHistoryTimeframe = '1y',
   requestedVaults?: HoldingsVaultFilter[],
   settledContext?: TSettledAddressScopedContextSource,
-  loadCacheValidationVaults?: () => Promise<HoldingsVaultFilter[]>
+  loadCacheValidationVaults?: () => Promise<HoldingsVaultFilter[]>,
+  includeCoverage = false
 ): Promise<HoldingsHistoryChartResponse> {
   const holdings = await getHistoricalHoldings(
     userAddress,
     timeframe,
     requestedVaults,
     settledContext,
-    loadCacheValidationVaults
+    loadCacheValidationVaults,
+    includeCoverage
   )
 
   if (denomination === 'usd') {
@@ -618,14 +648,14 @@ export async function getHistoricalHoldingsChart(
       dataPoints: holdings.dataPoints.map((point) => ({
         date: point.date,
         timestamp: point.timestamp,
-        value: point.totalUsdValue
+        value: point.totalUsdValue,
+        ...(point.coverage ? { coverage: point.coverage } : {})
       }))
     }
   }
 
   const timestamps = holdings.dataPoints.map((point) => point.timestamp)
-  const ethPriceMap = await fetchHistoricalPrices([{ chainId: 1, address: ETHEREUM_WETH_ADDRESS }], timestamps)
-  const ethPrices = ethPriceMap.get(`${getChainPrefix(1)}:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`)
+  const ethPrices = await getHistoricalEthUsdPrices(timestamps)
 
   return {
     address: holdings.address,
@@ -634,11 +664,17 @@ export async function getHistoricalHoldingsChart(
     denomination,
     hasActivity: holdings.hasActivity,
     dataPoints: holdings.dataPoints.map((point) => {
-      const ethPriceUsd = ethPrices ? getPriceAtTimestamp(ethPrices, point.timestamp) : 0
+      const ethPriceUsd = includeCoverage
+        ? (ethPrices?.get(point.timestamp) ?? 0)
+        : ethPrices
+          ? getPriceAtTimestamp(ethPrices, point.timestamp)
+          : 0
+      const coverage = includeCoverage && point.totalUsdValue > 0 && !(ethPriceUsd > 0) ? 'unavailable' : point.coverage
       return {
         date: point.date,
         timestamp: point.timestamp,
-        value: ethPriceUsd > 0 ? point.totalUsdValue / ethPriceUsd : 0
+        value: ethPriceUsd > 0 ? point.totalUsdValue / ethPriceUsd : 0,
+        ...(coverage ? { coverage } : {})
       }
     })
   }
@@ -646,13 +682,22 @@ export async function getHistoricalHoldingsChart(
 
 export async function getHoldingsBreakdown(
   userAddress: string,
-  targetTimestamp?: number
+  targetTimestamp?: number,
+  includeHiddenVaults = false,
+  options?: { coverage: true; denomination: HoldingsHistoryDenomination }
 ): Promise<HoldingsBreakdownResponse> {
-  const timestamps = generateDailyTimestamps(holdingsConfig.historyDays, 1)
-  const breakdownDayTimestamp = targetTimestamp ?? timestamps[timestamps.length - 1]
+  const context =
+    options?.coverage || targetTimestamp === undefined ? await getSettledAddressScopedContext({ userAddress }) : null
+  const breakdownDayTimestamp = targetTimestamp ?? context!.latestSettledDayTimestamp
   const breakdownTimestamp = toSettledDayTimestamp(breakdownDayTimestamp)
   const breakdownDate = timestampToDateString(breakdownTimestamp)
   const breakdownPriceTimestamp = breakdownTimestamp
+  const loadEthConversion = async (): Promise<{ ethPriceUsd?: number | null }> => {
+    if (options?.denomination !== 'eth') return {}
+    const prices = await getHistoricalEthUsdPrices([breakdownTimestamp]).catch(() => undefined)
+    const price = prices?.get(breakdownTimestamp) ?? 0
+    return { ethPriceUsd: Number.isFinite(price) && price > 0 ? price : null }
+  }
   debugLog('breakdown', 'starting holdings breakdown', {
     timestamp: breakdownTimestamp,
     date: breakdownDate,
@@ -660,8 +705,10 @@ export async function getHoldingsBreakdown(
   })
 
   const maxTimestamp = breakdownDayTimestamp + 86400
-  const events = await fetchUserEvents(userAddress, maxTimestamp)
-  const timeline = buildPositionTimeline(events.deposits, events.withdrawals, events.transfersIn, events.transfersOut)
+  const events = context?.events ?? (await fetchUserEvents(userAddress, maxTimestamp))
+  const timeline =
+    context?.timeline ??
+    buildPositionTimeline(events.deposits, events.withdrawals, events.transfersIn, events.transfersOut)
   debugLog('breakdown', 'built position timeline for breakdown', {
     deposits: events.deposits.length,
     withdrawals: events.withdrawals.length,
@@ -672,12 +719,15 @@ export async function getHoldingsBreakdown(
 
   if (timeline.length === 0) {
     debugLog('breakdown', 'no events found for holdings breakdown')
-    return buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No events found')
+    return {
+      ...buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No events found'),
+      ...(await loadEthConversion())
+    }
   }
 
-  const rawVaults = getUniqueVaults(timeline)
-  const baseVaultMetadata = rawVaults.length > 0 ? await fetchMultipleVaultsMetadata(rawVaults) : new Map()
-  const vaultMetadata = await resolveNestedVaultAssetMetadata(baseVaultMetadata)
+  const rawVaults = context?.rawVaultIdentifiers ?? getUniqueVaults(timeline)
+  const vaultMetadata =
+    context?.vaultMetadata ?? (await resolveNestedVaultAssetMetadata(await fetchMultipleVaultsMetadata(rawVaults)))
   const vaults = filterVisibleVaults(rawVaults, vaultMetadata)
   debugLog('breakdown', 'resolved visible vaults for breakdown', {
     rawVaults: rawVaults.length,
@@ -685,35 +735,25 @@ export async function getHoldingsBreakdown(
     metadataResolved: vaultMetadata.size
   })
 
-  if (vaults.length === 0) {
+  const displayVaults = includeHiddenVaults ? rawVaults : vaults
+  if (displayVaults.length === 0) {
     debugLog('breakdown', 'no visible vaults found for breakdown')
-    return buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No matching holdings found')
+    return {
+      ...buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No matching holdings found'),
+      ...(await loadEthConversion())
+    }
   }
 
-  const activeVaults = vaults.reduce<
-    Array<{
-      chainId: number
-      vaultAddress: string
-      shares: bigint
-      sharesFormatted: number
-    }>
-  >((active, vault) => {
-    const metadata = vaultMetadata.get(toVaultKey(vault.chainId, vault.vaultAddress))
-    const decimals = metadata?.decimals ?? 18
-    const shares = getShareBalanceAtTimestamp(timeline, vault.vaultAddress, vault.chainId, breakdownTimestamp)
-
-    if (shares <= BigInt(0)) {
-      return active
-    }
-
-    active.push({
-      chainId: vault.chainId,
-      vaultAddress: vault.vaultAddress,
-      shares,
-      sharesFormatted: Number(shares) / 10 ** decimals
-    })
-    return active
-  }, [])
+  const positionIndex = context ? buildPositionTimelineIndex(timeline) : null
+  const positions = displayVaults.map((vault) => {
+    const shares = positionIndex
+      ? getIndexedShareBalanceAtTimestamp(positionIndex, vault.vaultAddress, vault.chainId, breakdownTimestamp, true)
+      : getShareBalanceAtTimestamp(timeline, vault.vaultAddress, vault.chainId, breakdownTimestamp)
+    const decimals = vaultMetadata.get(toVaultKey(vault.chainId, vault.vaultAddress))?.decimals ?? 18
+    return { ...vault, shares, sharesFormatted: Number(shares) / 10 ** decimals }
+  })
+  const activeVaults = positions.filter((vault) => vault.shares > 0n)
+  const hasIncompleteShares = filterVisibleVaults(positions, vaultMetadata).some((vault) => vault.shares < 0n)
 
   const seenTokens = new Set<string>()
   const underlyingTokens: Array<{ chainId: number; address: string }> = []
@@ -742,15 +782,21 @@ export async function getHoldingsBreakdown(
     ...activeVaults,
     ...getNestedVaultPpsIdentifiersFromPriceRequests(basePriceRequests, vaultMetadata)
   ])
-  const [ppsData, fetchedPriceData] = await Promise.all([
-    ppsIdentifiers.length === 0 ? Promise.resolve(new Map()) : fetchMultipleVaultsPPS(ppsIdentifiers),
-    priceRequests.length > 0 ? fetchHistoricalPricesForTokenTimestamps(priceRequests) : Promise.resolve(new Map())
+  const [ppsData, fetchedPriceData, ethConversion] = await Promise.all([
+    ppsIdentifiers.length === 0
+      ? Promise.resolve(new Map())
+      : context && !includeHiddenVaults
+        ? getSettledPpsContext({ userAddress, context }).then(({ ppsData }) => ppsData)
+        : fetchMultipleVaultsPPS(ppsIdentifiers),
+    priceRequests.length > 0 ? fetchHistoricalPricesForTokenTimestamps(priceRequests) : Promise.resolve(new Map()),
+    loadEthConversion()
   ])
   const priceData = deriveNestedVaultAssetPriceData({
     priceData: fetchedPriceData,
     priceRequests,
     vaultMetadata,
-    ppsData
+    ppsData,
+    ...(context ? { underlyingPriceLookup: 'exact', requirePriorPps: true } : {})
   })
   debugLog('breakdown', 'resolved metadata, PPS, and prices for breakdown', {
     vaults: ppsIdentifiers.length,
@@ -769,24 +815,26 @@ export async function getHoldingsBreakdown(
     const vaultKey = toVaultKey(vault.chainId, vault.vaultAddress)
     const metadata = vaultMetadata.get(vaultKey)
     const ppsMap = ppsData.get(vaultKey)
-    const pps = ppsMap ? getPPS(ppsMap, breakdownTimestamp) : null
+    const pps = ppsMap ? getPPS(ppsMap, breakdownTimestamp, Boolean(context)) : null
 
     let tokenPrice: number | null = null
-    let usdValue: number | null = null
-
     if (metadata) {
       const priceKey = `${getChainPrefix(metadata.chainId)}:${metadata.token.address.toLowerCase()}`
       const tokenPriceMap = priceData.get(priceKey)
-      tokenPrice = tokenPriceMap ? getPriceAtTimestamp(tokenPriceMap, breakdownPriceTimestamp) : 0
-      usdValue = pps ? vault.sharesFormatted * pps * tokenPrice : 0
+      tokenPrice = context
+        ? (tokenPriceMap?.get(breakdownPriceTimestamp) ?? 0)
+        : tokenPriceMap
+          ? getPriceAtTimestamp(tokenPriceMap, breakdownPriceTimestamp)
+          : 0
     }
+    const usdValue = getUsdPositionValue(vault.sharesFormatted, pps, tokenPrice)
 
     let status: HoldingsBreakdownVaultResponse['status'] = 'ok'
     if (!metadata) {
       status = 'missing_metadata'
-    } else if (!pps) {
+    } else if (!pps || !Number.isFinite(pps) || pps <= 0) {
       status = 'missing_pps'
-    } else if (tokenPrice === 0) {
+    } else if (usdValue === null) {
       status = 'missing_price'
     }
 
@@ -797,7 +845,7 @@ export async function getHoldingsBreakdown(
       sharesFormatted: vault.sharesFormatted,
       pricePerShare: pps,
       tokenPrice,
-      usdValue,
+      usdValue: status === 'ok' ? usdValue : null,
       metadata: metadata
         ? {
             symbol: metadata.token.symbol,
@@ -811,10 +859,14 @@ export async function getHoldingsBreakdown(
 
   results.sort((a, b) => (b.usdValue ?? 0) - (a.usdValue ?? 0))
 
-  const withShares = results.filter((vault) => vault.sharesFormatted > 0)
-  const missingMetadata = results.filter((vault) => vault.status === 'missing_metadata')
-  const missingPps = results.filter((vault) => vault.status === 'missing_pps')
-  const missingPrice = results.filter((vault) => vault.status === 'missing_price')
+  const visibleResults = filterVisibleVaults(results, vaultMetadata)
+  const hiddenVaults = includeHiddenVaults
+    ? results.filter((vault) => vaultMetadata.get(toVaultKey(vault.chainId, vault.vaultAddress))?.isHidden)
+    : []
+  const withShares = visibleResults.filter((vault) => vault.sharesFormatted > 0)
+  const missingMetadata = visibleResults.filter((vault) => vault.status === 'missing_metadata')
+  const missingPps = visibleResults.filter((vault) => vault.status === 'missing_pps')
+  const missingPrice = visibleResults.filter((vault) => vault.status === 'missing_price')
   const totalUsdValue = withShares.reduce((sum, vault) => sum + (vault.usdValue ?? 0), 0)
 
   debugLog('breakdown', 'completed holdings breakdown', {
@@ -832,15 +884,18 @@ export async function getHoldingsBreakdown(
     version: 'all',
     date: breakdownDate,
     timestamp: breakdownTimestamp,
+    ...ethConversion,
     summary: {
       totalVaults: vaults.length,
       vaultsWithShares: withShares.length,
       totalUsdValue,
       missingMetadata: missingMetadata.length,
       missingPps: missingPps.length,
-      missingPrice: missingPrice.length
+      missingPrice: missingPrice.length,
+      ...(hasIncompleteShares ? { hasIncompleteShares: true as const } : {})
     },
     vaults: withShares,
+    ...(hiddenVaults.length ? { hiddenVaults } : {}),
     issues: {
       missingMetadata: missingMetadata.map((vault) => `${vault.chainId}:${vault.vaultAddress}`),
       missingPps: missingPps

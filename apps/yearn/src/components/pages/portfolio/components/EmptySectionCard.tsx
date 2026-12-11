@@ -1,16 +1,14 @@
 import { Button } from '@shared/components/Button'
 import { EmptyState } from '@shared/components/EmptyState'
 import Link from 'next/link'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 type TEmptySectionCardProps = {
   title: string
   description?: string
   ctaLabel: string
   ctaClassName?: string
-  secondaryCtaClassName?: string
-  secondaryCtaHref?: string
-  secondaryCtaLabel?: string
+  secondaryAction?: ReactNode
 } & ({ onClick: () => void; href?: never } | { href: string; onClick?: never })
 
 export function EmptySectionCard({
@@ -18,9 +16,7 @@ export function EmptySectionCard({
   description,
   ctaLabel,
   ctaClassName,
-  secondaryCtaClassName,
-  secondaryCtaHref,
-  secondaryCtaLabel,
+  secondaryAction,
   onClick,
   href
 }: TEmptySectionCardProps): ReactElement {
@@ -38,22 +34,10 @@ export function EmptySectionCard({
       {ctaLabel}
     </Button>
   )
-  const secondaryActionButton =
-    secondaryCtaHref && secondaryCtaLabel ? (
-      <Link
-        href={secondaryCtaHref}
-        className={
-          secondaryCtaClassName ??
-          'flex min-h-[44px] items-center justify-center rounded-lg border border-text-primary bg-surface px-6 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-secondary'
-        }
-      >
-        {secondaryCtaLabel}
-      </Link>
-    ) : null
-  const action = secondaryActionButton ? (
-    <div className="flex items-center justify-center gap-2">
+  const action = secondaryAction ? (
+    <div className="flex flex-wrap items-center justify-center gap-2">
       {actionButton}
-      {secondaryActionButton}
+      {secondaryAction}
     </div>
   ) : (
     actionButton

@@ -51,7 +51,7 @@ The fixed event pipeline fetches both V2 and V3 activity with bounded, count-fre
 - Mint and burn transfers are removed when an indexed deposit or withdrawal already represents them.
 - Transfer-only vaults retain mint and burn transfers.
 - Staking positions are mapped to their underlying vault family.
-- Vaults marked `isHidden=true` by Kong are excluded everywhere.
+- Vaults marked `isHidden=true` by Kong are excluded from totals, history, and activity. The breakdown endpoint can return them separately with `includeHidden=1` for the watched vault list.
 
 Recent activity may use chain receipts to classify zaps, swaps, rewards, and direct V2 vault calls. Receipt enrichment is best effort; indexed events remain authoritative when RPC enrichment is unavailable.
 
@@ -112,6 +112,10 @@ The response contains `balance`, `protocolReturn`, and `growth`. Its `version` i
 
 With `progressId`, balance contributes 40% and Growth contributes 60% to one combined progress record. Only the lane with the greater remaining weighted work supplies the visible progress message. The result stays below 100% until both lanes finish.
 
+### `GET /api/holdings/settled-day`
+
+Returns the server's latest settled UTC portfolio day as `{ "date": "YYYY-MM-DD" }`. The watched Portfolio aligns its wallet queries to this day instead of relying on the browser clock.
+
 ### `GET /api/holdings/history`
 
 Standalone settled balance chart.
@@ -127,6 +131,14 @@ debug=true                                 optional
 ```
 
 Returns `404` when the wallet has no indexed holdings activity.
+
+For the saved-wallet viewer, `coverage=1` on an unfiltered request adds daily coverage. `complete` includes confirmed zero, `partial` is the value of priced positions, and `unavailable` has a `null` value. Successfully indexed wallets with no activity return a complete zero series in this mode.
+
+### `POST /api/holdings/bundle-growth`
+
+Accepts a JSON object with `addresses` and an optional `timeframe` (`1y` or `all`). The response includes the normalized member addresses and the same protocol-return and per-vault growth data as the single-wallet portfolio. Transfers between included wallets preserve the bundle's existing exposure and lot basis.
+
+This public read-only route does not require a connected wallet. It allows at most 4 concurrent computations per worker and at most 16 across workers that use the same holdings Redis instance. A busy route returns `429` with `Retry-After` instead of queueing more work. When optional Redis is unavailable, only the per-worker limit applies. Shared leases expire if a worker is terminated before releasing its slot.
 
 ### `GET /api/holdings/protocol-return/history`
 

@@ -1,4 +1,5 @@
 import type { VaultWidgetTransactionPlan } from '@yearn/vault-widget/headless'
+import { CloseIcon } from '@yearn/vault-widget/icons'
 import { Button } from '@yearn/vault-widget/internal/components/shared/Button'
 import { buildDepositBatch } from '@yearn/vault-widget/internal/components/widget/deposit/depositBatch'
 import { InputTokenAmount } from '@yearn/vault-widget/internal/components/widget/InputTokenAmount'
@@ -11,7 +12,6 @@ import { useVaultWidgetSpotPrices } from '@yearn/vault-widget/internal/hooks/use
 import { useVerifiedStakingAddress } from '@yearn/vault-widget/internal/hooks/useVerifiedStakingAddress'
 import { useVerifiedTokenDecimals } from '@yearn/vault-widget/internal/hooks/useVerifiedTokenDecimals'
 import { IconChevron } from '@yearn/vault-widget/internal/icons/IconChevron'
-import { IconCross } from '@yearn/vault-widget/internal/icons/IconCross'
 import { IconSettings } from '@yearn/vault-widget/internal/icons/IconSettings'
 import { cl, formatTAmount, toAddress } from '@yearn/vault-widget/internal/utils'
 import { getBatchReason, type TWidgetAnalyticsContext } from '@yearn/vault-widget/internal/utils/analytics'
@@ -1504,7 +1504,7 @@ export function WidgetDeposit({
               aria-label="Close transaction details"
               className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
             >
-              <IconCross className="size-3.5" />
+              <CloseIcon />
             </button>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">{detailsSection}</div>

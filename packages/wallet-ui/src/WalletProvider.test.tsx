@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useWalletDrawer } from '@yearn/wallet-ui/context'
 import { useWalletDisconnect } from '@yearn/wallet-ui/useWalletDisconnect'
 import { WalletDrawerProvider } from '@yearn/wallet-ui/WalletDrawer'
-import { cancelWalletReconnect, WalletProvider } from '@yearn/wallet-ui/WalletProvider'
+import { cancelWalletReconnect, useWalletStartupPending, WalletProvider } from '@yearn/wallet-ui/WalletProvider'
 import { type ReactNode, StrictMode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { type Config, type CreateConnectorFn, createConfig, createStorage, http, useAccount } from 'wagmi'
@@ -60,12 +60,14 @@ function WalletControls() {
   const { openWalletDrawer } = useWalletDrawer()
   const { disconnect: disconnectWallet } = useWalletDisconnect()
   const { status } = useAccount()
+  const isStartupPending = useWalletStartupPending()
   return (
     <>
       <button type="button" onClick={openWalletDrawer}>
         More wallets
       </button>
       <span data-testid="status">{status}</span>
+      <span data-testid="startup">{isStartupPending ? 'pending' : 'ready'}</span>
       <button type="button" onClick={disconnectWallet}>
         Disconnect
       </button>
@@ -181,6 +183,14 @@ it('restores the last wallet without waiting for an unrelated extension that nev
   } finally {
     await act(async () => blocked.resolve([]))
   }
+})
+
+it('exposes pending wallet startup until hydration and remembered-wallet selection are initialized', async () => {
+  const { config } = createBrowserWalletConfig()
+  render(<Providers config={config} />)
+  expect(screen.getByTestId('startup').textContent).toBe('pending')
+  await waitFor(() => expect(screen.getByTestId('startup').textContent).toBe('ready'))
+  expect(screen.getByTestId('status').textContent).toBe('disconnected')
 })
 
 it('restores a saved EIP-6963 wallet announced after hydration', async () => {

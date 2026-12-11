@@ -5,7 +5,7 @@ import { Button } from '@shared/components/Button'
 import { SwitchChainPrompt } from '@shared/components/SwitchChainPrompt'
 import { useWeb3 } from '@shared/contexts/useWeb3'
 import { useChainId, useSwitchChain } from '@shared/hooks/useAppWagmi'
-import { IconCross } from '@shared/icons/IconCross'
+import { IconClose } from '@shared/icons/IconClose'
 import { cl, toAddress } from '@shared/utils'
 import { formatUSDWithThreshold } from '@shared/utils/format'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
@@ -182,7 +182,7 @@ export function WidgetRewards(props: TWidgetRewardsProps): ReactElement | null {
               aria-label="Close rewards"
               className="flex size-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
             >
-              <IconCross className="size-3.5" />
+              <IconClose />
             </button>
           ) : (
             <Button

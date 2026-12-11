@@ -1,4 +1,4 @@
-import { json, noContent, POST_CORS_HEADERS } from '../http'
+import { json, noContent, POST_CORS_HEADERS, readBoundedBodyText } from '@/server/http'
 import { readOptimizations } from './_lib/redis'
 import { fetchVaultOnChainState } from './_lib/rpc'
 
@@ -9,28 +9,6 @@ const RESPONSE_HEADERS = { ...POST_CORS_HEADERS, 'Cache-Control': 'no-store' }
 
 export function OPTIONS(): Response {
   return noContent(POST_CORS_HEADERS)
-}
-
-async function readBodyText(body: ReadableStream<Uint8Array>): Promise<string | null> {
-  const read = { bytes: 0 }
-  const limited = body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        read.bytes += chunk.byteLength
-        if (read.bytes > MAX_BODY_BYTES) {
-          controller.error(new Error('Request body too large'))
-          return
-        }
-        controller.enqueue(chunk)
-      }
-    })
-  )
-  return new Response(limited).text().catch((error: unknown) => {
-    if (read.bytes > MAX_BODY_BYTES) {
-      return null
-    }
-    throw error
-  })
 }
 
 function parseVaultStatePayload(text: string): Record<string, unknown> {
@@ -44,7 +22,7 @@ function parseVaultStatePayload(text: string): Record<string, unknown> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const text = request.body ? await readBodyText(request.body).catch(() => undefined) : ''
+  const text = request.body ? await readBoundedBodyText(request.body, MAX_BODY_BYTES).catch(() => undefined) : ''
   if (text === undefined) {
     return json({ error: 'Failed to read request body' }, { status: 400, headers: RESPONSE_HEADERS })
   }

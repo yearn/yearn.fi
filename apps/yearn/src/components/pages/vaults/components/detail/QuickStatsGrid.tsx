@@ -7,6 +7,7 @@ import { IconInfinifiPoints } from '@shared/icons/IconInfinifiPoints'
 import { IconLock } from '@shared/icons/IconLock'
 import { IconLockOpen } from '@shared/icons/IconLockOpen'
 import { cl, formatApyDisplay, toNormalizedBN } from '@shared/utils'
+import { getSiteHeaderHeight } from '@shared/utils/siteHeader'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { useRef, useState } from 'react'
 
@@ -67,11 +68,7 @@ function SectionNavButton({ sectionId, label }: { sectionId: string; label: stri
   const handleClick = (): void => {
     const element = document.querySelector(`[data-scroll-spy-key="${sectionId}"]`)
     if (element) {
-      const headerHeight = parseInt(
-        getComputedStyle(document.documentElement).getPropertyValue('--header-height') || '64',
-        10
-      )
-      const offset = headerHeight + 16
+      const offset = getSiteHeaderHeight() + 16
       const top = element.getBoundingClientRect().top + window.scrollY - offset
       window.scrollTo({ top, behavior: 'smooth' })
     }

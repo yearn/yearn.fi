@@ -3,7 +3,7 @@
 import { hydrate } from '@wagmi/core'
 import { restorePreviousAccount } from '@yearn/wallet-ui/connectionCleanup'
 import { CURATED_WALLETS, rememberWalletApp } from '@yearn/wallet-ui/wallets'
-import { type PropsWithChildren, useEffect } from 'react'
+import { createContext, type PropsWithChildren, useContext, useEffect, useState } from 'react'
 import { type Config, type Connector, WagmiContext, type WagmiProviderProps } from 'wagmi'
 import { getAccount, reconnect, watchAccount, watchConnectors } from 'wagmi/actions'
 
@@ -19,6 +19,11 @@ if (browserState && !browserState[hydrationKey]) {
   browserState[hydrationKey] = new WeakMap<Config, TStartup>()
 }
 const startups = browserState?.[hydrationKey] ?? new WeakMap<Config, TStartup>()
+const WalletStartupContext = createContext(false)
+
+export function useWalletStartupPending(): boolean {
+  return useContext(WalletStartupContext)
+}
 
 export function cancelWalletReconnect(config: Config, selectedConnector?: Connector): void {
   const startup = startups.get(config)
@@ -33,6 +38,8 @@ export function WalletProvider({
   initialState,
   reconnectOnMount = true
 }: PropsWithChildren<WagmiProviderProps>) {
+  const [isStartupPending, setIsStartupPending] = useState(true)
+
   // A wallet can disconnect outside our controls; clear its app handoff preference with the session.
   useEffect(
     () =>
@@ -135,11 +142,18 @@ export function WalletProvider({
         restore()
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (!lifecycle.cancelled) setIsStartupPending(false)
+      })
     return () => {
       lifecycle.cancelled = true
       lifecycle.unwatch()
     }
   }, [config, initialState, reconnectOnMount])
 
-  return <WagmiContext.Provider value={config}>{children}</WagmiContext.Provider>
+  return (
+    <WagmiContext.Provider value={config}>
+      <WalletStartupContext.Provider value={isStartupPending}>{children}</WalletStartupContext.Provider>
+    </WagmiContext.Provider>
+  )
 }
