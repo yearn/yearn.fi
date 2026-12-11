@@ -24,6 +24,19 @@ afterEach(() => {
 })
 
 describe('main holdings Wrapped route', () => {
+  it('rejects a body above the byte cap without running holdings and preserves CORS', async () => {
+    vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')
+    const response = await POST(
+      new Request('https://yearn.test/api/holdings/wrapped', {
+        method: 'POST',
+        body: JSON.stringify({ addresses: [ADDRESS], padding: 'é'.repeat(2500) })
+      })
+    )
+    expect(response.status).toBe(413)
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect(mocks.getWrappedBundle).not.toHaveBeenCalled()
+  })
+
   it('rejects a bundle above the Wrapped cap before calling holdings', async () => {
     vi.stubEnv('ENVIO_GRAPHQL_URL', 'https://envio.test')
     const addresses = Array.from(

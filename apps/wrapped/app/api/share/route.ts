@@ -19,6 +19,7 @@ import { loadStoredBundle } from '@wrapped/server/storedBundle'
 import { loadStoredStory, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
 import { wrappedBundleRequestSchema } from '@yearn/wrapped-contract'
+import { readWrappedRequestJson, wrappedContentLengthExceedsLimit } from '@yearn/wrapped-contract/request-body'
 
 export const runtime = 'nodejs'
 
@@ -63,8 +64,7 @@ async function loadShareStory(wallet: TRecapShareSelection['wallet'], request: R
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const selection = readSelection(await request.json().catch(() => null))
-  if (!selection) return error('Choose a valid recap card to share.', 400)
+  if (wrappedContentLengthExceedsLimit(request)) return error('Request body too large.', 413)
   if (!canSaveSharedRecap()) return unavailable()
 
   try {
@@ -76,6 +76,10 @@ export async function POST(request: Request): Promise<Response> {
         { status: 429, headers: { ...headers, 'Retry-After': String(shareWindowSeconds) } }
       )
     }
+    const body = await readWrappedRequestJson(request)
+    if (body.tooLarge) return error('Request body too large.', 413)
+    const selection = readSelection(body.value)
+    if (!selection) return error('Choose a valid recap card to share.', 400)
     const story = await loadShareStory(selection.wallet, request)
     if (!story) throw new NoRecapHistory()
     const { payload, identities } = story

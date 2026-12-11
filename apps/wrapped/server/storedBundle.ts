@@ -18,7 +18,7 @@ const keyOf = ({ chainId, address }: { chainId: number; address: string }) => `$
 const sum = (values: (number | null | undefined)[]) =>
   values.every((value) => value != null) ? values.reduce<number>((total, value) => total + value!, 0) : null
 
-function mergeVaultResults(
+export function mergeVaultResults(
   records: TStoredStory[],
   vaults: TWrapped['vaults'],
   identities: Map<string, TVaultIdentity>,
@@ -28,21 +28,31 @@ function mergeVaultResults(
 ): TWrappedVaultResults {
   const histories = (replayedEarnings ? [] : records).map(({ payload }) => {
     const history = payload.highlights?.vaultResults?.earnings.history
+    const dateIndexes = new Map<string, number>()
+    history?.dates.forEach((date, index) => {
+      if (!dateIndexes.has(date)) dateIndexes.set(date, index)
+    })
     return {
       held: new Set(payload.vaults.map(keyOf)),
-      dates: history?.dates ?? [],
+      dateIndexes,
       values: new Map(history?.vaults.map((vault) => [keyOf(vault), vault.values]))
     }
   })
-  const dates = [...new Set(histories.flatMap((history) => history.dates))].sort()
+  const dates = [...new Set(histories.flatMap(({ dateIndexes }) => [...dateIndexes.keys()]))].sort()
   const label = (vault: { chainId: number; address: string; label: string }) =>
     identities.get(keyOf(vault))?.name ?? vault.label
   const available = vaults.flatMap((vault) => {
     const key = keyOf(vault)
     const holders = histories.filter(({ held }) => held.has(key))
     if (!holders.length || holders.some(({ values }) => !values.has(key))) return []
+    const series = holders.map(({ dateIndexes, values }) => ({ dateIndexes, values: values.get(key)! }))
     const values = dates.map((date) =>
-      sum(holders.map((history) => history.values.get(key)?.[history.dates.indexOf(date)]))
+      sum(
+        series.map(({ dateIndexes, values }) => {
+          const index = dateIndexes.get(date)
+          return index === undefined ? undefined : values[index]
+        })
+      )
     )
     const usd = values.at(-1)
     return usd == null ? [] : [{ chainId: vault.chainId, address: vault.address, label: label(vault), values, usd }]

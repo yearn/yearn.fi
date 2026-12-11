@@ -37,6 +37,7 @@ generic Wallet bundle label. Local bundle names stay in the user's browser and a
 New link creation allows 12 requests per minute per Vercel client IP, or a shared budget where that client
 identity is unavailable. Set `WRAPPED_SHARE_MAX_CARDS` to size the permanent-card creation quota for the Redis
 store (default 100,000 new cards). The quota does not delete existing cards or stop people from sharing images.
+The Wrapped recap, holdings, and share POST handlers accept up to 4 KiB of JSON. The share limiter runs before the body is read.
 
 Short links use the generic Wrapped image for social previews. Set `NEXT_PUBLIC_APP_URL` to the public origin
 of a custom deployment. Wrapped uses the deployment's Vercel URL by default on Vercel.

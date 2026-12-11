@@ -4,6 +4,7 @@ import {
   wrappedBundleRequestSchema,
   wrappedBundleSourceSchema
 } from '@yearn/wrapped-contract'
+import { readWrappedRequestJson } from '@yearn/wrapped-contract/request-body'
 import { GET_CORS_HEADERS, json, noContent, queryString, WALLET_SCOPED_CACHE_CONTROL } from '@/server/http'
 
 const corsHeaders = {
@@ -41,7 +42,9 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const parsed = wrappedBundleRequestSchema.safeParse(await request.json().catch(() => null))
+  const body = await readWrappedRequestJson(request)
+  if (body.tooLarge) return json({ error: 'Request body too large.' }, { status: 413, headers })
+  const parsed = wrappedBundleRequestSchema.safeParse(body.value)
   if (!parsed.success) return json({ error: 'Provide valid bundle wallet addresses.' }, { status: 400, headers })
   const { addresses, timeZone } = parsed.data
   const clock = timeZone === undefined ? undefined : localHourClock(timeZone)

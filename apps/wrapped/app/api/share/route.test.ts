@@ -138,7 +138,8 @@ it('never stores user-provided labels for bundles or free-form single-wallet lab
     400
   )
   expect((await post({ ...selection, identity: { name: 'Personal label' } })).status).toBe(400)
-  expect(redis).not.toHaveBeenCalled()
+  expect(redis).toHaveBeenCalledTimes(2)
+  expect(stored.size).toBe(0)
   expect(loadStoredStory).not.toHaveBeenCalled()
   expect(loadStoredBundle).not.toHaveBeenCalled()
 })
@@ -161,19 +162,19 @@ it('stores the canonical ENS label only after it resolves to the selected wallet
   expect(await loadSharedRecap(id)).toMatchObject({ walletLabel: 'sample.eth' })
 })
 
-it('rejects a bundle above the Wrapped cap before accessing Redis or loading history', async () => {
+it('rejects a bundle above the Wrapped cap before loading history or storing a card', async () => {
   const addresses = Array.from(
     { length: MAX_WRAPPED_BUNDLE_WALLETS + 1 },
     (_, index) => '0x' + (index + 1).toString(16).padStart(40, '0')
   )
   expect((await post({ ...selection, wallet: addresses })).status).toBe(400)
-  expect(redis).not.toHaveBeenCalled()
+  expect(stored.size).toBe(0)
   expect(loadStoredBundle).not.toHaveBeenCalled()
 })
 
-it('rejects malformed selections before accessing Redis and does not save stale selections', async () => {
+it('rejects malformed selections before loading history and does not save stale selections', async () => {
   expect((await post({ ...selection, hero: 'made-up-hero' })).status).toBe(400)
-  expect(redis).not.toHaveBeenCalled()
+  expect(loadStoredStory).not.toHaveBeenCalled()
   expect((await post({ ...selection, through: '2026-11-15' })).status).toBe(409)
   expect((await post({ ...selection, stats: ['missing-stat'] })).status).toBe(409)
   expect(stored.size).toBe(0)
@@ -181,9 +182,32 @@ it('rejects malformed selections before accessing Redis and does not save stale 
 
 it('throttles creation before loading history and does not use forwarding claims outside Vercel', async () => {
   attempts.set('wrapped:share:limit:unknown', 12)
-  const response = await post(selection, { 'x-vercel-forwarded-for': '192.0.2.10' })
+  const request = new Request('https://wrapped.test/api/share', {
+    method: 'POST',
+    headers: { 'x-vercel-forwarded-for': '192.0.2.10' },
+    body: JSON.stringify(selection)
+  })
+  const response = await POST(request)
   expect(response.status).toBe(429)
   expect(response.headers.get('Retry-After')).toBe('60')
+  expect(request.bodyUsed).toBe(false)
+  expect(loadStoredStory).not.toHaveBeenCalled()
+  expect(stored.size).toBe(0)
+})
+
+it('rejects a declared oversized body untouched and bounds bodies without Content-Length', async () => {
+  const body = JSON.stringify({ ...selection, padding: 'a'.repeat(4096) })
+  const declared = new Request('https://wrapped.test/api/share', {
+    method: 'POST',
+    headers: { 'Content-Length': String(new TextEncoder().encode(body).byteLength) },
+    body
+  })
+  expect((await POST(declared)).status).toBe(413)
+  expect(declared.bodyUsed).toBe(false)
+  expect(redis).not.toHaveBeenCalled()
+  const unspecified = new Request('https://wrapped.test/api/share', { method: 'POST', body })
+  expect((await POST(unspecified)).status).toBe(413)
+  expect(redis).toHaveBeenCalledTimes(1)
   expect(loadStoredStory).not.toHaveBeenCalled()
   expect(stored.size).toBe(0)
 })

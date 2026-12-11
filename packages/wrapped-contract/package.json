@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./format-apy": "./src/formatApy.ts",
-    "./growth-contributions": "./src/growthContributions.ts"
+    "./growth-contributions": "./src/growthContributions.ts",
+    "./request-body": "./src/requestBody.ts"
   },
   "dependencies": {
     "zod": "4.6.6"

@@ -9,6 +9,7 @@ import {
 } from '@wrapped/server/storedRecap'
 import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
 import { localHourClock, wrappedBundleRequestSchema } from '@yearn/wrapped-contract'
+import { readWrappedRequestJson } from '@yearn/wrapped-contract/request-body'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -83,7 +84,9 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const parsed = wrappedBundleRequestSchema.safeParse(await request.json().catch(() => null))
+  const body = await readWrappedRequestJson(request)
+  if (body.tooLarge) return Response.json({ error: 'Request body too large.' }, { status: 413, headers })
+  const parsed = wrappedBundleRequestSchema.safeParse(body.value)
   if (!parsed.success || (parsed.data.timeZone !== undefined && !localHourClock(parsed.data.timeZone)))
     return Response.json({ error: 'Provide valid bundle wallet addresses and time zone.' }, { status: 400, headers })
 
