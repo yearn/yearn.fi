@@ -53,6 +53,7 @@ import { mergeAddressScopedRawPnlEventsWithTransactionActivity, projectBundleGro
 import { lowerCaseAddress, toVaultKey, ZERO } from './pnlShared'
 import type { TRawPnlEvent } from './pnlTypes'
 import {
+  getLatestSettledHoldingsDayTimestamp,
   getSettledAddressScopedContext,
   getSettledPpsContext,
   getVaultIdentifiers,
@@ -1925,26 +1926,21 @@ function normalizeStakingWrapperEvents(txFamilyEvents: TRawPnlEvent[], userAddre
   return remainingEvents
 }
 
-function getProtocolReturnTimestamps(events: TRawPnlEvent[], timeframe: '1y' | 'all'): number[] {
+function getProtocolReturnTimestamps(
+  events: TRawPnlEvent[],
+  timeframe: '1y' | 'all',
+  latestSettledDayTimestamp: number
+): number[] {
   if (timeframe === '1y') {
-    return generateDailyTimestamps(holdingsConfig.historyDays, 1).map((timestamp) => toSettledDayTimestamp(timestamp))
+    return generateDailyTimestamps(holdingsConfig.historyDays, 0, latestSettledDayTimestamp * 1000).map(
+      toSettledDayTimestamp
+    )
   }
 
-  if (events.length === 0) {
-    return []
-  }
-
-  const settledTimestamps = generateDailyTimestamps(holdingsConfig.historyDays, 1)
-  const latestSettledTimestamp = settledTimestamps[settledTimestamps.length - 1] ?? 0
-  return generateDailyTimestampsFromRange(holdingsConfig.historyStartTimestamp, latestSettledTimestamp).map(
-    (timestamp) => toSettledDayTimestamp(timestamp)
+  if (events.length === 0) return []
+  return generateDailyTimestampsFromRange(holdingsConfig.historyStartTimestamp, latestSettledDayTimestamp).map(
+    toSettledDayTimestamp
   )
-}
-
-function getLatestProtocolReturnSettledDate(): string {
-  const timestamps = generateDailyTimestamps(holdingsConfig.historyDays, 1)
-  const latestTimestamp = timestamps[timestamps.length - 1] ?? 0
-  return timestampToDateString(toSettledDayTimestamp(latestTimestamp))
 }
 
 type TProtocolReturnHistoryTailPlan = {
@@ -3040,8 +3036,8 @@ export function buildProtocolReturnHistoryWithFamilies(
 async function calculateHoldingsProtocolReturnHistory(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
-  requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
-  settledAddressContext?: TSettledAddressScopedContextSource,
+  requestedVaultFilters: Array<{ chainId: number; vaultAddress: string }> | undefined,
+  settledAddressContext: TSettledAddressScopedContextSource,
   cached?: CachedProtocolReturnHistory<HoldingsProtocolReturnPortfolioResponse> | null,
   bundleMembers?: ReadonlySet<string>
 ): Promise<TProtocolReturnHistoryCalculation> {
@@ -3052,9 +3048,7 @@ async function calculateHoldingsProtocolReturnHistory(
 
   const requestedVaults = normalizeProtocolReturnVaultFilters(requestedVaultFilters)
   const singleRequestedVault = requestedVaults?.length === 1 ? requestedVaults[0] : undefined
-  const baseContext = await (settledAddressContext
-    ? resolveSettledAddressScopedContext(settledAddressContext)
-    : getSettledAddressScopedContext({ userAddress }))
+  const baseContext = await resolveSettledAddressScopedContext(settledAddressContext)
   const selection = selectEvents(baseContext, singleRequestedVault)
   const selectedEvents = filterEventsByRequestedVaults(selection.events, requestedVaults)
   const settledSelectedEvents = selectedEvents.filter((event) => event.blockTimestamp <= baseContext.maxTimestamp)
@@ -3080,7 +3074,7 @@ async function calculateHoldingsProtocolReturnHistory(
     ? projectBundleGrowthEvents(rawEvents, bundleMembers, userAddress)
     : rawEvents
   const settledEvents = effectiveRawEvents.filter((event) => event.blockTimestamp <= baseContext.maxTimestamp)
-  const timestamps = getProtocolReturnTimestamps(settledEvents, timeframe)
+  const timestamps = getProtocolReturnTimestamps(settledEvents, timeframe, baseContext.latestSettledDayTimestamp)
   const latestTimestamp = timestamps[timestamps.length - 1] ?? baseContext.maxTimestamp
   const filteredVaultIdentifiers = filterVaultIdentifiersByRequestedVaults(
     getVaultIdentifiers(settledEvents),
@@ -3341,7 +3335,8 @@ export async function getHoldingsProtocolReturnPortfolio(
   timeframe: '1y' | 'all' = '1y',
   requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
   settledAddressContext?: TSettledAddressScopedContextSource,
-  bundleMembers?: ReadonlySet<string>
+  bundleMembers?: ReadonlySet<string>,
+  latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
 ): Promise<HoldingsProtocolReturnPortfolioResponse> {
   const requestedVaults = normalizeProtocolReturnVaultFilters(requestedVaultFilters)
   const cacheIdentity = getProtocolReturnHistoryCacheIdentity({
@@ -3350,7 +3345,7 @@ export async function getHoldingsProtocolReturnPortfolio(
     requestedVaults
   })
   const cacheKey = getProtocolReturnHistoryCacheKey(cacheIdentity)
-  const settledDate = getLatestProtocolReturnSettledDate()
+  const settledDate = timestampToDateString(toSettledDayTimestamp(latestSettledDayTimestamp))
   const inFlightKey = `${cacheKey}:${settledDate}`
   const inFlightEntry = inFlightProtocolReturnHistoryRequests.get(inFlightKey)
 
@@ -3397,7 +3392,7 @@ export async function getHoldingsProtocolReturnPortfolio(
       userAddress,
       timeframe,
       requestedVaultFilters,
-      settledAddressContext,
+      settledAddressContext ?? (() => getSettledAddressScopedContext({ userAddress, latestSettledDayTimestamp })),
       cached,
       bundleMembers
     )
@@ -3455,25 +3450,27 @@ export async function getHoldingsBundleGrowth(
   const first = members[0]
   if (!first) throw new Error('Bundle growth requires a wallet.')
   const isBundle = members.length > 1
+  const latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
   const identity = isBundle ? getBundleGrowthIdentity(members) : first
   const requestedVaults = vault ? getVaultUserHistoryVaults(vault) : undefined
   const context: { promise?: Promise<TSettledAddressScopedContext> } = {}
   const loadContext = () =>
     (context.promise ??= isBundle
-      ? loadBundleGrowthContext(members, identity)
-      : getSettledAddressScopedContext({ userAddress: first }))
+      ? loadBundleGrowthContext(members, identity, latestSettledDayTimestamp)
+      : getSettledAddressScopedContext({ userAddress: first, latestSettledDayTimestamp }))
   const growth = getHoldingsProtocolReturnPortfolio(
     identity,
     timeframe,
     requestedVaults,
     isBundle || vault?.valueMode === 'usd' ? loadContext : undefined,
-    isBundle ? new Set(members) : undefined
+    isBundle ? new Set(members) : undefined,
+    latestSettledDayTimestamp
   )
   if (vault?.valueMode !== 'usd') return growth
 
   const [result, balances] = await Promise.all([
     growth,
-    getHistoricalHoldingsChart(identity, 'usd', timeframe, requestedVaults, loadContext, undefined, true)
+    getHistoricalHoldingsChart(identity, 'usd', timeframe, requestedVaults, loadContext(), undefined, true)
   ])
   return {
     ...result,
@@ -3488,13 +3485,16 @@ export async function getHoldingsProtocolReturnHistory(
   userAddress: string,
   timeframe: '1y' | 'all' = '1y',
   requestedVaultFilters?: Array<{ chainId: number; vaultAddress: string }>,
-  settledAddressContext?: TSettledAddressScopedContextSource
+  settledAddressContext?: TSettledAddressScopedContextSource,
+  latestSettledDayTimestamp?: number
 ): Promise<HoldingsPnLSimpleHistoryResponse> {
   const portfolio = await getHoldingsProtocolReturnPortfolio(
     userAddress,
     timeframe,
     requestedVaultFilters,
-    settledAddressContext
+    settledAddressContext,
+    undefined,
+    latestSettledDayTimestamp
   )
 
   return portfolio.protocolReturn

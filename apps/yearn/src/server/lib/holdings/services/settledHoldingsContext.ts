@@ -1,5 +1,5 @@
+import { holdingsConfig } from '@/server/lib/holdings/config'
 import { getCachedWalletEvents, saveCachedWalletEvents } from '@/server/lib/holdings/services/walletEventCache'
-import { holdingsConfig } from '../config'
 import type { UserEvents, VaultMetadata } from '../types'
 import { debugLog } from './debug'
 import { fetchUserEvents } from './graphql'
@@ -166,10 +166,16 @@ export function selectEvents(
   }
 }
 
+export function getLatestSettledHoldingsDayTimestamp(): number {
+  return generateDailyTimestamps(holdingsConfig.historyDays, 1).at(-1) ?? 0
+}
+
 export async function getSettledAddressScopedContext(args: {
   userAddress: string
+  latestSettledDayTimestamp?: number
 }): Promise<TSettledAddressScopedContext> {
-  const key = getContextKey(args)
+  const latestSettledDayTimestamp = args.latestSettledDayTimestamp ?? getLatestSettledHoldingsDayTimestamp()
+  const key = `${getContextKey(args)}:${latestSettledDayTimestamp}`
   const existing = inFlightSettledAddressScopedContexts.get(key)
 
   if (existing) {
@@ -179,8 +185,6 @@ export async function getSettledAddressScopedContext(args: {
 
   const request = (async () => {
     void prefetchGlobalVaultMetadata().catch(() => undefined)
-    const settledTimestamps = generateDailyTimestamps(holdingsConfig.historyDays, 1)
-    const latestSettledDayTimestamp = settledTimestamps[settledTimestamps.length - 1] ?? 0
     const maxTimestamp = toSettledDayTimestamp(latestSettledDayTimestamp)
     const activityMaxTimestamp = maxTimestamp + CURRENT_DAY_LOOKAHEAD_SECONDS
     const eventCacheIdentity = {
@@ -226,7 +230,8 @@ export async function getSettledPpsContext(args: {
   vaultIdentifiers?: TVaultIdentifier[]
   context?: TSettledAddressScopedContext
 }): Promise<TSettledPpsContext> {
-  const key = getContextKey(args)
+  const latestSettledDayTimestamp = args.context?.latestSettledDayTimestamp ?? getLatestSettledHoldingsDayTimestamp()
+  const key = `${getContextKey(args)}:${latestSettledDayTimestamp}`
   const existing = inFlightSettledPpsContexts.get(key)
 
   if (existing) {
@@ -235,7 +240,9 @@ export async function getSettledPpsContext(args: {
   }
 
   const request = (async () => {
-    const context = args.context ?? (await getSettledAddressScopedContext({ userAddress: args.userAddress }))
+    const context =
+      args.context ??
+      (await getSettledAddressScopedContext({ userAddress: args.userAddress, latestSettledDayTimestamp }))
     const selection = selectEvents(context, args.requestedVault)
     const settledEvents = selection.events.filter((event) => event.blockTimestamp <= context.maxTimestamp)
     const selectedVaultIdentifiers = args.vaultIdentifiers ?? getVaultIdentifiers(settledEvents)

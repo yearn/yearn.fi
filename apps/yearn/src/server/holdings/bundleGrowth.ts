@@ -1,8 +1,14 @@
 import { z } from 'zod'
-import { json, noContent, POST_CORS_HEADERS, WALLET_SCOPED_CACHE_CONTROL } from '@/server/http'
+import { json, noContent, POST_CORS_HEADERS, readBoundedBodyText, WALLET_SCOPED_CACHE_CONTROL } from '@/server/http'
+import { MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
+
+const MAX_BODY_BYTES = 4 * 1024
 
 const requestSchema = z.object({
-  addresses: z.array(z.string().regex(/^0x(?!0{40}$)[0-9a-fA-F]{40}$/)).min(1),
+  addresses: z
+    .array(z.string().regex(/^0x(?!0{40}$)[0-9a-fA-F]{40}$/))
+    .min(1)
+    .max(MAX_BUNDLE_WALLETS),
   timeframe: z.enum(['1y', 'all']).default('1y'),
   vault: z
     .object({
@@ -18,9 +24,16 @@ const headers = { ...POST_CORS_HEADERS, 'Cache-Control': WALLET_SCOPED_CACHE_CON
 export const OPTIONS = () => noContent(POST_CORS_HEADERS)
 
 export async function POST(request: Request): Promise<Response> {
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null))
+  const text = request.body ? await readBoundedBodyText(request.body, MAX_BODY_BYTES).catch(() => undefined) : ''
+  if (text === null) return json({ error: 'Request body too large.' }, { status: 413, headers })
+
+  const payload: unknown = await new Response(text).json().catch(() => undefined)
+  const parsed = requestSchema.safeParse(payload)
   if (!parsed.success)
-    return json({ error: 'Provide wallet addresses and a valid history timeframe.' }, { status: 400, headers })
+    return json(
+      { error: `Provide 1 to ${MAX_BUNDLE_WALLETS} wallet addresses and a valid history timeframe.` },
+      { status: 400, headers }
+    )
   if (!process.env.ENVIO_GRAPHQL_URL)
     return json({ error: 'Holdings data is not configured.' }, { status: 503, headers })
   const addresses = [...new Set(parsed.data.addresses.map((address) => address.toLowerCase()))].sort()

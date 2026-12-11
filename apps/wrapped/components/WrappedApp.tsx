@@ -24,7 +24,7 @@ import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
 import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
 import { resolveEnsName } from '@yearn/wallet-ui/ens'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
-import type { TWrapped } from '@yearn/wrapped-contract'
+import { type TWrapped, wrappedBundleSizeMessage } from '@yearn/wrapped-contract'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -557,7 +557,7 @@ export function WrappedApp({
   const viewedWallet = sharedCardView
     ? undefined
     : (bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined))
-  const goHome = () => (bundle ? window.location.assign('/') : router.push('/'))
+  const goHome = () => (shared !== null ? window.location.assign('/') : router.push('/'))
   return (
     <div className="wrapped-shell">
       <WrappedHeader
@@ -575,6 +575,14 @@ export function WrappedApp({
         <Recap storedRecaps={storedRecaps} target={bundle.wallets} name={bundle.name} profileView={profileView} />
       ) : address ? (
         <Recap key={address} target={address} name={name} storedRecaps={storedRecaps} profileView={profileView} />
+      ) : shared !== null ? (
+        <main className="state">
+          <h1>That bundle link couldn’t be opened.</h1>
+          <p role="alert">{wrappedBundleSizeMessage}</p>
+          <Link href="/" onClick={clearBundleHash}>
+            Back to wallet entry
+          </Link>
+        </main>
       ) : profileView && hash === null ? (
         <SharedProfileLoading />
       ) : (

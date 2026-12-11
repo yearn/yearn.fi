@@ -13,6 +13,7 @@ import {
 import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
+import { MAX_BUNDLE_NAME_LENGTH, MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
 
 const first = '0x1111111111111111111111111111111111111111'
 const second = '0x2222222222222222222222222222222222222222'
@@ -93,6 +94,17 @@ describe('saved wallet portfolio', () => {
     expect(parseBundleShare(JSON.stringify({ version: 1, name: 'Savings', wallets: [first, 'bad'] }))).toBeNull()
     expect(parseBundleShare(JSON.stringify({ version: 2, name: 'Savings', wallets: [first] }))).toBeNull()
     expect(parseBundleShare(JSON.stringify({ version: 1, name: 'Savings', wallets: [] }))).toBeNull()
+    expect(
+      parseBundleShare(JSON.stringify({ version: 1, name: 'a'.repeat(MAX_BUNDLE_NAME_LENGTH + 1), wallets: [first] }))
+    ).toBeNull()
+    expect(
+      parseBundleShare(
+        JSON.stringify({ version: 1, name: 'Savings', wallets: Array(MAX_BUNDLE_WALLETS + 1).fill(first) })
+      )
+    ).toBeNull()
+    expect(
+      parseBundleShare(JSON.stringify({ version: 1, name: 'Savings', wallets: [first], extra: ' '.repeat(2048) }))
+    ).toBeNull()
   })
 
   it('opens the old wallet list as a named bundle and retains separate saved memberships', () => {

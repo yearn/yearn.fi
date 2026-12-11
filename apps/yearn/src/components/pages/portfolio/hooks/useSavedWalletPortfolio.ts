@@ -8,21 +8,6 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import type { Address } from 'viem'
 import { coveredHoldingsHistorySchema } from '@/types/holdingsHistory'
 
-const MAX_ACTIVE_REQUESTS = 3
-const pending: Array<() => Promise<void>> = []
-const active = { count: 0 }
-
-function startNextRequest() {
-  if (active.count >= MAX_ACTIVE_REQUESTS) return
-  const run = pending.shift()
-  if (!run) return
-  active.count += 1
-  void run().finally(() => {
-    active.count -= 1
-    startNextRequest()
-  })
-}
-
 type TWalletRequest = RequestInit & { signal: AbortSignal }
 
 async function requestWalletData(path: string, request: TWalletRequest): Promise<unknown> {
@@ -31,19 +16,38 @@ async function requestWalletData(path: string, request: TWalletRequest): Promise
   return response.json()
 }
 
-function fetchWalletData(path: string, request: TWalletRequest): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    pending.push(async () => {
-      try {
-        request.signal.throwIfAborted()
-        resolve(await requestWalletData(path, request))
-      } catch (error) {
-        reject(error)
-      }
+function createWalletDataFetcher(concurrency: number) {
+  const pending: Array<() => Promise<void>> = []
+  const active = { count: 0 }
+
+  function startNextRequest() {
+    if (active.count >= concurrency) return
+    const run = pending.shift()
+    if (!run) return
+    active.count += 1
+    void run().finally(() => {
+      active.count -= 1
+      startNextRequest()
     })
-    startNextRequest()
-  })
+  }
+
+  return (path: string, request: TWalletRequest): Promise<unknown> =>
+    new Promise((resolve, reject) => {
+      pending.push(async () => {
+        try {
+          request.signal.throwIfAborted()
+          resolve(await requestWalletData(path, request))
+        } catch (error) {
+          reject(error)
+        }
+      })
+      startNextRequest()
+    })
 }
+
+const fetchWalletData = createWalletDataFetcher(3)
+// Growth can take minutes. Keep it from filling the balance and breakdown queue.
+const fetchGrowth = createWalletDataFetcher(2)
 
 function verifyAddress(data: { address: string }, requestedAddress: Address) {
   if (data.address.toLowerCase() !== requestedAddress)
@@ -109,7 +113,6 @@ export function useSavedWalletGrowth(
     retry: false,
     enabled: enabled && members.length > 0,
     queryFn: async ({ signal }) => {
-      const fetchGrowth = members.length === 1 ? fetchWalletData : requestWalletData
       const data = portfolioBundleGrowthSchema.parse(
         await fetchGrowth('bundle-growth', {
           method: 'POST',

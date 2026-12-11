@@ -1,6 +1,9 @@
 import { type Address, isAddress, zeroAddress } from 'viem'
 
 export const PORTFOLIO_BUNDLE_STORAGE_KEY = 'yearn.fi/saved-portfolio-wallets'
+export const MAX_BUNDLE_WALLETS = 20
+export const MAX_BUNDLE_NAME_LENGTH = 64
+const MAX_BUNDLE_SHARE_LENGTH = 2048
 
 export function normalizeSavedWallet(value: string): Address | null {
   return isAddress(value, { strict: false }) && value !== zeroAddress ? (value.toLowerCase() as Address) : null
@@ -39,9 +42,18 @@ export function createBundleShareUrl(origin: string, bundle: TBundleSnapshot): s
 }
 
 export function parseBundleShare(value: string): TBundleSnapshot | null {
+  if (value.length > MAX_BUNDLE_SHARE_LENGTH) return null
   try {
     const { version, name, wallets } = JSON.parse(value)
-    if (version !== 1 || typeof name !== 'string' || !name.trim() || !Array.isArray(wallets) || !wallets.length) {
+    if (
+      version !== 1 ||
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.trim().length > MAX_BUNDLE_NAME_LENGTH ||
+      !Array.isArray(wallets) ||
+      !wallets.length ||
+      wallets.length > MAX_BUNDLE_WALLETS
+    ) {
       return null
     }
     const addresses = wallets.map((wallet: unknown) =>

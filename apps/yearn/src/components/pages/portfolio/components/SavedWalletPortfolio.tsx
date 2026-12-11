@@ -364,6 +364,11 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   const growthByVault = mapPortfolioGrowthVaults(growth.data?.growth.vaults ?? [])
   const loadingPositions = positions.some(({ isPending }) => isPending)
   const loadingHistory = history.some(({ isPending }) => isPending)
+  const failedHistory = history.filter(({ isError }) => isError)
+  const hasIncompleteHistory =
+    failedHistory.length > 0 ||
+    history.some(({ data }) => data?.dataPoints.some(({ coverage }) => coverage !== 'complete'))
+  const hasHistory = chart.some(({ value }) => value !== null)
   const retryPositions = positions.filter(
     (query) =>
       !query.isPending &&
@@ -433,7 +438,7 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
           >
             {tab === 'balance' ? (
               <section className="flex min-h-[380px] flex-col pt-16" aria-label="Balance history">
-                {chart.some((point) => point.value !== null) ? (
+                {!loadingHistory && hasHistory ? (
                   <SavedWalletHistoryChart data={chart} denomination={denomination} />
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-sm text-text-secondary">
@@ -441,6 +446,22 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
                     {loadingHistory ? 'Loading balance history…' : 'Balance history is unavailable.'}
                   </div>
                 )}
+                {!loadingHistory && hasIncompleteHistory ? (
+                  <div className="flex flex-wrap items-center justify-center gap-x-2 px-4 py-2 text-xs text-text-secondary">
+                    {hasHistory ? (
+                      <p role="status">Some wallet history is missing. Showing available balances only.</p>
+                    ) : null}
+                    {failedHistory.length ? (
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => failedHistory.forEach(({ refetch }) => void refetch())}
+                      >
+                        Retry history
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </section>
             ) : (
               <div className="h-[380px]">

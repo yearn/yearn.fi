@@ -20,6 +20,7 @@ import {
 } from '@/server/lib/holdings/services/pnlSimple'
 import type { TRawPnlEvent } from '@/server/lib/holdings/services/pnlTypes'
 import {
+  getLatestSettledHoldingsDayTimestamp,
   getSettledAddressScopedContext,
   selectEvents,
   type TSettledAddressScopedContext
@@ -53,11 +54,12 @@ export async function getWrapped(
   clock?: Intl.DateTimeFormat,
   includeHighlights = false
 ): Promise<TWrapped> {
-  const contextRequest = getSettledAddressScopedContext({ userAddress: address })
+  const latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
+  const contextRequest = getSettledAddressScopedContext({ userAddress: address, latestSettledDayTimestamp })
   // The existing engine shares the context request and its event/PPS/price caches.
   const [context, history] = await Promise.all([
     contextRequest,
-    getHoldingsProtocolReturnHistory(address, 'all', undefined, contextRequest)
+    getHoldingsProtocolReturnHistory(address, 'all', undefined, contextRequest, latestSettledDayTimestamp)
   ])
   return buildWrapped(address, context, history, clock, includeHighlights)
 }
@@ -67,12 +69,13 @@ export async function getWrappedBundle(addresses: string[], clock?: Intl.DateTim
   const isMultiWallet = addresses.length > 1
   const address = isMultiWallet ? getBundleGrowthIdentity(addresses) : first
   const members = isMultiWallet ? new Set(addresses) : undefined
+  const latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
   const contextRequest = isMultiWallet
-    ? loadBundleGrowthContext(addresses, address)
-    : getSettledAddressScopedContext({ userAddress: first })
+    ? loadBundleGrowthContext(addresses, address, latestSettledDayTimestamp)
+    : getSettledAddressScopedContext({ userAddress: first, latestSettledDayTimestamp })
   const [context, { protocolReturn: history }] = await Promise.all([
     contextRequest,
-    getHoldingsProtocolReturnPortfolio(address, 'all', undefined, contextRequest, members)
+    getHoldingsProtocolReturnPortfolio(address, 'all', undefined, contextRequest, members, latestSettledDayTimestamp)
   ])
   const payload = await buildWrapped(address, context, history, clock, true, addresses)
   const withinRecap = ({ timestamp }: { timestamp: number }) =>

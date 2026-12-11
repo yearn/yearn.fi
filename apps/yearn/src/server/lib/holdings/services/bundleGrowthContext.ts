@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { buildPositionTimeline } from '@/server/lib/holdings/services/holdings'
 import { buildAddressScopedRawPnlEvents } from '@/server/lib/holdings/services/pnlEvents'
 import {
+  getLatestSettledHoldingsDayTimestamp,
   getSettledAddressScopedContext,
   getVaultIdentifiers,
   type TSettledAddressScopedContext
@@ -26,7 +27,8 @@ function mergeEvents<K extends keyof UserEvents>(contexts: TSettledAddressScoped
 
 export async function loadBundleGrowthContext(
   addresses: string[],
-  identity: string
+  identity: string,
+  latestSettledDayTimestamp = getLatestSettledHoldingsDayTimestamp()
 ): Promise<TSettledAddressScopedContext> {
   const contexts = await Array.from({ length: Math.ceil(addresses.length / CONTEXT_CONCURRENCY) }).reduce<
     Promise<TSettledAddressScopedContext[]>
@@ -36,7 +38,7 @@ export async function loadBundleGrowthContext(
     const next = await Promise.all(
       addresses
         .slice(start, start + CONTEXT_CONCURRENCY)
-        .map((userAddress) => getSettledAddressScopedContext({ userAddress }))
+        .map((userAddress) => getSettledAddressScopedContext({ userAddress, latestSettledDayTimestamp }))
     )
     collected.push(...next)
     return collected
@@ -49,9 +51,7 @@ export async function loadBundleGrowthContext(
   }
   const rawEvents = buildAddressScopedRawPnlEvents(events)
   const first = contexts[0]
-  if (!first || contexts.some((context) => context.maxTimestamp !== first.maxTimestamp)) {
-    throw new Error('Bundle members must use the same settled day.')
-  }
+  if (!first) throw new Error('Bundle growth requires a wallet.')
   return {
     address: identity,
     maxTimestamp: first.maxTimestamp,

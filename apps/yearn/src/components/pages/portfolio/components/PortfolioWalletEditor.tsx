@@ -27,6 +27,7 @@ import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState }
 import type { Address } from 'viem'
 import { mainnet } from 'viem/chains'
 import { usePublicClient } from 'wagmi'
+import { MAX_BUNDLE_NAME_LENGTH, MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
 
 function walletInputEntries(value: string): string[] {
   return value.split(/[\s,]+/).filter(Boolean)
@@ -157,7 +158,7 @@ function EditablePortfolioName({
             'w-full rounded-md border border-border bg-app text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-primary',
             selector ? 'h-11 pr-12 pl-3' : 'h-8 pr-9 pl-2'
           )}
-          maxLength={64}
+          maxLength={MAX_BUNDLE_NAME_LENGTH}
           value={draft}
           placeholder={fieldLabel}
           onChange={(event) => setDraft(event.target.value)}
@@ -452,9 +453,16 @@ function PortfolioWalletEditor({
   const addToBundle = useCallback(
     (wallets: Address[]) => {
       if (!wallets.length) return
-      onUpdateBundle(bundle.id, (current) => ({ ...current, wallets: prependNewWallets(current.wallets, wallets) }))
+      if (prependNewWallets(bundle.wallets, wallets).length > MAX_BUNDLE_WALLETS) {
+        toast({ content: `A bundle can have up to ${MAX_BUNDLE_WALLETS} wallets.`, type: 'error' })
+        return
+      }
+      onUpdateBundle(bundle.id, (current) => {
+        const nextWallets = prependNewWallets(current.wallets, wallets)
+        return nextWallets.length > MAX_BUNDLE_WALLETS ? current : { ...current, wallets: nextWallets }
+      })
     },
-    [bundle.id, onUpdateBundle]
+    [bundle.id, bundle.wallets, onUpdateBundle]
   )
 
   return (
@@ -571,7 +579,7 @@ function BundleActions({
           <button type="button" className={actionButtonClassName} onClick={() => setConfirmDelete(false)}>
             Keep bundle
           </button>
-        ) : bundle.wallets.length ? (
+        ) : bundle.wallets.length > 0 && bundle.wallets.length <= MAX_BUNDLE_WALLETS ? (
           <button type="button" className={actionButtonClassName} onClick={() => void copyLink()}>
             Copy share link
           </button>

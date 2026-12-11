@@ -312,7 +312,7 @@ function BundleMenu({
             event.preventDefault()
             const bundle = readBundleLink(linkInput)
             if (!bundle) {
-              setLinkError('Paste a valid share link from Yearn Portfolio or Wrapped.')
+              setLinkError(`Paste a valid share link from Yearn Portfolio or Wrapped. ${wrappedBundleSizeMessage}`)
               return
             }
             selectBundle(findBundleBySnapshot(savedBundles, bundle) ?? bundle)

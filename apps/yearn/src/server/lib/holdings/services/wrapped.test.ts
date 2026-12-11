@@ -11,6 +11,7 @@ import type { TimelineEvent, VaultMetadata } from '@/server/lib/holdings/types'
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   history: vi.fn(),
+  settledCutoff: Date.UTC(2026, 0, 3) / 1000 - 1,
   bundleContext: vi.fn(),
   bundlePortfolio: vi.fn(),
   vaultBalances: vi.fn(async () => [])
@@ -29,6 +30,7 @@ vi.mock('@/server/lib/holdings/services/pnlSimple', () => ({
 }))
 vi.mock('@/server/lib/holdings/services/settledHoldingsContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/lib/holdings/services/settledHoldingsContext')>()),
+  getLatestSettledHoldingsDayTimestamp: () => mocks.settledCutoff,
   getSettledAddressScopedContext: mocks.context
 }))
 vi.mock('@/server/lib/holdings/services/wrappedBalanceActivity', () => ({
@@ -271,13 +273,14 @@ describe('Wrapped uses the main holdings context', () => {
     expect(parseWrapped(result.payload)).toMatchObject({ address, addresses, activity: { transfers: 1 } })
     expect(result.payload.return.pct).toBeCloseTo(2.5)
     expect(result.payload.vaults[0]).toMatchObject({ heldDays: 2, stillHolding: true })
-    expect(mocks.bundleContext).toHaveBeenCalledWith(addresses, address)
+    expect(mocks.bundleContext).toHaveBeenCalledWith(addresses, address, mocks.settledCutoff)
     expect(mocks.bundlePortfolio).toHaveBeenCalledWith(
       address,
       'all',
       undefined,
       expect.any(Promise),
-      new Set(addresses)
+      new Set(addresses),
+      mocks.settledCutoff
     )
   })
 
@@ -367,6 +370,7 @@ describe('Wrapped uses the main holdings context', () => {
     )
     expect(result.return.pct).toBeCloseTo(1)
     expect(result.coverage.chains).toEqual([{ id: 1, name: 'ethereum' }])
-    expect(mocks.history).toHaveBeenCalledWith(VAULT, 'all', undefined, expect.any(Promise))
+    expect(mocks.context).toHaveBeenCalledWith({ userAddress: VAULT, latestSettledDayTimestamp: mocks.settledCutoff })
+    expect(mocks.history).toHaveBeenCalledWith(VAULT, 'all', undefined, expect.any(Promise), mocks.settledCutoff)
   })
 })

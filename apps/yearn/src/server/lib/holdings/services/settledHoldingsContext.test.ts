@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadBundleGrowthContext } from '@/server/lib/holdings/services/bundleGrowthContext'
 import type { UserEvents, VaultMetadata } from '@/server/lib/holdings/types'
 
 const serviceMocks = vi.hoisted(() => ({
@@ -96,6 +97,34 @@ describe('getSettledAddressScopedContext wallet event cache', () => {
     serviceMocks.resolveNestedVaultAssetMetadata.mockImplementation(async (metadata) => metadata)
     serviceMocks.getVaultMetadataFetchFailedVaults.mockReturnValue(0)
     serviceMocks.fetchMultipleVaultsPPS.mockResolvedValue(new Map())
+  })
+
+  it('uses the same settled date across bundle batches when UTC midnight passes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const beforeMidnight = new Date('2026-12-10T23:59:59Z')
+    const nextDay = new Date('2026-12-11T00:00:01Z')
+    const latestSettledDay = Date.parse('2026-12-09T00:00:00Z') / 1000
+    vi.setSystemTime(beforeMidnight)
+    serviceMocks.getCachedWalletEvents
+      .mockReset()
+      .mockResolvedValueOnce(EVENTS)
+      .mockResolvedValueOnce(EVENTS)
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(nextDay)
+        return EVENTS
+      })
+      .mockResolvedValueOnce(EVENTS)
+
+    try {
+      const addresses = [CACHED_USER, ENVIO_USER, VAULT_ADDRESS, TOKEN_ADDRESS]
+      const result = await loadBundleGrowthContext(addresses, 'bundle-growth:test')
+      expect(result.latestSettledDayTimestamp).toBe(latestSettledDay)
+      expect(serviceMocks.getCachedWalletEvents.mock.calls.map(([key]) => [key.userAddress, key.maxTimestamp])).toEqual(
+        addresses.map((address) => [address, latestSettledDay + 2 * 86_400 - 1])
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('feeds cached and Envio events through the same calculators and saves only an Envio miss', async () => {

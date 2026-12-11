@@ -11,6 +11,7 @@ export {
   parsePortfolioBundles,
   parseSavedPortfolio,
   parseSavedWallets,
+  type TBundleSnapshot,
   type TPortfolioBundle,
   type TSavedPortfolio,
   type TWalletNames
