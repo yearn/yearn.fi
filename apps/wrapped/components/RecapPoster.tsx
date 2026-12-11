@@ -5,8 +5,7 @@ import Image from 'next/image'
 export const defaultRecapHero = 'portfolio-return'
 const recapPosterColumns = 3
 
-const posterLabel = ({ id, label, detail }: TShareStat): string =>
-  detail ? `${detail} · ${label}` : id === 'vault-earnings' && label === 'Vault earnings' ? 'earned' : label
+const posterLabel = ({ label, detail }: TShareStat): string => (detail ? `${detail} · ${label}` : label)
 
 export function getRecapPosterStats(options: readonly TShareStat[], ids: readonly string[], max: number): TShareStat[] {
   return ids.flatMap((id) => options.find((stat) => stat.id === id) ?? []).slice(0, max)
@@ -23,11 +22,19 @@ function PosterStat({
   slot?: number
   className?: string
 }) {
-  const label = posterLabel(stat)
+  const { detail, label } = stat
   return (
     <div className={className} data-row={row} data-slot={slot}>
-      <dt className={stat.detail ? 'custom-summary-vault-label' : undefined} title={stat.detail ? label : undefined}>
-        {label}
+      <dt className={detail ? 'custom-summary-vault-label' : undefined}>
+        {detail ? (
+          <>
+            {detail}
+            <br />
+            {label}
+          </>
+        ) : (
+          posterLabel(stat)
+        )}
       </dt>
       <dd>{stat.value}</dd>
     </div>

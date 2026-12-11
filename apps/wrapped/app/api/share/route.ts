@@ -1,0 +1,106 @@
+import { buildCards, shortAddress } from '@wrapped/lib/cards'
+import { returnHeroIds, type TRecapShareSelection } from '@wrapped/lib/recapShare'
+import { shareStats } from '@wrapped/lib/shareStats'
+import { checkRecapHistory, NoRecapHistory } from '@wrapped/lib/storyData'
+import { fetchRecap, loadLiveBundle, RecapError } from '@wrapped/server/recap'
+import { canSaveSharedRecap, saveSharedRecap } from '@wrapped/server/sharedRecap'
+import { loadStoredBundle } from '@wrapped/server/storedBundle'
+import { loadStoredStory, usesStoredRecaps } from '@wrapped/server/storedRecap'
+import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
+import { wrappedBundleRequestSchema } from '@yearn/wrapped-contract'
+
+export const runtime = 'nodejs'
+
+const headers = { 'Cache-Control': 'private, no-store' }
+const error = (message: string, status: number) => Response.json({ error: message }, { status, headers })
+
+function readSelection(value: unknown): TRecapShareSelection | null {
+  if (!value || typeof value !== 'object') return null
+  const { wallet, through, persona, hero, stats, identity } = value as Record<string, unknown>
+  const bundle = Array.isArray(wallet) ? wrappedBundleRequestSchema.safeParse({ addresses: wallet }) : undefined
+  const target = bundle?.success
+    ? bundle.data.addresses
+    : typeof wallet === 'string' && /^0x[a-fA-F0-9]{40}$/.test(wallet)
+      ? wallet.toLowerCase()
+      : null
+  if (!target || typeof through !== 'string' || !/^2026-\d{2}-\d{2}$/.test(through)) return null
+  if (persona !== undefined && (typeof persona !== 'string' || persona.length > 64)) return null
+  if (typeof hero !== 'string' || (hero !== 'personality' && !returnHeroIds.includes(hero))) return null
+  if (
+    !Array.isArray(stats) ||
+    stats.length > (hero === 'personality' ? 3 : 2) ||
+    !stats.every((id): id is string | null => id === null || (typeof id === 'string' && id.length <= 64 && id !== hero))
+  )
+    return null
+  const occupied = stats.filter((id) => id !== null)
+  if (new Set(occupied).size !== occupied.length) return null
+  if (identity === 'hidden' || identity === 'address')
+    return { wallet: target, through, persona, hero, stats, identity }
+  if (!identity || typeof identity !== 'object' || !('name' in identity)) return null
+  const { name } = identity
+  if (typeof name !== 'string' || !name.trim() || name.length > 255) return null
+  return { wallet: target, through, persona, hero, stats, identity: { name } }
+}
+
+async function loadShareStory(wallet: TRecapShareSelection['wallet'], request: Request) {
+  const stored = usesStoredRecaps()
+  if (Array.isArray(wallet)) return (stored ? loadStoredBundle : loadLiveBundle)(wallet, request)
+  if (stored) return loadStoredStory(wallet, request)
+  const payload = await fetchRecap(wallet, request.signal, undefined, true)
+  return { payload, identities: (await loadVaultIdentities(payload.vaults, request.signal)).vaults }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const selection = readSelection(await request.json().catch(() => null))
+  if (!selection) return error('Choose a valid recap card to share.', 400)
+  if (!canSaveSharedRecap()) return error('Short links are temporarily unavailable. Try sharing an image.', 503)
+
+  try {
+    const story = await loadShareStory(selection.wallet, request)
+    if (!story) throw new NoRecapHistory()
+    const { payload, identities } = story
+    checkRecapHistory(payload)
+    const staleCard = () => error('Reopen your recap to share the current card.', 409)
+    if (payload.period.end !== selection.through) return staleCard()
+
+    const cards = buildCards(
+      payload,
+      undefined,
+      undefined,
+      [],
+      identities,
+      'snapshotStory' in story ? story.snapshotStory : undefined,
+      'bundleFacts' in story ? story.bundleFacts : undefined
+    )
+    const traits = cards.find(({ id }) => id === 'persona')?.personaTraits ?? []
+    const persona = selection.persona ? traits.find(({ name }) => name === selection.persona) : traits[0]
+    if (selection.persona && !persona) return staleCard()
+    const stats = new Map(shareStats(cards, payload, identities).map((stat) => [stat.id, stat]))
+    const sideStats = selection.hero !== 'personality'
+    const hero = sideStats
+      ? stats.get(selection.hero)
+      : persona && { id: 'personality', label: persona.line, value: persona.name }
+    const selected = selection.stats.map((id) => (id === null ? undefined : stats.get(id)))
+    if (!hero || selection.stats.some((id, index) => id !== null && !selected[index])) return staleCard()
+
+    const { identity } = selection
+    const walletLabel =
+      identity === 'hidden'
+        ? undefined
+        : identity === 'address'
+          ? Array.isArray(selection.wallet)
+            ? 'Wallet bundle'
+            : shortAddress(payload.address)
+          : identity.name
+    const result = await saveSharedRecap(
+      { year: String(payload.period.year), persona, hero, selected, sideStats, walletLabel },
+      request.signal
+    )
+    return Response.json(result, { status: 201, headers })
+  } catch (cause) {
+    if (cause instanceof NoRecapHistory || (cause instanceof RecapError && cause.status === 404)) {
+      return error('No Yearn history found for this recap.', 404)
+    }
+    return error('Could not create a short link. Try again or share an image.', 503)
+  }
+}

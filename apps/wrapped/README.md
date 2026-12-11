@@ -21,6 +21,17 @@ The main app loads root environment configuration. Its existing `ENVIO_GRAPHQL_U
 
 Injected wallets work without WalletConnect configuration. For WalletConnect, provide an app-specific project ID and allowed domain. ENS uses the configured Ethereum RPC through Viem. It tries the universal resolver first, then the resolver registered for the exact name when a legacy Ethereum address record is missed. Registry ownership is never substituted for an address record; RPC failures remain distinct from missing records. Connecting only supplies an address; no signature or transaction is requested.
 
+## Share links
+
+Configure `WRAPPED_RATE_LIMIT_REDIS_URL` and `WRAPPED_RATE_LIMIT_REDIS_TOKEN` with the Upstash REST URL and its
+read/write token in the Wrapped deployment or `apps/wrapped/.env.local`. Copy link and the sharing actions create a
+`/s/<id>` URL from the selected card. Wrapped resolves the stats from the recap and saves the visible card in Redis
+indefinitely. Anyone with the link can view it. Hidden wallet labels are omitted. Existing `?view=card#recap=…`
+links also work.
+
+Short links use the generic Wrapped image for social previews. Set `NEXT_PUBLIC_APP_URL` to the public origin
+of a custom deployment. Wrapped uses the deployment's Vercel URL by default on Vercel.
+
 ## Data and meaning
 
 The main Yearn server adds a small recap adapter around its existing settled holdings context and protocol-return history. It reuses normalized V2/V3 events, staking-family mappings, hidden-vault filtering, Kong PPS, yearn-prices historical prices and the existing event/result caches and request limits. Wrapped does not implement a second indexer, pricing collector or yield engine. Both apps validate the version-2 response with `@yearn/wrapped-contract`.
@@ -39,10 +50,14 @@ The first version intentionally has no annual USD earnings, withdrawal counterfa
 
 ## Snapshot previews
 
-Set the UTC cutoff in WRAPPED_SNAPSHOT_END and point WRAPPED_SNAPSHOT_BLOB_URL to the private prefix containing
-manifest.json. A linked Vercel project can authenticate with OIDC. For local development, supply a server-only
-BLOB_READ_WRITE_TOKEN or use a Vercel development token for a linked store. WRAPPED_SNAPSHOT_DIR can point to
-a packed or unpacked local export as an alternative. Use a release-specific Blob prefix so each snapshot has its own URL.
+For a deployment that follows published releases, set `WRAPPED_SNAPSHOT_BLOB_URL` to the private `latest.json` URL.
+The app reads the UTC cutoff and digest from this pointer and pins each request to the matching `packed-<digest>/`
+prefix in the same directory. The publisher updates the pointer after uploading and verifying the entire release.
+
+A pinned preview can set `WRAPPED_SNAPSHOT_END` to its UTC cutoff and `WRAPPED_SNAPSHOT_BLOB_URL` to its private
+release prefix. For a packed or unpacked local export, use `WRAPPED_SNAPSHOT_DIR` with `WRAPPED_SNAPSHOT_END`.
+A linked Vercel project can authenticate with OIDC. For local Blob development, supply a server-only
+`BLOB_READ_WRITE_TOKEN` or use a Vercel development token for a linked store.
 
 The gzip-shards-v1 format keeps a byte index for each shard. The recap API reads one wallet, and the browser
 decodes the gzip response with DecompressionStream. The API can also return plain JSON. Each server process reuses the
@@ -55,6 +70,10 @@ cutoff. They read the member pages and the matching `bundle-inputs` archive to r
 and select the strongest eligible comparisons. The browser receives one response. Together with
 the private pages, publish the output of `scripts/pack-bundle-inputs.ts` from the export repository under
 `bundle-inputs/`.
+
+If a remote Blob read fails, Wrapped requests live Yearn history for the wallet or the entire bundle. Live results
+use the live cutoff and omit snapshot rankings. A wallet missing from a healthy snapshot still returns `404`. If live
+history is also unavailable, the API returns `503` so the user can retry.
 
 For full hold duration, single-wallet exports need `longestOverlappingStreakDays` on each vault row. Bundle exports need
 `preYearPositionDeltas` for each member, with complete normalized pre-year `[chainId, vaultAddress, timestamp, sharesDelta]`

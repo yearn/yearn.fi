@@ -98,9 +98,7 @@ export function buildCards(
     holdComparison.metric === 'longest_hold_days_lifetime' &&
     holdComparison.value === hold
       ? `You held longer than ${Math.floor((holdComparison.beaten * 100) / holdComparison.population)}% of active Yearn users.`
-      : selectedHold?.recapOnly
-        ? 'Based on holds within the recap year only.'
-        : 'Just hanging out, compounding.'
+      : 'Just hanging out, compounding.'
   const holdings = chainHoldings(payload)
   const results = highlights?.vaultResults
   const ppsWinner = results?.pps.winner
@@ -128,15 +126,11 @@ export function buildCards(
     ? (Date.parse(payload.period.end) - Date.parse(payload.return.baselineDate)) / 86_400_000
     : 0
   const portfolioAnnualizedPct = annualizeReturn(returnPct, returnDays)
-  const partialReturnNote = 'Includes vaults with enough pricing data to calculate returns.'
   const balanceSlide = {
     ...common,
     value: closingBalance?.value == null ? 'Unavailable' : dollars(closingBalance.value),
     line: `Yearn vault balance in USD as of ${prettyDate(payload.period.end)}.`,
     chart: balance.map(({ date, ...point }) => ({ label: date, ...point })),
-    note: balance.some(({ coverage }) => coverage === 'partial')
-      ? 'Some dates show only part of the portfolio balance.'
-      : '',
     chartKind: 'line' as const
   }
   const governance = highlights?.governance
@@ -174,9 +168,9 @@ export function buildCards(
     {
       ...common,
       id: 'identity',
-      title: 'Your year in yVaults',
-      value: payload.addresses
-        ? name || 'Your wallet bundle'
+      title: payload.addresses?.length ? 'Oh hey... a bundle!' : 'Your year in yVaults',
+      value: payload.addresses?.length
+        ? name?.trim() || 'Wallet bundle'
         : `Hello ${name?.trim() || shortAddress(payload.address)}`,
       line: 'Every portfolio has a story.',
       note: ''
@@ -208,11 +202,6 @@ export function buildCards(
       annualizedPct: portfolioAnnualizedPct,
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
       line: returnPct === null ? 'Your return needs more data.' : 'Your calendar-year Growth Index return.',
-      note: partialReturn
-        ? partialReturnNote
-        : returnPct === null
-          ? 'Incomplete pricing or index coverage. Missing data is not zero return.'
-          : `Estimated protocol performance using Yearn Portfolio’s Growth Index. Baseline: ${payload.return.baselineDate}. Through ${payload.period.end}. Not personal profit or USD earnings.`,
       chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line' as const
     },
@@ -223,9 +212,7 @@ export function buildCards(
       annualizedPct: portfolioAnnualizedPct,
       value: returnPct === null ? 'Still a story.' : signed(returnPct),
       line: 'How each vault contributed to your portfolio return.',
-      note: partialReturn
-        ? partialReturnNote
-        : 'Contributions in percentage points of the portfolio Growth Index return.',
+      note: 'Contributions in percentage points of the portfolio Growth Index return.',
       chart: returnPoints.map(({ date, value }) => ({ label: date, value })),
       chartKind: 'line'
     },

@@ -13,6 +13,7 @@ import {
   type TLivePerformance,
   type TWrapped
 } from '@yearn/wrapped-contract'
+import { z } from 'zod'
 
 const decompress = promisify(gunzip)
 const blobMetadata: { current?: { release: string; expiresAt: number; entries: Map<string, unknown> } } = {}
@@ -30,6 +31,89 @@ function metadataForRelease(url: URL, end: string) {
 }
 
 export const usesStoredRecaps = () => Boolean(process.env.WRAPPED_SNAPSHOT_DIR || process.env.WRAPPED_SNAPSHOT_BLOB_URL)
+
+const snapshotYear = /^2026-\d{2}-\d{2}$/
+const snapshotPointerSchema = z.object({
+  version: z.literal(1),
+  through: z.iso.date().refine((date) => snapshotYear.test(date)),
+  digest: z.string().regex(/^[a-f0-9]{64}$/)
+})
+
+type TSnapshotSource = { root: string; end: string } | { url: URL; token: string; end: string; digest?: string }
+
+export class SnapshotBlobUnavailableError extends Error {}
+
+async function readBlob<T>(request: Request, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    request.signal.throwIfAborted()
+    throw new SnapshotBlobUnavailableError('Snapshot storage is unavailable', { cause: error })
+  }
+}
+
+async function fetchBlob(
+  request: Request,
+  url: URL,
+  token: string,
+  { range, allowMissing = false }: { range?: string; allowMissing?: boolean } = {}
+) {
+  const response = await readBlob(request, () =>
+    fetch(url, {
+      cache: 'no-store',
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + token, ...(range ? { Range: range, 'Accept-Encoding': 'identity' } : {}) },
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
+    })
+  )
+  if (response.ok) return response
+
+  await response.body?.cancel().catch(() => {})
+  request.signal.throwIfAborted()
+  if (allowMissing && response.status === 404) return response
+  throw new SnapshotBlobUnavailableError(`Snapshot storage returned HTTP ${response.status}`)
+}
+
+async function resolveSnapshot(request: Request): Promise<TSnapshotSource> {
+  const root = process.env.WRAPPED_SNAPSHOT_DIR
+  const remote = process.env.WRAPPED_SNAPSHOT_BLOB_URL
+  const pinnedEnd = () => {
+    const end = process.env.WRAPPED_SNAPSHOT_END
+    if (!end || !snapshotYear.test(end)) throw Error('Configure the snapshot end date')
+    return end
+  }
+  if (root && !remote) return { root, end: pinnedEnd() }
+  if (root || !remote) throw Error('Configure exactly one snapshot source')
+
+  const url = new URL(remote)
+  const token =
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    (process.env.VERCEL === '1' ? request.headers.get('x-vercel-oidc-token') : null) ||
+    process.env.VERCEL_OIDC_TOKEN
+  if (
+    url.protocol !== 'https:' ||
+    !/^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/.test(url.hostname) ||
+    url.port ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !token
+  ) {
+    throw Error('Configure an authenticated private Blob location')
+  }
+  if (!url.pathname.endsWith('/latest.json')) {
+    return { url: new URL(url.href.endsWith('/') ? url.href : url.href + '/'), token, end: pinnedEnd() }
+  }
+
+  // Bypass the Blob CDN for the mutable pointer. All release objects use immutable paths.
+  url.searchParams.set('cache', '0')
+  const response = await fetchBlob(request, url, token)
+  const { through: end, digest } = snapshotPointerSchema.parse(
+    JSON.parse(await readBlob(request, () => response.text()))
+  )
+  return { url: new URL(`packed-${digest}/`, url), token, end, digest }
+}
 
 function filterStoredBestVault(payload: TWrapped, performance: TLivePerformance): TWrapped {
   const { highlights } = payload
@@ -58,70 +142,45 @@ async function readStoredStory(
   request: Request,
   sharedReads: Map<string, Promise<unknown>>,
   timeZone?: string | null,
-  includeReplay = false
+  includeReplay = false,
+  resolvedSnapshot?: TSnapshotSource
 ) {
   const wallet = address.toLowerCase()
   if (!/^0x[a-f0-9]{40}$/.test(wallet)) throw Error('Invalid wallet address')
-  const root = process.env.WRAPPED_SNAPSHOT_DIR
-  const remote = process.env.WRAPPED_SNAPSHOT_BLOB_URL
-  const end = process.env.WRAPPED_SNAPSHOT_END
-  if (Boolean(root) === Boolean(remote) || !end || !/^2026-\d{2}-\d{2}$/.test(end)) {
-    throw Error('Configure exactly one snapshot source and its end date')
-  }
-
-  const url = remote ? new URL(remote.endsWith('/') ? remote : remote + '/') : null
-  const token =
-    process.env.BLOB_READ_WRITE_TOKEN ||
-    (process.env.VERCEL === '1' ? request.headers.get('x-vercel-oidc-token') : null) ||
-    process.env.VERCEL_OIDC_TOKEN
-  if (
-    url &&
-    (url.protocol !== 'https:' ||
-      !/^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/.test(url.hostname) ||
-      url.port ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      !token)
-  ) {
-    throw Error('Configure an authenticated private Blob prefix')
-  }
-
-  const fetchBlob = (path: string, range?: string) =>
-    fetch(new URL(path, url!), {
-      cache: 'no-store',
-      redirect: 'error',
-      headers: { Authorization: 'Bearer ' + token, ...(range ? { Range: range, 'Accept-Encoding': 'identity' } : {}) },
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
-    })
-  const loadJson = async (path: string): Promise<unknown> => {
-    if (root) {
+  const source = resolvedSnapshot ?? (await resolveSnapshot(request))
+  const { end } = source
+  const loadJson = async (path: string, allowMissing = false): Promise<unknown> => {
+    if ('root' in source) {
       try {
-        const bytes = await readFile(join(root, path), { signal: request.signal })
+        const bytes = await readFile(join(source.root, path), { signal: request.signal })
         return JSON.parse((path.endsWith('.gz') ? await decompress(bytes) : bytes).toString('utf8'))
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
         throw error
       }
     }
-    const response = await fetchBlob(path)
+    const response = await fetchBlob(request, new URL(path, source.url), source.token, { allowMissing })
     if (response.status === 404) return null
-    if (!response.ok) throw Error('Snapshot storage is unavailable')
     return path.endsWith('.gz')
-      ? JSON.parse((await decompress(Buffer.from(await response.arrayBuffer()))).toString('utf8'))
-      : response.json()
+      ? JSON.parse(
+          (await decompress(Buffer.from(await readBlob(request, () => response.arrayBuffer())))).toString('utf8')
+        )
+      : JSON.parse(await readBlob(request, () => response.text()))
   }
 
   const loadRange = async (path: string, start: number, last: number) => {
-    if (root) return streamBuffer(createReadStream(join(root, path), { start, end: last, signal: request.signal }))
-    const response = await fetchBlob(path, `bytes=${start}-${last}`)
+    if ('root' in source) {
+      return streamBuffer(createReadStream(join(source.root, path), { start, end: last, signal: request.signal }))
+    }
+    const response = await fetchBlob(request, new URL(path, source.url), source.token, {
+      range: `bytes=${start}-${last}`
+    })
     const range = response.headers.get('Content-Range')
     if (response.status !== 206 || !range?.startsWith(`bytes ${start}-${last}/`)) {
       await response.body?.cancel()
       throw Error('Snapshot storage did not return the requested byte range')
     }
-    return Buffer.from(await response.arrayBuffer())
+    return Buffer.from(await readBlob(request, () => response.arrayBuffer()))
   }
 
   const loadSharedJson = (path: string) => {
@@ -130,10 +189,18 @@ async function readStoredStory(
     return read
   }
 
-  const metadata = url ? metadataForRelease(url, end) : undefined
+  const metadata = 'url' in source ? metadataForRelease(source.url, end) : undefined
   const loadMetadata = (path: string) => metadata?.get(path) ?? loadSharedJson(path)
   const manifest = await loadMetadata('manifest.json')
-  if (!manifest || typeof manifest !== 'object' || !('through' in manifest) || manifest.through !== end) {
+  if (
+    !manifest ||
+    typeof manifest !== 'object' ||
+    !('through' in manifest) ||
+    manifest.through !== end ||
+    ('digest' in source &&
+      source.digest !== undefined &&
+      (!('digest' in manifest) || manifest.digest !== source.digest))
+  ) {
     throw Error('The configured snapshot manifest could not be verified')
   }
   const isPacked = 'pageFormat' in manifest
@@ -142,7 +209,7 @@ async function readStoredStory(
 
   const folder = 'pages/' + wallet.slice(2, 4)
   const loadWallet = async (): Promise<unknown> => {
-    if (!isPacked) return loadJson(`${folder}/${wallet}.json`)
+    if (!isPacked) return loadJson(`${folder}/${wallet}.json`, true)
     const path = `${folder}/index.json`
     const index = await loadMetadata(path)
     if (!index || typeof index !== 'object' || Array.isArray(index)) throw Error('Snapshot shard index is unavailable')
@@ -221,7 +288,9 @@ export function loadStoredStory(address: string, request: Request, timeZone?: st
 
 export type TStoredStory = NonNullable<Awaited<ReturnType<typeof readStoredStory>>>
 
-export function loadStoredStories(addresses: string[], request: Request) {
+export async function loadStoredStories(addresses: string[], request: Request) {
+  if (!addresses.length) return []
+  const source = await resolveSnapshot(request)
   const sharedReads = new Map<string, Promise<unknown>>()
   const batchSize = 4
   type TStory = Awaited<ReturnType<typeof readStoredStory>>
@@ -231,7 +300,7 @@ export function loadStoredStories(addresses: string[], request: Request) {
       const addressesInBatch = addresses.slice(index * batchSize, (index + 1) * batchSize)
       return stories.concat(
         await Promise.all(
-          addressesInBatch.map((address) => readStoredStory(address, request, sharedReads, undefined, true))
+          addressesInBatch.map((address) => readStoredStory(address, request, sharedReads, undefined, true, source))
         )
       )
     },

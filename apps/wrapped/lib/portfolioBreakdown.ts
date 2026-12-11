@@ -109,9 +109,9 @@ export function formatContribution(value: unknown): string {
   return `${rounded > 0 ? '+' : ''}${rounded.toFixed(2)} pp`
 }
 
-export function formatStackValue(value: unknown, unit: 'usd' | 'index', partial = false): string {
+export function formatStackValue(value: unknown, unit: 'usd' | 'index'): string {
   if (unit === 'index') return formatContribution(value)
-  return typeof value === 'number' ? `${partial ? 'Known ' : ''}${dollars(value)}` : 'Unavailable'
+  return typeof value === 'number' ? dollars(value) : 'Unavailable'
 }
 
 export function contributionArea(

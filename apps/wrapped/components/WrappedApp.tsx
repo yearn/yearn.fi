@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { BundlePicker } from '@wrapped/components/BundlePicker'
 import { SharedProfile, SharedProfileLoading, SharedRecapPage } from '@wrapped/components/SharedProfile'
 import { StoryVisualSlide } from '@wrapped/components/StoryVisualSlide'
@@ -16,14 +16,13 @@ import {
   isReturnCard,
   shortAddress
 } from '@wrapped/lib/cards'
-import { storyCoverage } from '@wrapped/lib/coverage'
 import { buildPortfolioBreakdown } from '@wrapped/lib/portfolioBreakdown'
 import { readSharedRecap } from '@wrapped/lib/recapShare'
 import { advanceScrollGesture, canScrollWithin, initialScrollGesture } from '@wrapped/lib/scrollNavigation'
 import { loadBundleStoryData, loadStoryData, NoRecapHistory, type TStoryVaultData } from '@wrapped/lib/storyData'
 import { buildVaultBalanceBreakdown } from '@wrapped/lib/vaultBalanceBreakdown'
-import { IconLinkOut } from '@yearn/site-header/icons/IconLinkOut'
 import { formatWalletAddress, useWalletDrawer } from '@yearn/wallet-ui'
+import { resolveEnsName } from '@yearn/wallet-ui/ens'
 import { parseBundleShare } from '@yearn/wallet-ui/portfolioBundles'
 import type { TWrapped } from '@yearn/wrapped-contract'
 import Image from 'next/image'
@@ -31,7 +30,8 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Address } from 'viem'
-import { useAccount, useDisconnect } from 'wagmi'
+import { mainnet } from 'viem/chains'
+import { useAccount, useDisconnect, usePublicClient } from 'wagmi'
 
 const orbitLogos = [
   '/landing-orbit/usdc.png',
@@ -91,8 +91,7 @@ function Entry({ onConnect }: { onConnect: () => void }) {
             </button>
           )}
           <p className="entry-status">
-            Yearn Wrapped fetches wallet data on demand and temporarily caches it. We do not collect or store any data
-            beyond what is publicly available onchain.
+            Yearn Wrapped fetches public onchain data on demand. Shared cards are stored indefinitely.
           </p>
         </div>
       </section>
@@ -122,12 +121,48 @@ function TypedGreeting({ text }: { text: string }) {
   )
 }
 
+function BundleMarquee({ name, wallets }: { name: string; wallets: readonly string[] }) {
+  const client = usePublicClient({ chainId: mainnet.id })
+  const ensNames = useQueries({
+    queries: wallets.map((wallet) => ({
+      queryKey: ['wrapped-bundle-ens', wallet.toLowerCase()],
+      queryFn: () => (client ? resolveEnsName(client, wallet as Address) : null),
+      enabled: Boolean(client),
+      staleTime: 10 * 60 * 1000,
+      retry: false
+    }))
+  })
+  const members = wallets.map((wallet, index) => ({ wallet, ensName: ensNames[index]?.data }))
+  return (
+    <div className="wallet-address bundle-marquee">
+      <div
+        className="marquee-track"
+        style={{ '--marquee-duration': `${Math.max(14, wallets.length * 5)}s` } as React.CSSProperties}
+      >
+        {['original', 'repeat'].map((copy) => (
+          <ul className="marquee-group" key={copy} aria-label="Bundle details" aria-hidden={copy === 'repeat'}>
+            <li>
+              <strong>{name}</strong>
+              <span aria-hidden="true">·</span>
+            </li>
+            {members.map(({ wallet, ensName }) => (
+              <li key={wallet} title={wallet} aria-label={ensName ?? wallet}>
+                <span aria-hidden="true">{ensName ?? formatWalletAddress(wallet)}</span>
+                <span aria-hidden="true">·</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string; vaultData?: TStoryVaultData }) {
   const vaultBalance = useMemo(
     () => buildVaultBalanceBreakdown(payload.highlights?.vaultBalances, payload.vaults, vaultData?.identities),
     [payload, vaultData]
   )
-  const coverage = useMemo(() => storyCoverage(payload, vaultData), [payload, vaultData])
   const hasVaultBalance = vaultBalance?.balance.some(({ value }) => value !== null)
   const balanceBreakdown = hasVaultBalance ? vaultBalance?.breakdown : null
   const storyCards = buildCards(
@@ -181,11 +216,11 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
     const root = story.current
     if (!root) return
     const handleWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('.coverage, .share-builder, .recap-style-settings'))
-        return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('.share-builder, .recap-style-settings')) return
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1)
-      if (canScrollWithin(event.target instanceof Element ? event.target : null, root, delta)) {
+      if (target?.closest('.persona-picker') || canScrollWithin(target, root, delta)) {
         gesture.current = initialScrollGesture
         return
       }
@@ -207,6 +242,7 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           '#head,input,summary,textarea,select,[contenteditable=true],dialog,[role=dialog],.recap-prompt-select'
         ) ||
         (target?.closest('.performance-timeline') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) ||
+        (target?.closest('.persona-picker') && ['ArrowUp', 'ArrowDown'].includes(event.key)) ||
         (target?.closest('.vault-marquee') &&
           ['ArrowUp', 'ArrowDown'].includes(event.key) &&
           window.matchMedia('(max-width: 600px)').matches)
@@ -227,86 +263,13 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
   const bundle = Boolean(payload.addresses?.length)
   return (
     <main className="story" ref={story}>
-      {(coverage.rows.length > 0 || coverage.notes.length > 0) && (
-        <>
-          <button
-            className="coverage-toggle"
-            type="button"
-            popoverTarget="story-coverage"
-            aria-label="Missing vault data"
-            title="Missing vault data"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M10.4 4.2a1.85 1.85 0 0 1 3.2 0l8.1 14a1.85 1.85 0 0 1-1.6 2.8H3.9a1.85 1.85 0 0 1-1.6-2.8z"
-                fill="#ffcb52"
-                stroke="#805300"
-                strokeWidth="1.4"
-              />
-              <path d="M12 8v5" stroke="#493200" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="12" cy="16.5" r="1.2" fill="#493200" />
-            </svg>
-          </button>
-          <section
-            id="story-coverage"
-            popover="auto"
-            role="dialog"
-            aria-labelledby="story-coverage-title"
-            className="coverage"
-          >
-            <header>
-              <h2 id="story-coverage-title">Missing vault data</h2>
-              <button
-                type="button"
-                popoverTarget="story-coverage"
-                popoverTargetAction="hide"
-                aria-label="Close missing vault data"
-              >
-                ×
-              </button>
-            </header>
-            {coverage.notes.map((issue) => (
-              <p key={issue}>{issue}</p>
-            ))}
-            {coverage.rows.length > 0 && (
-              <>
-                <p>Each total includes the vaults we could measure on that date.</p>
-                <ul className="coverage-vaults">
-                  {coverage.rows.map(({ key, name, chain, href, effects }) => (
-                    <li key={key}>
-                      <details>
-                        <summary>
-                          <strong>{name}</strong> · {chain}{' '}
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`View ${name} on ${chain} at yearn.fi`}
-                          >
-                            <IconLinkOut width={15} height={15} aria-hidden="true" />
-                          </a>
-                        </summary>
-                        <ul>
-                          {effects.map((effect) => (
-                            <li key={effect}>{effect}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        </>
-      )}
       <div className="story-stage">
         <section
           key={slideKey}
           className="slide-area"
           onTouchStart={(event) => {
             const target = event.target instanceof Element ? event.target : null
-            if (event.touches.length !== 1 || target?.closest('.recap-share-dialog')) {
+            if (event.touches.length !== 1 || target?.closest('.recap-share-dialog, .persona-picker')) {
               touch.current = null
               return
             }
@@ -369,16 +332,15 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
                 breakdown={breakdown}
                 balanceBreakdown={balanceBreakdown}
               />
+            ) : payload.addresses?.length ? (
+              <div className="bundle-intro">
+                <TypedGreeting text={card.title} />
+                <BundleMarquee name={card.value} wallets={payload.addresses} />
+              </div>
             ) : (
               <>
                 <TypedGreeting text={card.value} />
-                {(payload.addresses || name?.trim()) && (
-                  <p className="wallet-address">
-                    {payload.addresses
-                      ? `${payload.addresses.length} ${payload.addresses.length === 1 ? 'wallet' : 'wallets'}`
-                      : payload.address}
-                  </p>
-                )}
+                {name?.trim() && <p className="wallet-address">{payload.address}</p>}
                 <p className="slide-line">{card.line}</p>
               </>
             )}
@@ -401,7 +363,9 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
       </div>
       <footer className="story-controls">
         <nav className="slide-nav" aria-label="Slide navigation">
-          {!visual && <p className="slide-nav-prompt">Scroll down to see yours.</p>}
+          {!visual && (
+            <p className="slide-nav-prompt">{bundle ? 'Scroll down for your recap.' : 'Scroll down to see yours.'}</p>
+          )}
           {[
             { label: 'Previous slide', icon: 'previous', index: active - 1 },
             { label: 'Next slide', icon: 'next', index: active + 1 }
@@ -601,7 +565,6 @@ export function WrappedApp({
       <WrappedHeader
         viewedWallet={viewedWallet}
         walletTitle={sharedCardView ? undefined : (bundle?.name ?? address)}
-        onConnect={connect}
         onHome={goHome}
       />
       {sharedCardView ? (

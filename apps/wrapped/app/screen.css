@@ -1126,6 +1126,81 @@
 .screen-content[data-view="vaults"] > .screen-hero > strong {
   font-size: clamp(32px, 5vw, 66px);
 }
+.bundle-intro {
+  display: grid;
+  gap: clamp(16px, 3vw, 24px);
+  width: min(100%, 860px);
+  margin-inline: auto;
+}
+.bundle-intro .greeting {
+  margin: 0;
+  text-wrap: balance;
+}
+.bundle-marquee {
+  container-type: inline-size;
+  width: min(100%, 460px);
+  margin-block-start: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+}
+.bundle-marquee .marquee-group {
+  align-items: center;
+  gap: 0;
+  min-width: 100cqw;
+  padding: 0;
+  white-space: nowrap;
+}
+.bundle-marquee li {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: space-around;
+  gap: 16px;
+  padding-inline: 8px;
+}
+.bundle-marquee li span:last-child {
+  color: var(--wrapped-accent);
+}
+.bundle-marquee strong {
+  color: var(--color-text-primary);
+}
+@media (hover: hover) {
+  .bundle-marquee:hover .marquee-track {
+    animation-play-state: paused;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bundle-intro .greeting-space {
+    visibility: visible;
+  }
+  .bundle-intro .greeting-space + span {
+    visibility: hidden;
+  }
+  .bundle-marquee {
+    mask-image: none;
+  }
+  .bundle-marquee .marquee-track {
+    width: 100%;
+    animation: none;
+    will-change: auto;
+  }
+  .bundle-marquee .marquee-group {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+  }
+  .bundle-marquee li {
+    flex: 0 0 auto;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .bundle-marquee li:last-child span:last-child,
+  .bundle-marquee .marquee-group[aria-hidden="true"] {
+    display: none;
+  }
+}
+
 @keyframes vault-marquee-loop {
   to {
     transform: translateX(-50%);
@@ -1203,9 +1278,6 @@
   background: var(--color-surface);
   border-radius: 12px;
   padding: 0;
-}
-.governance-snapshot:focus-visible + svg {
-  outline: 2px solid var(--color-primary);
 }
 .performance-timeline svg {
   display: block;

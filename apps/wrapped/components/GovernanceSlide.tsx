@@ -35,7 +35,6 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
   const points = snapshots.map(({ point }) => point)
   const { point: snapshot, total } = snapshots[active ?? last]
   const knownPositions = Object.keys(snapshot.stackBands).length
-  const incomplete = data.snapshots[active ?? last].values.some((value) => value === null)
   const max = Math.max(...snapshots.map(({ total }) => total))
   const x = 15 + (570 * (active ?? last)) / Math.max(1, last)
   function inspect(event: PointerEvent<SVGSVGElement>) {
@@ -102,7 +101,7 @@ function GovernanceBalances({ data }: { data: TWrappedGovernance }) {
         </div>
         <dl className="monthly-detail-stats governance-balance-legend">
           <div>
-            <dt>{incomplete ? 'Known total' : 'Total'}</dt>
+            <dt>Total</dt>
             <dd>
               {knownPositions ? total.toLocaleString('en', { maximumSignificantDigits: 6 }) + ' YFI' : 'Unavailable'}
             </dd>

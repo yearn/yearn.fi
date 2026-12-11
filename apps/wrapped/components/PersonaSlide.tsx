@@ -2,22 +2,18 @@
 
 import type { TWalletPersona } from '@wrapped/lib/persona'
 import Image from 'next/image'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
 export function PersonaSlide({ title, traits }: { title: string; traits: [TWalletPersona, ...TWalletPersona[]] }) {
   const [selectedName, setSelectedName] = useState<TWalletPersona['name']>()
-  const rail = useRef<HTMLElement>(null)
   const [primary, ...secondary] = traits
   const selected = traits.find(({ name }) => name === selectedName) ?? primary
-  const choices = secondary.map((trait) => (trait === selected ? primary : trait))
-  const transitionName = (trait: TWalletPersona) => `persona-trait-${traits.indexOf(trait)}`
+  const hasSecondary = secondary.length > 0
 
-  const select = (trait: TWalletPersona, slot: number) => {
-    const update = () => {
-      flushSync(() => setSelectedName(trait.name))
-      rail.current?.querySelectorAll('button')[slot]?.focus({ preventScroll: true })
-    }
+  const select = (trait: TWalletPersona) => {
+    if (trait === selected) return
+    const update = () => flushSync(() => setSelectedName(trait.name))
     if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.startViewTransition(update)
     } else {
@@ -32,7 +28,7 @@ export function PersonaSlide({ title, traits }: { title: string; traits: [TWalle
       </header>
       <div className="persona-stage">
         <div className="persona-deck">
-          <div className="persona-poster" style={{ viewTransitionName: transitionName(selected) }} aria-live="polite">
+          <div className="persona-poster" aria-live="polite">
             <Image className="persona-poster-art" src={selected.art} alt="" width={1200} height={1500} unoptimized />
             <Image
               className="persona-poster-brand"
@@ -43,28 +39,40 @@ export function PersonaSlide({ title, traits }: { title: string; traits: [TWalle
               unoptimized
             />
             <div className="persona-poster-copy">
-              <p className="persona-poster-rank">{selected === primary ? 'Primary' : 'Secondary'}</p>
+              {!hasSecondary && <p className="persona-poster-rank">Primary</p>}
               <h2>{selected.name}</h2>
               <p>{selected.line}</p>
               <p className="persona-poster-reason">{selected.reason}</p>
             </div>
           </div>
-          {choices.length > 0 && (
-            <nav className="persona-rail" ref={rail} aria-label="Other vault personality traits">
-              {choices.map((trait, slot) => (
-                <button
-                  className="persona-mini"
-                  type="button"
-                  key={trait.name}
-                  aria-label={`Show ${trait.name}${trait === primary ? ' (primary)' : ''}`}
-                  title={trait.name}
-                  data-primary={trait === primary || undefined}
-                  style={{ viewTransitionName: transitionName(trait) }}
-                  onClick={() => select(trait, slot)}
-                >
-                  <Image src={trait.art} alt="" width={1200} height={1500} unoptimized />
-                </button>
-              ))}
+          {hasSecondary && (
+            <nav className="persona-picker" aria-label="Vault personalities">
+              <p className="persona-rail-label">Primary</p>
+              <button
+                className="persona-mini"
+                type="button"
+                aria-label="Primary"
+                aria-pressed={selected === primary}
+                onClick={() => select(primary)}
+              >
+                <Image src={primary.art} alt="" width={1200} height={1500} unoptimized />
+              </button>
+              <p className="persona-rail-label">Secondary</p>
+              <div className="persona-rail">
+                {secondary.map((trait) => (
+                  <button
+                    className="persona-mini"
+                    type="button"
+                    key={trait.name}
+                    aria-label={`Show ${trait.name}`}
+                    aria-pressed={trait === selected}
+                    title={trait.name}
+                    onClick={() => select(trait)}
+                  >
+                    <Image src={trait.art} alt="" width={1200} height={1500} unoptimized />
+                  </button>
+                ))}
+              </div>
             </nav>
           )}
         </div>

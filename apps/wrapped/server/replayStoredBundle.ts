@@ -275,28 +275,23 @@ export async function replayStoredBundle(
   // The archived wallet charts carry at most three missing daily market observations.
   const quote = (series: (number | null)[] | undefined, i: number) =>
     series?.slice(Math.max(0, i - 3), i + 1).findLast((value) => value !== null) ?? null
-  const vaultBalances = timestamps.slice(1).flatMap((timestamp, indexInYear) => {
-    if (new Date(timestamp * 1000).getUTCDay() !== 0 && timestamp !== end) return []
-    return [
-      {
-        date: dateOf(timestamp),
-        vaults: vaults.flatMap(({ chainId, address: vaultAddress }) => {
-          const key = keyOf({ chainId, address: vaultAddress })
-          const shares = getIndexedShareBalanceAtTimestamp(index, vaultAddress, chainId, timestamp)
-          if (shares <= 0n && !incomplete.has(key)) return []
-          const vault = metadata.get(key)
-          const rate = quote(market.pps[key], indexInYear + 1)
-          const price = vault
-            ? quote(market.prices[`${getChainPrefix(chainId)}:${vault.token.address}`], indexInYear + 1)
-            : null
-          const usd =
-            !incomplete.has(key) && vault && rate !== null && price !== null
-              ? (Number(shares) / 10 ** vault.decimals) * rate * price
-              : null
-          return [{ chainId, address: vaultAddress, usd: usd === null || !Number.isFinite(usd) ? null : usd }]
-        })
-      }
-    ]
-  })
+  const vaultBalances = timestamps.slice(1).map((timestamp, indexInYear) => ({
+    date: dateOf(timestamp),
+    vaults: vaults.flatMap(({ chainId, address: vaultAddress }) => {
+      const key = keyOf({ chainId, address: vaultAddress })
+      const shares = getIndexedShareBalanceAtTimestamp(index, vaultAddress, chainId, timestamp)
+      if (shares <= 0n && !incomplete.has(key)) return []
+      const vault = metadata.get(key)
+      const rate = quote(market.pps[key], indexInYear + 1)
+      const price = vault
+        ? quote(market.prices[`${getChainPrefix(chainId)}:${vault.token.address}`], indexInYear + 1)
+        : null
+      const usd =
+        !incomplete.has(key) && vault && rate !== null && price !== null
+          ? (Number(shares) / 10 ** vault.decimals) * rate * price
+          : null
+      return [{ chainId, address: vaultAddress, usd: usd === null || !Number.isFinite(usd) ? null : usd }]
+    })
+  }))
   return { vaults, vaultBalances, families, portfolioReturn, activity, earnings: await earnings }
 }

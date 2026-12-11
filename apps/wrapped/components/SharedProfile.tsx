@@ -14,7 +14,13 @@ export function SharedProfileLoading() {
   )
 }
 
-export function SharedRecapPage({ card }: { card: TSharedRecap | null }) {
+export function SharedRecapPage({
+  card,
+  message = 'This recap card couldn’t be opened.'
+}: {
+  card: TSharedRecap | null
+  message?: string
+}) {
   const personality = card?.persona
     ? { id: 'personality', label: card.persona.line, value: card.persona.name }
     : undefined
@@ -32,7 +38,7 @@ export function SharedRecapPage({ card }: { card: TSharedRecap | null }) {
           label="Shared Yearn Wrapped card"
         />
       ) : (
-        <p>This recap card couldn’t be opened.</p>
+        <p>{message}</p>
       )}
       <Link className="primary shared-profile-story" href="/">
         View your own vault story

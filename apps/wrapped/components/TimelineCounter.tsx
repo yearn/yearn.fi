@@ -1,6 +1,7 @@
 'use client'
 
 import { dollars } from '@wrapped/lib/highlights'
+import { formatApyDisplay } from '@yearn/wrapped-contract/format-apy'
 import { type RefObject, useEffect, useState } from 'react'
 
 const returnFormatter = new Intl.NumberFormat('en', {
@@ -14,7 +15,7 @@ export function TimelineCounter({
   revealRef
 }: {
   value: number | null
-  unit: 'usd' | 'percent'
+  unit: 'usd' | 'percent' | 'apy'
   revealRef: RefObject<SVGRectElement | null>
 }) {
   const [progress, setProgress] = useState(0)
@@ -35,7 +36,12 @@ export function TimelineCounter({
   }, [revealRef, value])
 
   if (value === null) return 'Unavailable'
-  const format = unit === 'usd' ? dollars : (pct: number) => `${returnFormatter.format(pct)}%`
+  const format =
+    unit === 'usd'
+      ? dollars
+      : unit === 'apy'
+        ? (pct: number) => formatApyDisplay(pct / 100)
+        : (pct: number) => `${returnFormatter.format(pct)}%`
   return (
     <span className="portfolio-return-value">
       <span className="sr-only">{format(value)}</span>

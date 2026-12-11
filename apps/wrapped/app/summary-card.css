@@ -70,9 +70,7 @@
 }
 .custom-summary-vault-label {
   max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .custom-summary-stats dd {
   order: -1;
@@ -228,9 +226,26 @@
   position: relative;
   grid-area: action;
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
   place-items: center;
-  width: 100%;
+  gap: 8px;
+  width: min(100%, 568px);
   min-height: 52px;
+}
+.recap-style-actions > .recap-share-trigger {
+  white-space: nowrap;
+}
+.recap-style-actions > .recap-new-wallet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  text-align: center;
+}
+.recap-style-actions > .recap-new-wallet:hover {
+  background: var(--color-surface-secondary);
 }
 .recap-style-slide .recap-style-mobile-trigger,
 .recap-style-close,
@@ -251,6 +266,19 @@
   }
   .recap-style-slide[data-editing] .recap-poster-frame {
     left: calc((var(--recap-editor-width) + var(--recap-editor-gap)) / -2);
+  }
+  .recap-style-slide[data-editing] .recap-style-actions {
+    min-height: 76px;
+  }
+  .recap-style-slide[data-editing] .recap-new-wallet {
+    display: none;
+  }
+  .recap-poster-frame .recap-style-card-actions {
+    position: absolute;
+    inset: calc(100% + 12px) 0 auto auto;
+    max-inline-size: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
   .slide[data-card="custom-summary"]:has(.recap-style-slide[data-editing]) .story-visual-title {
     transform: translateY(-36px);
@@ -325,8 +353,8 @@
 }
 
 @media (max-width: 800px) {
-  .recap-style-actions > :is(.recap-style-desktop-trigger, .recap-style-share-actions),
-  .recap-poster-frame > .recap-style-tabs {
+  .recap-style-actions > .recap-style-desktop-trigger,
+  .recap-poster-frame > :is(.recap-style-tabs, .recap-style-card-actions) {
     display: none;
   }
   .recap-style-slide .recap-style-mobile-trigger {
@@ -382,9 +410,7 @@
   color: var(--color-text-primary);
   text-align: start;
 }
-.recap-prompt-button:focus-visible,
 .recap-prompt-button[aria-expanded="true"] {
-  outline: none;
   border-color: var(--color-accent);
 }
 .recap-prompt-menu {
@@ -421,10 +447,6 @@
 .recap-prompt-menu button:is(:hover, :focus-visible):not(:disabled) {
   background: var(--color-surface-secondary);
 }
-.recap-prompt-menu button:focus-visible {
-  outline: none;
-  border-color: var(--color-accent);
-}
 .recap-identity-toggle {
   display: flex;
   flex-wrap: wrap;
@@ -459,7 +481,7 @@
   grid-template:
     "styles styles" auto
     "preview options" auto
-    "actions actions" auto
+    "actions options" auto
     / minmax(0, 3fr) minmax(0, 2fr);
   align-content: start;
 }
@@ -475,7 +497,7 @@
 }
 .recap-share-actions {
   grid-area: actions;
-  justify-content: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
 }
 .recap-share-actions .recap-style-feedback:empty {
