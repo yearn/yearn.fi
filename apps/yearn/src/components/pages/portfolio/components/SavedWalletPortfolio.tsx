@@ -1,6 +1,12 @@
+import { usePlausible } from '@hooks/usePlausible'
+import { EmptySectionCard } from '@pages/portfolio/components/EmptySectionCard'
 import { PortfolioDropdown } from '@pages/portfolio/components/PortfolioDropdown'
 import { PortfolioHeaderSection } from '@pages/portfolio/components/PortfolioHeaderSection'
+import { PortfolioHistoryBreakdownModal } from '@pages/portfolio/components/PortfolioHistoryBreakdownModal'
 import {
+  EMBEDDED_PORTFOLIO_CHART_CLASS_NAME,
+  PORTFOLIO_CHART_MARGIN,
+  PORTFOLIO_CHART_NOTICE_CLASS_NAME,
   PortfolioHistoryChart,
   PortfolioHistoryChartControls,
   type TGrowthDisplayMode,
@@ -11,14 +17,18 @@ import { PortfolioOverview } from '@pages/portfolio/components/PortfolioOverview
 import { PortfolioWalletLabel } from '@pages/portfolio/components/PortfolioWalletLabel'
 import { SavedWalletOtherPositions } from '@pages/portfolio/components/SavedWalletOtherPositions'
 import {
+  comparePortfolioGrowthVaults,
   getPortfolioGrowthVaultKey,
   mapPortfolioGrowthVaults,
   type TMappedPortfolioGrowthVault,
   toPortfolioGrowthDisplay
 } from '@pages/portfolio/hooks/usePortfolioGrowth'
+import { usePortfolioHistoryLoadTracking } from '@pages/portfolio/hooks/usePortfolioHistoryLoadTracking'
 import {
   buildPortfolioVaultLookup,
   getLatestYvUsdHistoricalApyValue,
+  getPortfolioApyMetrics,
+  getPortfolioVaultEstimatedAPY,
   getPortfolioVaultFlags
 } from '@pages/portfolio/hooks/usePortfolioModel.helpers'
 import {
@@ -32,10 +42,13 @@ import {
   type TSavedWalletPosition,
   type TSavedWalletVaultRow
 } from '@pages/portfolio/utils/savedPortfolioVaultRows'
-import { combineWalletHistory, combineWalletPositions } from '@pages/portfolio/utils/savedWalletPortfolio'
+import {
+  combineWalletHistory,
+  combineWalletPositions,
+  type TChartBreakdownPoint
+} from '@pages/portfolio/utils/savedWalletPortfolio'
 import { ChartContainer, ChartTooltip } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import {
-  CHART_WITH_AXES_MARGIN,
   CHART_Y_AXIS_TICK_MARGIN,
   CHART_Y_AXIS_TICK_STYLE,
   CHART_Y_AXIS_WIDTH
@@ -43,7 +56,7 @@ import {
 import { VaultsListHead } from '@pages/vaults/components/list/VaultsListHead'
 import { formatSignedPortfolioGrowthUsd, VaultsListRowPresentation } from '@pages/vaults/components/list/VaultsListRow'
 import { useAppSettings } from '@pages/vaults/contexts/useAppSettings'
-import { getVaultAPR } from '@pages/vaults/domain/kongVaultSelectors'
+import { getVaultTVL } from '@pages/vaults/domain/kongVaultSelectors'
 import { useYvUsdCharts } from '@pages/vaults/hooks/useYvUsdCharts'
 import { useYvUsdVaults } from '@pages/vaults/hooks/useYvUsdVaults'
 import { usePersistedShowHiddenVaults } from '@pages/vaults/hooks/vaultsFiltersStorage'
@@ -53,11 +66,12 @@ import {
   getChartMonthlyTicks,
   getTimeframeLimit
 } from '@pages/vaults/utils/charts'
+import { getWeightedYvUsdApy } from '@pages/vaults/utils/yvUsd'
 import { EmptyState } from '@shared/components/EmptyState'
 import { YearnLogoSpinner } from '@shared/components/YearnLogoSpinner'
 import { useYearn } from '@shared/contexts/useYearn'
 import type { TSortDirection } from '@shared/types'
-import { formatAmount, formatTvlDisplay, formatUSD, truncateHex } from '@shared/utils'
+import { formatAmount, formatTvlDisplay, formatUSD, numberSort, truncateHex } from '@shared/utils'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import { calculateVaultEstimatedAPY, calculateVaultHistoricalAPY } from '@shared/utils/vaultApy'
 import Link from 'next/link'
@@ -76,19 +90,31 @@ function displayValue(value: number | null) {
 
 function SavedWalletHistoryChart({
   data,
-  denomination
+  denomination,
+  onDateSelect
 }: {
   data: ReturnType<typeof combineWalletHistory>
   denomination: TPortfolioHistoryDenomination
+  onDateSelect: (date: string, value: number) => void
 }) {
   const gradientId = useId()
   return (
-    <div className="h-[290px]">
+    <div className="min-h-0 flex-1">
       <ChartContainer
         config={chartConfig}
+        style={{ height: '100%', aspectRatio: 'unset' }}
         aria-label={`Settled wallet balance history in ${denomination.toUpperCase()}`}
+        className="cursor-pointer"
       >
-        <ComposedChart data={data} margin={CHART_WITH_AXES_MARGIN} accessibilityLayer>
+        <ComposedChart
+          data={data}
+          margin={PORTFOLIO_CHART_MARGIN}
+          accessibilityLayer
+          onClick={({ activeLabel }) => {
+            const point = data.find(({ date }) => date === activeLabel)
+            if (point && point.value !== null) onDateSelect(point.date, point.value)
+          }}
+        >
           <defs>
             <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
               <stop offset="5%" stopColor="var(--color-value)" stopOpacity={0.5} />
@@ -136,6 +162,9 @@ function SavedWalletHistoryChart({
                       ? `${formatAmount(point.value, 2, 4)} ETH`
                       : displayValue(point.value)}
                   </div>
+                  {point.value !== null ? (
+                    <div className="text-xs text-text-secondary">Click to see breakdown</div>
+                  ) : null}
                 </div>
               )
             }}
@@ -236,20 +265,38 @@ function SavedWalletVaultRows({
   wallets,
   growthByVault,
   isGrowthLoading,
+  sortBy = 'holdings',
   sortDirection
 }: {
   rows: TSavedWalletVaultRow[]
   wallets: readonly Address[]
   growthByVault: ReadonlyMap<string, TMappedPortfolioGrowthVault>
   isGrowthLoading: boolean
+  sortBy?: string
   sortDirection: TSortDirection
 }) {
+  function getSortValue({ vault, yvUsdPositionApy }: TSavedWalletVaultRow): number | undefined {
+    if (!vault) return
+    if (sortBy === 'tvl') return getVaultTVL(vault).tvl ?? undefined
+    return (yvUsdPositionApy ? yvUsdPositionApy.blendedApy : getPortfolioVaultEstimatedAPY(vault)) ?? undefined
+  }
+
   const sorted =
-    sortDirection === 'asc'
-      ? rows.toSorted(
-          (a, b) => (a.position.value ?? Number.POSITIVE_INFINITY) - (b.position.value ?? Number.POSITIVE_INFINITY)
-        )
-      : rows
+    sortBy === 'holdings' && sortDirection !== 'asc'
+      ? rows
+      : rows.toSorted((left, right) => {
+          if (sortBy === 'growth') {
+            return comparePortfolioGrowthVaults(
+              growthByVault.get(getPortfolioGrowthVaultKey(left.position)),
+              growthByVault.get(getPortfolioGrowthVaultKey(right.position)),
+              sortDirection
+            )
+          }
+          if (sortBy === 'tvl' || sortBy === 'apy') {
+            return numberSort({ a: getSortValue(left), b: getSortValue(right), sortDirection })
+          }
+          return (left.position.value ?? Number.POSITIVE_INFINITY) - (right.position.value ?? Number.POSITIVE_INFINITY)
+        })
 
   return (
     <>
@@ -346,7 +393,16 @@ function WalletVaultGroup({
   )
 }
 
-export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
+export function SavedWalletPortfolio({
+  wallets,
+  isConnectedView = false,
+  isBundle = false
+}: {
+  wallets: Address[]
+  isConnectedView?: boolean
+  isBundle?: boolean
+}) {
+  const trackEvent = usePlausible()
   const { allVaults } = useYearn()
   const { listVault: yvUsdVault, unlockedVault, lockedVault } = useYvUsdVaults()
   const { apyData: yvUsdHistoricalApyData } = useYvUsdCharts()
@@ -358,7 +414,10 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   const [tab, setTab] = useState<TPortfolioHistoryChartTab>('balance')
   const [mode, setMode] = useState<TGrowthDisplayMode | null>(null)
   const [viewBy, setViewBy] = useState<TVaultView>('Bundle')
+  const [sortBy, setSortBy] = useState('holdings')
   const [sortDirection, setSortDirection] = useState<TSortDirection>('desc')
+  const [breakdownPoint, setBreakdownPoint] = useState<TChartBreakdownPoint | null>(null)
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false)
   const showWalletGroups = wallets.length > 1 && viewBy === 'Wallet'
   const settledDay = usePortfolioSettledDay()
   const settledDate = settledDay.data
@@ -384,10 +443,31 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
   const loadingPositions = positions.some(({ isPending }) => isPending)
   const loadingHistory = history.some(({ isPending }) => isPending)
   const failedHistory = history.filter(({ isError }) => isError)
-  const hasIncompleteHistory =
-    failedHistory.length > 0 ||
-    history.some(({ data }) => data?.dataPoints.some(({ coverage }) => coverage !== 'complete'))
+  const reserveNoticeSpace =
+    failedHistory.length > 0 || Object.values(protocolReturn?.summary.growthIsPartial ?? {}).some(Boolean)
   const hasHistory = chart.some(({ value }) => value !== null)
+  const historyLoadKey = isConnectedView && settledDate ? `${wallets[0]}:${settledDate}:${fetchTimeframe}` : null
+  const balanceError = failedHistory[0]?.error
+  usePortfolioHistoryLoadTracking({
+    eventName: PLAUSIBLE_EVENTS.PORTFOLIO_BALANCE_HISTORY_LOAD,
+    loadKey: historyLoadKey ? `${historyLoadKey}:${denomination}` : null,
+    timeframe: fetchTimeframe,
+    denomination,
+    isLoading: loadingHistory,
+    isEmpty: !hasHistory && !balanceError,
+    error: balanceError,
+    pointCount: history[0]?.data?.dataPoints.length
+  })
+  usePortfolioHistoryLoadTracking({
+    eventName: PLAUSIBLE_EVENTS.PORTFOLIO_PROTOCOL_RETURN_HISTORY_LOAD,
+    loadKey: historyLoadKey,
+    timeframe: fetchTimeframe,
+    denomination,
+    isLoading: growth.isPending,
+    isEmpty: protocolReturn?.dataPoints.length === 0,
+    error: growth.error,
+    pointCount: protocolReturn?.dataPoints.length
+  })
   const retryPositions = positions.filter(
     (query) =>
       !query.isPending &&
@@ -411,15 +491,9 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
     shouldHideDust
   }
   const rows = getSavedPortfolioVaultRows({ positions: combined.rows, ...vaultRowOptions })
-  const apy = rows.reduce(
+  const historicalTotals = rows.reduce(
     (totals, { position: { value }, vault, yvUsdPositionApy, yvUsdHistoricalApy }) => {
       if (value === null || value <= 0) return totals
-      const estimated = vault ? calculateVaultEstimatedAPY(vault) : null
-      const current = yvUsdPositionApy
-        ? yvUsdPositionApy.blendedApy
-        : estimated === 0 && vault && !getVaultAPR(vault).netAPR
-          ? null
-          : estimated
       const historical = yvUsdPositionApy
         ? (yvUsdHistoricalApy ?? null)
         : vault
@@ -427,17 +501,54 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
           : null
       return {
         value: totals.value + value,
-        current: totals.current !== null && current !== null ? totals.current + current * value : null,
         historical: totals.historical !== null && historical !== null ? totals.historical + historical * value : null
       }
     },
-    { value: 0, current: 0, historical: 0 } as { value: number; current: number | null; historical: number | null }
+    { value: 0, historical: 0 } as { value: number; historical: number | null }
   )
   const completeValue =
     combined.fullyValuedWallets === wallets.length &&
     rows.every(({ position }) => position.wallets.every(({ value }) => value !== null))
-      ? apy.value
+      ? historicalTotals.value
       : 0
+  const currentApy = getPortfolioApyMetrics(
+    completeValue
+      ? rows.map(({ position: { value }, vault, yvUsdPositionApy }) => {
+          if (yvUsdPositionApy) {
+            const { locked, unlocked } = yvUsdPositionApy
+            const apy = getWeightedYvUsdApy({
+              lockedValue: locked.value,
+              lockedApy: locked.apy,
+              unlockedValue: unlocked.value,
+              unlockedApy: unlocked.apy
+            })
+            return { value, apy }
+          }
+          return { value, apy: vault ? getPortfolioVaultEstimatedAPY(vault) : null }
+        })
+      : []
+  )
+
+  function sortPositions(field: string, direction: TSortDirection): void {
+    setSortBy(field)
+    setSortDirection(direction)
+  }
+
+  function openBreakdown(date: string, value: number): void {
+    trackEvent(PLAUSIBLE_EVENTS.PORTFOLIO_HISTORY_BREAKDOWN_CLICK, {
+      props: { denomination, timeframe }
+    })
+    setBreakdownPoint({
+      date,
+      value,
+      denomination,
+      wallets: wallets.map((address, index) => {
+        const point = history[index]?.data?.dataPoints.find((point) => point.date === date)
+        return { address, value: point?.value ?? null, coverage: point?.coverage ?? 'unavailable' }
+      })
+    })
+    setIsBreakdownOpen(true)
+  }
 
   if (!settledDate && settledDay.isError) {
     return (
@@ -466,24 +577,13 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
             onTimeframeChange={setTimeframe}
             resolvedGrowthDisplayMode={mode ?? protocolReturn?.summary.recommendedGrowthDisplay ?? 'index'}
             onGrowthDisplayModeOverrideChange={setMode}
-            className="h-full"
+            className="h-[380px]"
           >
             {tab === 'balance' ? (
-              <section className="flex min-h-[380px] flex-col pt-16" aria-label="Balance history">
-                {!loadingHistory && hasHistory ? (
-                  <SavedWalletHistoryChart data={chart} denomination={denomination} />
-                ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-sm text-text-secondary">
-                    {loadingHistory ? <YearnLogoSpinner className="size-10" logoClassName="size-6" /> : null}
-                    {loadingHistory ? 'Loading balance history…' : 'Balance history is unavailable.'}
-                  </div>
-                )}
-                {!loadingHistory && hasIncompleteHistory ? (
-                  <div className="flex flex-wrap items-center justify-center gap-x-2 px-4 py-2 text-xs text-text-secondary">
-                    {hasHistory ? (
-                      <p role="status">Some wallet history is missing. Showing available balances only.</p>
-                    ) : null}
-                    {failedHistory.length ? (
+              <section className={EMBEDDED_PORTFOLIO_CHART_CLASS_NAME} aria-label="Balance history">
+                {reserveNoticeSpace ? (
+                  <div className={PORTFOLIO_CHART_NOTICE_CLASS_NAME}>
+                    {!loadingHistory && failedHistory.length > 0 ? (
                       <button
                         type="button"
                         className="underline"
@@ -494,26 +594,33 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
                     ) : null}
                   </div>
                 ) : null}
+                {!loadingHistory && hasHistory ? (
+                  <SavedWalletHistoryChart data={chart} denomination={denomination} onDateSelect={openBreakdown} />
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-sm text-text-secondary">
+                    {loadingHistory ? <YearnLogoSpinner className="size-10" logoClassName="size-6" /> : null}
+                    {loadingHistory ? 'Loading balance history…' : 'Balance history is unavailable.'}
+                  </div>
+                )}
               </section>
             ) : (
-              <div className="h-[380px]">
-                <PortfolioHistoryChart
-                  balanceData={null}
-                  balanceIsLoading={false}
-                  protocolReturnData={protocolReturn?.dataPoints ?? null}
-                  protocolReturnSummary={protocolReturn?.summary ?? null}
-                  protocolReturnFamilySeries={protocolReturn?.familySeries ?? []}
-                  protocolReturnIsLoading={growth.isPending}
-                  protocolReturnIsEmpty={protocolReturn?.dataPoints.length === 0}
-                  protocolReturnError={growth.error}
-                  denomination={denomination}
-                  timeframe={timeframe}
-                  activeTab={tab}
-                  growthDisplayModeOverride={mode}
-                  onGrowthDisplayModeOverrideChange={setMode}
-                  embedded
-                />
-              </div>
+              <PortfolioHistoryChart
+                balanceData={null}
+                balanceIsLoading={false}
+                protocolReturnData={protocolReturn?.dataPoints ?? null}
+                protocolReturnSummary={protocolReturn?.summary ?? null}
+                protocolReturnFamilySeries={protocolReturn?.familySeries ?? []}
+                protocolReturnIsLoading={growth.isPending}
+                protocolReturnIsEmpty={protocolReturn?.dataPoints.length === 0}
+                protocolReturnError={growth.error}
+                denomination={denomination}
+                timeframe={timeframe}
+                activeTab={tab}
+                growthDisplayModeOverride={mode}
+                onGrowthDisplayModeOverrideChange={setMode}
+                embedded
+                reserveNoticeSpace={reserveNoticeSpace}
+              />
             )}
           </PortfolioHistoryChartControls>
         }
@@ -541,10 +648,12 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
               ) : undefined
             }
             blendedMetrics={{
-              blendedCurrentAPY: completeValue && apy.current !== null ? (apy.current / completeValue) * 100 : null,
+              blendedCurrentAPY: currentApy.blendedAPY,
               blendedHistoricalAPY:
-                completeValue && apy.historical !== null ? (apy.historical / completeValue) * 100 : null,
-              estimatedAnnualReturn: completeValue ? apy.current : null
+                completeValue && historicalTotals.historical !== null
+                  ? (historicalTotals.historical / completeValue) * 100
+                  : null,
+              estimatedAnnualReturn: currentApy.estimatedAnnualReturn
             }}
             hasKatanaHoldings={combined.rows.some(({ chainId }) => chainId === 747474)}
             isHoldingsLoading={loadingPositions && combined.value === null}
@@ -570,18 +679,18 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
         {showWalletGroups || rows.length ? (
           <div className="rounded-lg">
             <VaultsListHead
-              sortBy="holdings"
+              sortBy={sortBy}
               sortDirection={sortDirection}
-              onSort={(_, direction) => setSortDirection(direction)}
+              onSort={sortPositions}
               wrapperClassName="rounded-t-lg border border-border bg-surface-secondary"
               containerClassName="rounded-t-lg bg-surface-secondary"
               leftColumnClassName="col-span-9"
               rightColumnClassName="col-span-15"
               items={[
                 { label: 'Vault Name', value: 'vault', sortable: false, className: 'col-span-12' },
-                { label: 'Est. APY', value: 'apy', sortable: false, className: 'col-span-3' },
-                { label: 'TVL', value: 'tvl', sortable: false, className: 'col-span-3' },
-                { label: 'Growth', value: 'growth', sortable: false, className: 'col-span-3' },
+                { label: 'Est. APY', value: 'apy', sortable: isConnectedView, className: 'col-span-3' },
+                { label: 'TVL', value: 'tvl', sortable: isConnectedView, className: 'col-span-3' },
+                { label: 'Growth', value: 'growth', sortable: isConnectedView, className: 'col-span-3' },
                 { label: 'Holdings', value: 'holdings', className: 'col-span-3 justify-end' }
               ]}
             />
@@ -608,11 +717,20 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
                   wallets={wallets}
                   growthByVault={growthByVault}
                   isGrowthLoading={growth.isPending}
+                  sortBy={sortBy}
                   sortDirection={sortDirection}
                 />
               )}
             </div>
           </div>
+        ) : isConnectedView && !loadingPositions && combined.fullyValuedWallets === wallets.length ? (
+          <EmptySectionCard
+            title="No vault positions yet"
+            description="Deposit into a Yearn vault to see it here."
+            ctaLabel="Explore Vaults"
+            ctaClassName="yearn--button--nextgen min-h-[44px] px-6"
+            href="/vaults"
+          />
         ) : (
           <EmptyState
             size="sm"
@@ -624,9 +742,20 @@ export function SavedWalletPortfolio({ wallets }: { wallets: Address[] }) {
       <SavedWalletOtherPositions
         wallets={wallets}
         groupByWallet={showWalletGroups}
+        isConnectedView={isConnectedView}
+        sortBy={sortBy}
         sortDirection={sortDirection}
-        onSort={setSortDirection}
+        onSort={sortPositions}
       />
+      {breakdownPoint ? (
+        <PortfolioHistoryBreakdownModal
+          point={breakdownPoint}
+          latestSettledDate={settledDate}
+          isBundle={isBundle}
+          isOpen={isBreakdownOpen}
+          onClose={() => setIsBreakdownOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }

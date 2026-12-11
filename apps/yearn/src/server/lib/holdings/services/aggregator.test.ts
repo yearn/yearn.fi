@@ -1098,4 +1098,115 @@ describe('getHistoricalHoldings', () => {
     expect(response.timestamp).toBe(101)
     expect(response.summary.totalUsdValue).toBe(60)
   })
+
+  it('values a historical breakdown like the coverage chart on the selected settled day', async () => {
+    const userAddress = '0x93a62da5a14c80f265dabc077fcee437b1a0efde'
+    const address = (suffix: number) => `0x${suffix.toString(16).padStart(40, '0')}`
+    const valuedVault = address(100)
+    const missingPpsVault = address(101)
+    const missingPriceVault = address(102)
+    const negativeVault = address(103)
+    const hiddenVault = address(104)
+    const vaults = [valuedVault, missingPpsVault, missingPriceVault, negativeVault, hiddenVault].map(
+      (vaultAddress) => ({
+        chainId: 1,
+        vaultAddress
+      })
+    )
+    const token = (vaultAddress: string) => address(Number.parseInt(vaultAddress, 16) + 100)
+    const day = Date.UTC(2026, 1, 28) / 1000
+    const endOfDay = day + 86_399
+    const latestDay = day + 86_400
+    const weth = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
+    const timeline = [{ blockTimestamp: day - 5, blockNumber: 1 }]
+    const { getPPS } = await vi.importActual<typeof import('@/server/lib/holdings/services/kong')>(
+      '@/server/lib/holdings/services/kong'
+    )
+
+    generateDailyTimestampsMock.mockReturnValue([day, latestDay])
+    toSettledDayTimestampMock.mockImplementation((timestamp: number) => timestamp + 86_399)
+    timestampToDateStringMock.mockImplementation((timestamp: number) =>
+      new Date(timestamp * 1000).toISOString().slice(0, 10)
+    )
+    getCachedTotalsWithTimestampMock.mockResolvedValue({ totals: [], oldestUpdatedAt: null })
+    fetchUserEventsMock.mockResolvedValue({ deposits: [], withdrawals: [], transfersIn: [], transfersOut: [] })
+    buildPositionTimelineMock.mockReturnValue(timeline)
+    getUniqueVaultsMock.mockReturnValue(vaults)
+    fetchMultipleVaultsMetadataMock.mockResolvedValue(
+      new Map(
+        vaults.map(({ chainId, vaultAddress }) => [
+          `1:${vaultAddress}`,
+          {
+            address: vaultAddress,
+            chainId,
+            version: 'v3',
+            token: { address: token(vaultAddress), symbol: 'TKN', decimals: 6 },
+            decimals: 6,
+            isHidden: vaultAddress === hiddenVault
+          }
+        ])
+      )
+    )
+    fetchMultipleVaultsPPSMock.mockResolvedValue(
+      new Map(
+        vaults.map(({ vaultAddress }) => [
+          `1:${vaultAddress}`,
+          new Map([[vaultAddress === missingPpsVault ? latestDay : day, 1.5]])
+        ])
+      )
+    )
+    getPPSMock.mockImplementation(getPPS)
+    getChainPrefixMock.mockReturnValue('ethereum')
+    getIndexedShareBalanceAtTimestampMock.mockImplementation(
+      (_index, vaultAddress, _chainId, _timestamp, includeNegative) =>
+        vaultAddress === negativeVault ? (includeNegative ? -1_000_000n : 0n) : 2_000_000n
+    )
+    fetchHistoricalPricesMock.mockImplementation((_requests, timestamps) =>
+      Promise.resolve(
+        timestamps
+          ? new Map([[`ethereum:${weth.toLowerCase()}`, new Map([[endOfDay, 3000]])]])
+          : new Map(
+              vaults.map(({ vaultAddress }) => [
+                `ethereum:${token(vaultAddress)}`,
+                new Map([[vaultAddress === missingPriceVault ? day - 1 : endOfDay, 2]])
+              ])
+            )
+      )
+    )
+
+    const { getHistoricalHoldingsChart, getHoldingsBreakdown } = await import(
+      '@/server/lib/holdings/services/aggregator'
+    )
+    const chart = await getHistoricalHoldingsChart(userAddress, 'eth', '1y', undefined, undefined, undefined, true)
+    const breakdown = await getHoldingsBreakdown(userAddress, day, false, { coverage: true, denomination: 'eth' })
+
+    expect(fetchUserEventsMock).toHaveBeenLastCalledWith(
+      userAddress,
+      latestDay + 86_399 + CURRENT_DAY_LOOKAHEAD_SECONDS
+    )
+    expect(getIndexedShareBalanceAtTimestampMock).toHaveBeenCalledWith(timeline, negativeVault, 1, endOfDay, true)
+    expect(chart.dataPoints[0]).toEqual({ date: '2026-02-28', timestamp: endOfDay, value: 0.002, coverage: 'partial' })
+    expect(breakdown).toMatchObject({
+      date: chart.dataPoints[0]?.date,
+      timestamp: endOfDay,
+      ethPriceUsd: 3000,
+      summary: { totalUsdValue: 6, missingPps: 1, missingPrice: 1, hasIncompleteShares: true },
+      vaults: [
+        { vaultAddress: valuedVault, status: 'ok', usdValue: 6 },
+        { vaultAddress: missingPpsVault, status: 'missing_pps', usdValue: null },
+        { vaultAddress: missingPriceVault, status: 'missing_price', usdValue: null }
+      ]
+    })
+    expect(breakdown.summary.totalUsdValue / (breakdown.ethPriceUsd ?? NaN)).toBe(chart.dataPoints[0]?.value)
+    expect(getPriceAtTimestampMock).not.toHaveBeenCalled()
+
+    const noExactEthPrice = await getHoldingsBreakdown(userAddress, latestDay, false, {
+      coverage: true,
+      denomination: 'eth'
+    })
+    expect(noExactEthPrice.ethPriceUsd).toBeNull()
+
+    const usdBreakdown = await getHoldingsBreakdown(userAddress, day, false, { coverage: true, denomination: 'usd' })
+    expect(usdBreakdown).not.toHaveProperty('ethPriceUsd')
+  })
 })

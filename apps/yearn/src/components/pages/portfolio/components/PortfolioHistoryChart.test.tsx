@@ -14,9 +14,6 @@ vi.mock('@pages/portfolio/components/PortfolioGrowthContributionsChart', () => (
 vi.mock('@pages/portfolio/components/PortfolioGrowthIndexChart', () => ({
   PortfolioGrowthIndexChart: () => <div>{'Index chart'}</div>
 }))
-vi.mock('@pages/portfolio/components/PortfolioHistoryBreakdownModal', () => ({
-  PortfolioHistoryBreakdownModal: () => null
-}))
 
 const props: ComponentProps<typeof PortfolioHistoryChart> = {
   balanceData: null,

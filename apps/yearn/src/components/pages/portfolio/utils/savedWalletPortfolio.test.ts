@@ -1,5 +1,6 @@
 import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '@pages/portfolio/types/api'
 import {
+  combineChartWalletBreakdowns,
   combineWalletHistory,
   combineWalletPositions,
   createBundleShareUrl,
@@ -8,7 +9,8 @@ import {
   parsePortfolioBundles,
   parseSavedPortfolio,
   parseSavedWallets,
-  prependNewWallets
+  prependNewWallets,
+  type TChartBreakdownPoint
 } from '@pages/portfolio/utils/savedWalletPortfolio'
 import type { Address } from 'viem'
 import { describe, expect, it } from 'vitest'
@@ -230,5 +232,69 @@ describe('saved wallet portfolio', () => {
       { date: '2026-11-15', value: null },
       { date: day, value: 0 }
     ])
+  })
+
+  it('groups chart-date holdings by chain and vault in the chart denomination', () => {
+    const point: TChartBreakdownPoint = {
+      date: day,
+      denomination: 'eth',
+      value: 0.02,
+      wallets: [
+        { address: first, value: 0.008, coverage: 'complete' },
+        { address: second, value: 0.012, coverage: 'partial' },
+        { address: vaultAddress, value: null, coverage: 'unavailable' }
+      ]
+    }
+    const { hasMismatch, rows } = combineChartWalletBreakdowns(point, [
+      {
+        ...snapshot(first, [vault, { ...vault, chainId: 8453, usdValue: 4 }]),
+        ethPriceUsd: 2_000,
+        hiddenVaults: [{ ...vault, usdValue: 42 }]
+      },
+      {
+        ...snapshot(second, [
+          { ...vault, usdValue: 24 },
+          { ...vault, chainId: 8453, usdValue: null, status: 'missing_price' }
+        ]),
+        ethPriceUsd: 2_000
+      }
+    ])
+
+    expect(hasMismatch).toBe(false)
+    expect(rows).toMatchObject([
+      {
+        chainId: 1,
+        wallets: [
+          { address: first, value: 0.006 },
+          { address: second, value: 0.012 }
+        ]
+      },
+      {
+        chainId: 8453,
+        value: 0.002,
+        wallets: [
+          { address: first, value: 0.002 },
+          { address: second, value: null }
+        ]
+      }
+    ])
+    expect(rows.reduce((total, row) => total + (row.value ?? 0), 0)).toBeCloseTo(point.value)
+  })
+
+  it('excludes snapshots for the wrong date or an updated valuation', () => {
+    const point: TChartBreakdownPoint = {
+      date: day,
+      denomination: 'usd',
+      value: 24,
+      wallets: [
+        { address: first, value: 12, coverage: 'complete' },
+        { address: second, value: 12, coverage: 'complete' }
+      ]
+    }
+    const result = combineChartWalletBreakdowns(point, [
+      { ...snapshot(first, [vault]), date: '2026-11-15' },
+      snapshot(second, [{ ...vault, usdValue: 20 }])
+    ])
+    expect(result).toEqual({ rows: [], hasMismatch: true })
   })
 })

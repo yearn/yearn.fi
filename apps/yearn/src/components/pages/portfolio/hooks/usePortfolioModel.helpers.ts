@@ -19,6 +19,34 @@ import {
 } from '@pages/vaults/utils/yvUsd'
 import { getVaultKey, type TVaultFlags } from '@shared/hooks/useVaultFilterUtils'
 import { isZeroAddress, toAddress } from '@shared/utils'
+import { calculateVaultEstimatedAPY } from '@shared/utils/vaultApy'
+
+export function getPortfolioVaultEstimatedAPY(vault: TKongVaultInput): number | null {
+  const apy = calculateVaultEstimatedAPY(vault)
+  const hasHistoricalNet = 'performance' in vault && Boolean(vault.performance?.historical?.net)
+  return apy === 0 && !hasHistoricalNet ? null : apy
+}
+
+export function getPortfolioApyMetrics(positions: readonly { value: number | null; apy: number | null }[]) {
+  const totals = positions.reduce(
+    (totals, { value, apy }) => {
+      if (value === null || !Number.isFinite(value) || value <= 0) return totals
+
+      const hasRate = apy !== null && Number.isFinite(apy)
+      return {
+        value: totals.value + value,
+        annualReturn: totals.annualReturn + (hasRate ? value * apy : 0),
+        hasRate: totals.hasRate || hasRate
+      }
+    },
+    { value: 0, annualReturn: 0, hasRate: false }
+  )
+
+  return {
+    blendedAPY: totals.hasRate ? (totals.annualReturn / totals.value) * 100 : null,
+    estimatedAnnualReturn: totals.hasRate ? totals.annualReturn : null
+  }
+}
 
 export function getChainAddressKey(chainID: number | undefined, address: string): string {
   return `${chainID}_${toAddress(address)}`

@@ -6,18 +6,23 @@ import { combineProtocolPositions } from '@pages/portfolio/utils/combineProtocol
 import { useSavedYcrvPositions } from '@pages/portfolio/ycrv/useYcrvPosition'
 import { VaultsListHead } from '@pages/vaults/components/list/VaultsListHead'
 import type { TSortDirection } from '@shared/types'
+import { numberSort } from '@shared/utils/helpers'
 import type { Address } from 'viem'
 
 export function SavedWalletOtherPositions({
   wallets,
   groupByWallet,
+  isConnectedView,
+  sortBy,
   sortDirection,
   onSort
 }: {
   wallets: readonly Address[]
   groupByWallet: boolean
+  isConnectedView: boolean
+  sortBy: string
   sortDirection: TSortDirection
-  onSort: (direction: TSortDirection) => void
+  onSort: (field: string, direction: TSortDirection) => void
 }) {
   const governance = useSavedGovernancePositions(wallets)
   const ycrv = useSavedYcrvPositions(wallets)
@@ -35,6 +40,9 @@ export function SavedWalletOtherPositions({
   function renderRows(rows: TPortfolioProtocolPosition[]) {
     const sorted = sortDirection
       ? rows.toSorted((a, b) => {
+          if (sortBy === 'apy') return numberSort({ a: a.apy ?? 0, b: b.apy ?? 0, sortDirection })
+          if (sortBy === 'tvl') return numberSort({ a: a.tvlUsd, b: b.tvlUsd, sortDirection })
+          if (sortBy !== 'holdings') return 0
           const unavailableOrder = Number(Boolean(a.valueUsdUnavailable)) - Number(Boolean(b.valueUsdUnavailable))
           return unavailableOrder || (sortDirection === 'asc' ? a.valueUsd - b.valueUsd : b.valueUsd - a.valueUsd)
         })
@@ -65,15 +73,15 @@ export function SavedWalletOtherPositions({
       {positions.length ? (
         <div className="rounded-lg">
           <VaultsListHead
-            sortBy="holdings"
+            sortBy={sortBy}
             sortDirection={sortDirection}
-            onSort={(_, direction) => onSort(direction)}
+            onSort={onSort}
             wrapperClassName="rounded-t-lg border border-border bg-surface-secondary"
             containerClassName="rounded-t-lg bg-surface-secondary"
             items={[
               { label: 'Position', value: 'vault', sortable: false, className: 'col-span-12' },
-              { label: 'Est. APY', value: 'apy', sortable: false, className: 'col-span-4' },
-              { label: 'TVL', value: 'tvl', sortable: false, className: 'col-span-4' },
+              { label: 'Est. APY', value: 'apy', sortable: isConnectedView, className: 'col-span-4' },
+              { label: 'TVL', value: 'tvl', sortable: isConnectedView, className: 'col-span-4' },
               { label: 'Your Holdings', value: 'holdings', className: 'col-span-4 justify-end' }
             ]}
           />

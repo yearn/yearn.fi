@@ -1,6 +1,10 @@
-import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '@pages/portfolio/types/api'
+import type {
+  TPortfolioBreakdownResponse,
+  TPortfolioBreakdownVault,
+  TPortfolioHistoryDenomination
+} from '@pages/portfolio/types/api'
 import type { Address } from 'viem'
-import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
+import type { TCoveredHoldingsHistory, TWalletHistoryCoverage } from '@/types/holdingsHistory'
 
 export {
   createBundleShareUrl,
@@ -80,4 +84,48 @@ export function combineWalletHistory(histories: Array<TCoveredHoldingsHistory | 
     date,
     value: sumKnownValues(days.map((byDate) => byDate.get(date)?.value ?? null))
   }))
+}
+
+export type TChartBreakdownPoint = {
+  date: string
+  denomination: TPortfolioHistoryDenomination
+  value: number
+  wallets: { address: Address; value: number | null; coverage: TWalletHistoryCoverage }[]
+}
+
+export function combineChartWalletBreakdowns(
+  point: TChartBreakdownPoint,
+  snapshots: Array<TPortfolioBreakdownResponse | undefined>
+) {
+  const valuesByWallet = new Map(point.wallets.map(({ address, value }) => [address.toLowerCase(), value]))
+  const matched = snapshots.flatMap((snapshot) => {
+    if (!snapshot || snapshot.date !== point.date) return []
+    const address = snapshot.address.toLowerCase()
+    const expected = valuesByWallet.get(address)
+    if (expected == null) return []
+    const rate = point.denomination === 'usd' ? 1 : (snapshot.ethPriceUsd ?? 0)
+    const usd = snapshot.vaults.reduce((total, vault) => total + (vault.status === 'ok' ? (vault.usdValue ?? 0) : 0), 0)
+    if (usd > 0 && !(rate > 0)) return []
+    const value = usd === 0 ? 0 : usd / rate
+    // Chart history can outlive upstream changes. Never attribute a different subtotal to that point.
+    if (!Number.isFinite(value) || Math.abs(value - expected) > 1e-10 * Math.max(1, Math.abs(expected))) return []
+    return [{ snapshot: { ...snapshot, address, hiddenVaults: undefined }, rate }]
+  })
+  const rates = new Map(matched.map(({ snapshot, rate }) => [snapshot.address, rate]))
+  const combined = combineWalletPositions(
+    matched.map(({ snapshot }) => snapshot),
+    point.date
+  )
+  return {
+    hasMismatch: matched.length < snapshots.filter(Boolean).length,
+    rows: combined.rows
+      .map((row) => {
+        const wallets = row.wallets.map(({ address, value }) => {
+          const rate = rates.get(address) ?? 0
+          return { address, value: value === 0 ? 0 : value === null || rate <= 0 ? null : value / rate }
+        })
+        return { ...row, wallets, value: sumKnownValues(wallets.map(({ value }) => value)) }
+      })
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1))
+  }
 }

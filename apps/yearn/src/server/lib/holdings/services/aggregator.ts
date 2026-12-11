@@ -87,6 +87,7 @@ export interface HoldingsBreakdownResponse {
   version: 'all'
   date: string
   timestamp: number
+  ethPriceUsd?: number | null
   summary: {
     totalVaults: number
     vaultsWithShares: number
@@ -104,6 +105,17 @@ export interface HoldingsBreakdownResponse {
     missingPrice: string[]
   }
   message?: string
+}
+
+function getUsdPositionValue(shares: number, pps: number | null, tokenPrice: number | null): number | null {
+  if (!pps || pps <= 0 || !tokenPrice || tokenPrice <= 0) return null
+  const value = shares * pps * tokenPrice
+  return Number.isFinite(value) ? value : null
+}
+
+async function getHistoricalEthUsdPrices(timestamps: number[]): Promise<Map<number, number> | undefined> {
+  const priceMap = await fetchHistoricalPrices([{ chainId: 1, address: ETHEREUM_WETH_ADDRESS }], timestamps)
+  return priceMap.get(`${getChainPrefix(1)}:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`)
 }
 
 function filterVisibleVaults<
@@ -195,10 +207,8 @@ function heldVaultUsd(
   if (!metadata || shares < 0n) return null
   const pps = ppsMap ? getPPS(ppsMap, timestamp, requirePriorPps) : null
   const priceKey = `${getChainPrefix(metadata.chainId)}:${metadata.token.address.toLowerCase()}`
-  const price = priceData.get(priceKey)?.get(timestamp)
-  if (!pps || pps <= 0 || !price || price <= 0) return null
-  const value = (Number(shares) / 10 ** metadata.decimals) * pps * price
-  return Number.isFinite(value) ? value : null
+  const price = priceData.get(priceKey)?.get(timestamp) ?? null
+  return getUsdPositionValue(Number(shares) / 10 ** metadata.decimals, pps, price)
 }
 
 export async function getSettledVaultBalances(
@@ -698,8 +708,7 @@ export async function getHistoricalHoldingsChart(
   }
 
   const timestamps = holdings.dataPoints.map((point) => point.timestamp)
-  const ethPriceMap = await fetchHistoricalPrices([{ chainId: 1, address: ETHEREUM_WETH_ADDRESS }], timestamps)
-  const ethPrices = ethPriceMap.get(`${getChainPrefix(1)}:${ETHEREUM_WETH_ADDRESS.toLowerCase()}`)
+  const ethPrices = await getHistoricalEthUsdPrices(timestamps)
 
   return {
     address: holdings.address,
@@ -727,13 +736,21 @@ export async function getHistoricalHoldingsChart(
 export async function getHoldingsBreakdown(
   userAddress: string,
   targetTimestamp?: number,
-  includeHiddenVaults = false
+  includeHiddenVaults = false,
+  options?: { coverage: true; denomination: HoldingsHistoryDenomination }
 ): Promise<HoldingsBreakdownResponse> {
-  const context = targetTimestamp === undefined ? await getSettledAddressScopedContext({ userAddress }) : null
+  const context =
+    options?.coverage || targetTimestamp === undefined ? await getSettledAddressScopedContext({ userAddress }) : null
   const breakdownDayTimestamp = targetTimestamp ?? context!.latestSettledDayTimestamp
   const breakdownTimestamp = toSettledDayTimestamp(breakdownDayTimestamp)
   const breakdownDate = timestampToDateString(breakdownTimestamp)
   const breakdownPriceTimestamp = breakdownTimestamp
+  const loadEthConversion = async (): Promise<{ ethPriceUsd?: number | null }> => {
+    if (options?.denomination !== 'eth') return {}
+    const prices = await getHistoricalEthUsdPrices([breakdownTimestamp]).catch(() => undefined)
+    const price = prices?.get(breakdownTimestamp) ?? 0
+    return { ethPriceUsd: Number.isFinite(price) && price > 0 ? price : null }
+  }
   debugLog('breakdown', 'starting holdings breakdown', {
     timestamp: breakdownTimestamp,
     date: breakdownDate,
@@ -755,7 +772,10 @@ export async function getHoldingsBreakdown(
 
   if (timeline.length === 0) {
     debugLog('breakdown', 'no events found for holdings breakdown')
-    return buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No events found')
+    return {
+      ...buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No events found'),
+      ...(await loadEthConversion())
+    }
   }
 
   const rawVaults = context?.rawVaultIdentifiers ?? getUniqueVaults(timeline)
@@ -771,7 +791,10 @@ export async function getHoldingsBreakdown(
   const displayVaults = includeHiddenVaults ? rawVaults : vaults
   if (displayVaults.length === 0) {
     debugLog('breakdown', 'no visible vaults found for breakdown')
-    return buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No matching holdings found')
+    return {
+      ...buildEmptyBreakdownResponse(userAddress, breakdownTimestamp, 'No matching holdings found'),
+      ...(await loadEthConversion())
+    }
   }
 
   const positionIndex = context ? buildPositionTimelineIndex(timeline) : null
@@ -812,9 +835,14 @@ export async function getHoldingsBreakdown(
     ...activeVaults,
     ...getNestedVaultPpsIdentifiersFromPriceRequests(basePriceRequests, vaultMetadata)
   ])
-  const [ppsData, fetchedPriceData] = await Promise.all([
-    ppsIdentifiers.length === 0 ? Promise.resolve(new Map()) : fetchMultipleVaultsPPS(ppsIdentifiers),
-    priceRequests.length > 0 ? fetchHistoricalPricesForTokenTimestamps(priceRequests) : Promise.resolve(new Map())
+  const [ppsData, fetchedPriceData, ethConversion] = await Promise.all([
+    ppsIdentifiers.length === 0
+      ? Promise.resolve(new Map())
+      : context && !includeHiddenVaults
+        ? getSettledPpsContext({ userAddress, context }).then(({ ppsData }) => ppsData)
+        : fetchMultipleVaultsPPS(ppsIdentifiers),
+    priceRequests.length > 0 ? fetchHistoricalPricesForTokenTimestamps(priceRequests) : Promise.resolve(new Map()),
+    loadEthConversion()
   ])
   const priceData = deriveNestedVaultAssetPriceData({
     priceData: fetchedPriceData,
@@ -843,8 +871,6 @@ export async function getHoldingsBreakdown(
     const pps = ppsMap ? getPPS(ppsMap, breakdownTimestamp, Boolean(context)) : null
 
     let tokenPrice: number | null = null
-    let usdValue: number | null = null
-
     if (metadata) {
       const priceKey = `${getChainPrefix(metadata.chainId)}:${metadata.token.address.toLowerCase()}`
       const tokenPriceMap = priceData.get(priceKey)
@@ -853,15 +879,15 @@ export async function getHoldingsBreakdown(
         : tokenPriceMap
           ? getPriceAtTimestamp(tokenPriceMap, breakdownPriceTimestamp)
           : 0
-      usdValue = pps ? vault.sharesFormatted * pps * tokenPrice : 0
     }
+    const usdValue = getUsdPositionValue(vault.sharesFormatted, pps, tokenPrice)
 
     let status: HoldingsBreakdownVaultResponse['status'] = 'ok'
     if (!metadata) {
       status = 'missing_metadata'
     } else if (!pps || !Number.isFinite(pps) || pps <= 0) {
       status = 'missing_pps'
-    } else if (!tokenPrice || tokenPrice <= 0 || !Number.isFinite(usdValue)) {
+    } else if (usdValue === null) {
       status = 'missing_price'
     }
 
@@ -911,6 +937,7 @@ export async function getHoldingsBreakdown(
     version: 'all',
     date: breakdownDate,
     timestamp: breakdownTimestamp,
+    ...ethConversion,
     summary: {
       totalVaults: vaults.length,
       vaultsWithShares: withShares.length,
