@@ -30,7 +30,7 @@ jobs:
       wrapped: ${{ steps.filter.outputs.wrapped }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
