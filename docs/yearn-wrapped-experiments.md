@@ -1,6 +1,8 @@
 # Wrapped portfolio story experiments
 
-The first recap gave one screen each to vault count, network count, busiest hour and first activity. These facts offer little interpretation in isolation. The experiment gallery at `/experiments` groups evidence around questions a wallet owner can answer, with seven working alternatives rather than committing to a longer sequence of slides.
+> Historical prototype record. The removed `/experiments` gallery and its wallet URLs are not served by this PR. For current routes and behavior, see [the Wrapped README](../apps/wrapped/README.md).
+
+The first recap gave one screen each to vault count, network count, busiest hour and first activity. These facts offered little interpretation in isolation. The prototype gallery grouped evidence around questions a wallet owner can answer, with seven alternatives to a longer sequence of slides.
 
 ## Implemented alternatives
 
@@ -14,7 +16,7 @@ The first recap gave one screen each to vault count, network count, busiest hour
 | Continuity | Which holdings were uninterrupted? | Duration versus longest-stretch scatter, identities, ranked bars | Separates one continuous hold from time split across multiple stretches |
 | Three chapters | Can the story be shorter and richer? | An editorial scroll page combining holdings, return and activity | Tests three substantial chapters instead of eleven thin slides |
 
-All seven use the same source payload. Five explicitly fictional scenarios exercise dense holdings, quiet activity, negative performance, incomplete history and the original simple demo. Real wallets are available through `/experiments?address=0x…`; no fixture substitutes for a failed live request.
+All seven used the same source payload. Five fictional scenarios exercised dense holdings, quiet activity, negative performance, incomplete history and the original simple demo. The prototype could also load a real wallet without substituting a fixture for a failed request.
 
 ## Definitions and limitations
 

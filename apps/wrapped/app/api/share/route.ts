@@ -1,5 +1,10 @@
 import { buildCards, shortAddress } from '@wrapped/lib/cards'
-import { returnHeroIds, type TRecapShareSelection } from '@wrapped/lib/recapShare'
+import {
+  normalizedShareEnsName,
+  returnHeroIds,
+  sharedBundleWalletLabel,
+  type TRecapShareSelection
+} from '@wrapped/lib/recapShare'
 import { shareStats } from '@wrapped/lib/shareStats'
 import { checkRecapHistory, NoRecapHistory } from '@wrapped/lib/storyData'
 import { fetchRecap, loadLiveBundle, RecapError } from '@wrapped/server/recap'
@@ -9,6 +14,7 @@ import {
   saveSharedRecap,
   shareWindowSeconds
 } from '@wrapped/server/sharedRecap'
+import { verifyShareEnsName } from '@wrapped/server/shareIdentity'
 import { loadStoredBundle } from '@wrapped/server/storedBundle'
 import { loadStoredStory, usesStoredRecaps } from '@wrapped/server/storedRecap'
 import { loadVaultIdentities } from '@wrapped/server/vaultIdentities'
@@ -42,9 +48,9 @@ function readSelection(value: unknown): TRecapShareSelection | null {
   if (new Set(occupied).size !== occupied.length) return null
   if (identity === 'hidden' || identity === 'address')
     return { wallet: target, through, persona, hero, stats, identity }
-  if (!identity || typeof identity !== 'object' || !('name' in identity)) return null
-  const { name } = identity
-  if (typeof name !== 'string' || !name.trim() || name.length > 255) return null
+  if (Array.isArray(target) || !identity || typeof identity !== 'object' || !('name' in identity)) return null
+  const name = normalizedShareEnsName(identity.name)
+  if (!name) return null
   return { wallet: target, through, persona, hero, stats, identity: { name } }
 }
 
@@ -103,9 +109,13 @@ export async function POST(request: Request): Promise<Response> {
         ? undefined
         : identity === 'address'
           ? Array.isArray(selection.wallet)
-            ? 'Wallet bundle'
+            ? sharedBundleWalletLabel
             : shortAddress(payload.address)
-          : identity.name
+          : (await verifyShareEnsName(identity.name, payload.address, request.signal))
+            ? identity.name
+            : null
+    if (walletLabel === null)
+      return error('That ENS name does not resolve to this wallet. Select Address or Hidden.', 400)
     const result = await saveSharedRecap(
       { year: String(payload.period.year), persona, hero, selected, sideStats, walletLabel },
       request.signal

@@ -1,6 +1,7 @@
 import { POST } from '@wrapped/app/api/share/route'
 import { readSharedRecap, type TRecapShareSelection } from '@wrapped/lib/recapShare'
 import { loadSharedRecap } from '@wrapped/server/sharedRecap'
+import { verifyShareEnsName } from '@wrapped/server/shareIdentity'
 import { loadStoredBundle } from '@wrapped/server/storedBundle'
 import { loadStoredStory } from '@wrapped/server/storedRecap'
 import { demo } from '@wrapped/test/fixtures/recap'
@@ -12,6 +13,7 @@ vi.mock('@wrapped/server/storedRecap', () => ({
   usesStoredRecaps: () => true
 }))
 vi.mock('@wrapped/server/storedBundle', () => ({ loadStoredBundle: vi.fn() }))
+vi.mock('@wrapped/server/shareIdentity', () => ({ verifyShareEnsName: vi.fn() }))
 
 const wallet = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 const otherWallet = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -77,6 +79,7 @@ beforeEach(() => {
   vi.stubEnv('WRAPPED_RATE_LIMIT_REDIS_TOKEN', 'test-token')
   vi.stubGlobal('fetch', redis)
   vi.mocked(loadStoredStory).mockResolvedValue(story)
+  vi.mocked(verifyShareEnsName).mockResolvedValue(false)
 })
 
 afterEach(() => {
@@ -108,7 +111,7 @@ it('freezes the selected snapshot stats in a permanent Redis key', async () => {
   expect(redis).toHaveBeenCalledTimes(4)
 })
 
-it('uses the pooled bundle recap and keeps the chosen display name and return layout', async () => {
+it('uses the pooled recap and shows a generic bundle label in the return layout', async () => {
   const addresses = [otherWallet, wallet]
   vi.mocked(loadStoredBundle).mockResolvedValue({ ...story, payload: { ...story.payload, addresses } })
   const response = await post({
@@ -116,17 +119,46 @@ it('uses the pooled bundle recap and keeps the chosen display name and return la
     wallet: [wallet, otherWallet],
     hero: 'vault-earnings',
     stats: ['longest-hold', null],
-    identity: { name: 'Family vaults' }
+    identity: 'address'
   })
   const { id } = await response.json()
   expect(response.status).toBe(201)
   expect(loadStoredBundle).toHaveBeenCalledWith(addresses, expect.any(Request))
   expect(await loadSharedRecap(id)).toMatchObject({
-    walletLabel: 'Family vaults',
+    walletLabel: 'Wallet bundle',
     hero: { value: '$184.75' },
     selected: [{ value: '320 days' }, undefined],
     sideStats: true
   })
+  expect(verifyShareEnsName).not.toHaveBeenCalled()
+})
+
+it('never stores user-provided labels for bundles or free-form single-wallet labels', async () => {
+  expect((await post({ ...selection, wallet: [wallet, otherWallet], identity: { name: 'family.eth' } })).status).toBe(
+    400
+  )
+  expect((await post({ ...selection, identity: { name: 'Personal label' } })).status).toBe(400)
+  expect(redis).not.toHaveBeenCalled()
+  expect(loadStoredStory).not.toHaveBeenCalled()
+  expect(loadStoredBundle).not.toHaveBeenCalled()
+})
+
+it('rejects an ENS label that is not the addressed wallet and preserves stale selection checks', async () => {
+  const named = { ...selection, identity: { name: 'sample.eth' } }
+  expect((await post({ ...named, through: '2026-11-15' })).status).toBe(409)
+  expect(verifyShareEnsName).not.toHaveBeenCalled()
+  expect((await post(named)).status).toBe(400)
+  expect(verifyShareEnsName).toHaveBeenCalledWith('sample.eth', wallet, expect.any(AbortSignal))
+  expect(stored.size).toBe(0)
+})
+
+it('stores the canonical ENS label only after it resolves to the selected wallet', async () => {
+  vi.mocked(verifyShareEnsName).mockResolvedValue(true)
+  const response = await post({ ...selection, identity: { name: 'Sample.ETH' } })
+  expect(response.status).toBe(201)
+  const { id } = await response.json()
+  expect(verifyShareEnsName).toHaveBeenCalledWith('sample.eth', wallet, expect.any(AbortSignal))
+  expect(await loadSharedRecap(id)).toMatchObject({ walletLabel: 'sample.eth' })
 })
 
 it('rejects a bundle above the Wrapped cap before accessing Redis or loading history', async () => {

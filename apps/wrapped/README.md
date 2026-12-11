@@ -17,7 +17,9 @@ bun run tslint:wrapped
 bun run test:wrapped
 ```
 
-The main app loads root environment configuration. Its existing `ENVIO_GRAPHQL_URL`, optional Envio password, yearn-prices credentials and optional holdings Redis configuration apply unchanged. Wrapped itself needs no Envio/pricing credentials. `YEARN_HOLDINGS_URL` is a server-only base URL for a Yearn deployment containing this branch's `/api/holdings/wrapped` route. The default is `https://yearn.fi`; deploy the main backend change before pointing a separately hosted Wrapped app at production. The app makes no cross-app source imports.
+The main app loads root environment configuration. Its existing `ENVIO_GRAPHQL_URL`, optional Envio password, yearn-prices credentials and optional holdings Redis configuration apply unchanged. Wrapped itself needs no Envio/pricing credentials. `YEARN_HOLDINGS_URL` is a server-only base URL for a Yearn deployment containing this branch's `/api/holdings/wrapped` route. The default is `https://yearn.fi`; deploy the main backend change before pointing a separately hosted Wrapped app at production.
+
+Live recaps use the Yearn HTTP API. Frozen bundle replay deliberately imports Yearn's existing server-side accounting source to keep snapshot math aligned without reimplementing it or calling live providers. The two apps share the root TypeScript baseline. If Yearn adds or changes a path alias, update the matching mapping in Wrapped so its Next build and Vitest run resolve the same imports.
 
 Injected wallets work without WalletConnect configuration. For WalletConnect, provide an app-specific project ID and allowed domain. ENS uses the configured Ethereum RPC through Viem. It tries the universal resolver first, then the resolver registered for the exact name when a legacy Ethereum address record is missed. Registry ownership is never substituted for an address record; RPC failures remain distinct from missing records. Connecting only supplies an address; no signature or transaction is requested.
 
@@ -28,6 +30,9 @@ read/write token in the Wrapped deployment or `apps/wrapped/.env.local`. Copy li
 `/s/<id>` URL from the selected card. Wrapped resolves the stats from the recap and saves the visible card in Redis
 indefinitely. Anyone with the link can view it. Hidden wallet labels are omitted. Existing `?view=card#recap=…`
 links also work.
+
+New short links can show a shortened wallet address, an ENS name that resolves on-chain to that wallet, or the
+generic Wallet bundle label. Local bundle names stay in the user's browser and are not stored in the card.
 
 New link creation allows 12 requests per minute per Vercel client IP, or a shared budget where that client
 identity is unavailable. Set `WRAPPED_SHARE_MAX_CARDS` to size the permanent-card creation quota for the Redis

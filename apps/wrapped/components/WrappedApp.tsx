@@ -319,7 +319,6 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
                   identities={vaultData?.identities}
                   traits={storyCards.find(({ id }) => id === 'persona')?.personaTraits}
                   ensName={!bundle && name?.toLowerCase().endsWith('.eth') ? name : undefined}
-                  bundleName={bundle ? name : undefined}
                   inStory
                 />
               </>
@@ -431,7 +430,6 @@ function Story({ payload, name, vaultData }: { payload: TWrapped; name?: string;
           identities={vaultData?.identities}
           traits={storyCards.find(({ id }) => id === 'persona')?.personaTraits}
           ensName={!bundle && name?.toLowerCase().endsWith('.eth') ? name : undefined}
-          bundleName={bundle ? name : undefined}
           onShareClose={() => setSummaryShareOpen(false)}
         />
       )}

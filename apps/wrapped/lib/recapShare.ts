@@ -1,8 +1,19 @@
 import { walletPersonaArtwork } from '@wrapped/lib/persona'
 import { portfolioReturnLabel, type TShareStat, vaultEarningsLabel } from '@wrapped/lib/shareStats'
+import { normalize } from 'viem/ens'
 
 export const shareIdPattern = /^[A-Za-z0-9_-]{16}$/
 export const returnHeroIds: readonly string[] = ['portfolio-return', 'vault-earnings']
+export const sharedBundleWalletLabel = 'Wallet bundle'
+
+export function normalizedShareEnsName(name: unknown) {
+  if (typeof name !== 'string' || name.length > 255 || !/\.eth$/i.test(name)) return
+  try {
+    return normalize(name)
+  } catch {
+    return undefined
+  }
+}
 
 export type TRecapShareSelection = {
   wallet: string | string[]

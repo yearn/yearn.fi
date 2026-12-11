@@ -62,6 +62,7 @@
         "sharp": "0.35.5",
         "viem": "2.56.9",
         "wagmi": "3.7.9",
+        "zod": "4.6.6",
       },
       "devDependencies": {
         "@biomejs/biome": "2.5.14",

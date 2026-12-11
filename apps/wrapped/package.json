@@ -18,6 +18,7 @@
     "sharp": "0.35.5",
     "viem": "2.56.9",
     "wagmi": "3.7.9",
+    "zod": "4.6.6",
     "@yearn/wallet-ui": "workspace:*",
     "@yearn/wrapped-contract": "workspace:*",
     "@yearn/site-header": "workspace:*"

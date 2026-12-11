@@ -5,7 +5,13 @@ import { ShareActionIcon } from '@wrapped/components/ShareActionIcon'
 import { shortAddress, type TCard } from '@wrapped/lib/cards'
 import type { TWalletPersona } from '@wrapped/lib/persona'
 import { renderRecapPosterImage } from '@wrapped/lib/recapPosterImage'
-import { returnHeroIds, shareIdPattern, type TRecapShareSelection } from '@wrapped/lib/recapShare'
+import {
+  normalizedShareEnsName,
+  returnHeroIds,
+  sharedBundleWalletLabel,
+  shareIdPattern,
+  type TRecapShareSelection
+} from '@wrapped/lib/recapShare'
 import { xShareUrl } from '@wrapped/lib/shareLayout'
 import { shareStats } from '@wrapped/lib/shareStats'
 import type { TVaultIdentity, TWrapped } from '@yearn/wrapped-contract'
@@ -156,7 +162,6 @@ export function SummaryStyles({
   identities,
   traits,
   ensName,
-  bundleName,
   inStory = false,
   onShareClose
 }: {
@@ -166,7 +171,6 @@ export function SummaryStyles({
   identities?: readonly TVaultIdentity[]
   traits?: readonly TWalletPersona[]
   ensName?: string
-  bundleName?: string
   inStory?: boolean
   onShareClose?: () => void
 }) {
@@ -208,21 +212,23 @@ export function SummaryStyles({
   const slotOptions = Array.from({ length: cap }, (_, index) =>
     options.find(({ id }) => id === selections[selectionKey]?.[index])
   )
+  const bundle = Boolean(payload.addresses?.length)
+  const shareEnsName = !bundle ? normalizedShareEnsName(ensName) : undefined
+  const shownIdentity = identity === 'ens' && !shareEnsName ? 'wallet' : identity
   const walletLabel =
-    identity === 'hidden'
+    shownIdentity === 'hidden'
       ? undefined
-      : identity === 'ens' && ensName
-        ? ensName.slice(0, 255)
-        : payload.addresses?.length
-          ? bundleName?.slice(0, 255) || 'Wallet bundle'
+      : shownIdentity === 'ens' && shareEnsName
+        ? shareEnsName
+        : bundle
+          ? sharedBundleWalletLabel
           : shortAddress(payload.address)
 
   const identityOptions = [
     { id: 'hidden', label: 'Hidden' },
-    { id: 'wallet', label: payload.addresses?.length ? 'Bundle name' : 'Address' },
-    ...(ensName ? [{ id: 'ens', label: 'ENS' }] : [])
+    { id: 'wallet', label: bundle ? 'Show bundle' : 'Address' },
+    ...(shareEnsName ? [{ id: 'ens', label: 'ENS' }] : [])
   ]
-  const shownIdentity = identity === 'ens' && !ensName ? 'wallet' : identity
   const poster = (
     <RecapPoster
       summary={summary}
@@ -241,11 +247,7 @@ export function SummaryStyles({
     persona: trait?.name,
     hero: hero?.id ?? 'personality',
     stats: slotOptions.map((stat) => stat?.id ?? null),
-    identity: !walletLabel
-      ? 'hidden'
-      : shownIdentity === 'ens' || payload.addresses?.length
-        ? { name: walletLabel }
-        : 'address'
+    identity: !walletLabel ? 'hidden' : shownIdentity === 'ens' ? { name: walletLabel } : 'address'
   }
   const shareBody = JSON.stringify(selection)
   const imageFilename = `yearn-wrapped-${summary.note}.png`
@@ -294,7 +296,7 @@ export function SummaryStyles({
     return cached?.selection === shareBody ? cached.url : undefined
   }
 
-  const createLink = async () => {
+  const createLink = async (): Promise<URL | undefined> => {
     setManualLink('')
     setFeedback('Creating link…')
     setCreatingLink(true)
@@ -307,7 +309,7 @@ export function SummaryStyles({
       const result: { id?: unknown; error?: unknown } = await response.json()
       if (!response.ok && typeof result.error === 'string') {
         setFeedback(result.error)
-        return
+        return undefined
       }
       if (!response.ok || typeof result.id !== 'string' || !shareIdPattern.test(result.id)) {
         throw new Error('Invalid share response')
@@ -318,6 +320,7 @@ export function SummaryStyles({
       return url
     } catch {
       setFeedback('Could not create a short link. Try again or share an image.')
+      return undefined
     } finally {
       setCreatingLink(false)
     }

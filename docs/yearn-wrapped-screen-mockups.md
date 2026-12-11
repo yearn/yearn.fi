@@ -1,6 +1,8 @@
 # Single-screen performance mockups
 
-The `/experiments` gallery now presents 21 individual screens: the original seven directions, all twelve additional directions, and two new individual-vault performance screens. Previous multi-panel scrolling versions are superseded by this screen deck. Navigate using previous/next, the view selector, or arrow keys when a control is not focused. `?view=vault-detail` and other view IDs link directly to a screen.
+> Historical prototype record. The removed `/experiments` gallery and the mockup view IDs below are not supported routes or query values in this PR. For the current app, see [the Wrapped README](../apps/wrapped/README.md).
+
+The prototype gallery presented 21 screens: the original seven directions, twelve additional directions, and two individual-vault performance screens. That deck replaced multi-panel scrolling versions and used previous/next controls, a view selector, arrow keys, and mockup IDs to navigate.
 
 ## All twelve additional directions are implemented
 
