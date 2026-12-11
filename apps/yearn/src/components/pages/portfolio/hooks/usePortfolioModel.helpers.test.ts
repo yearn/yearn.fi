@@ -1,9 +1,35 @@
+import {
+  getPortfolioApyMetrics,
+  hasYvUsdPortfolioHoldings,
+  resolveYvUsdFollowOnSuggestionVault
+} from '@pages/portfolio/hooks/usePortfolioModel.helpers'
 import type { TKongVaultInput } from '@pages/vaults/domain/kongVaultSelectors'
 import { YVUSD_CHAIN_ID, YVUSD_LOCKED_ADDRESS, YVUSD_UNLOCKED_ADDRESS } from '@pages/vaults/utils/yvUsd'
 import { describe, expect, it } from 'vitest'
-import { hasYvUsdPortfolioHoldings, resolveYvUsdFollowOnSuggestionVault } from './usePortfolioModel.helpers'
 
 const getVaultKey = (address: string): string => `${YVUSD_CHAIN_ID}_${address}`
+
+describe('getPortfolioApyMetrics', () => {
+  it('keeps holdings with missing APYs in the balance used to weight known rates', () => {
+    expect(
+      getPortfolioApyMetrics([
+        { value: 1_200, apy: null },
+        { value: 800, apy: 0.05 }
+      ])
+    ).toEqual({ blendedAPY: 2, estimatedAnnualReturn: 40 })
+  })
+
+  it('distinguishes a known zero rate from unavailable rates', () => {
+    expect(getPortfolioApyMetrics([{ value: 1_200, apy: null }])).toEqual({
+      blendedAPY: null,
+      estimatedAnnualReturn: null
+    })
+    expect(getPortfolioApyMetrics([{ value: 1_200, apy: 0 }])).toEqual({
+      blendedAPY: 0,
+      estimatedAnnualReturn: 0
+    })
+  })
+})
 
 describe('hasYvUsdPortfolioHoldings', () => {
   it('detects unlocked yvUSD holdings', () => {
