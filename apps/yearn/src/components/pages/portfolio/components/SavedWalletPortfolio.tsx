@@ -42,7 +42,11 @@ import {
   type TSavedWalletPosition,
   type TSavedWalletVaultRow
 } from '@pages/portfolio/utils/savedPortfolioVaultRows'
-import { combineWalletHistory, combineWalletPositions } from '@pages/portfolio/utils/savedWalletPortfolio'
+import {
+  combineWalletHistory,
+  combineWalletPositions,
+  type TChartBreakdownPoint
+} from '@pages/portfolio/utils/savedWalletPortfolio'
 import { ChartContainer, ChartTooltip } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import {
   CHART_Y_AXIS_TICK_MARGIN,
@@ -91,7 +95,7 @@ function SavedWalletHistoryChart({
 }: {
   data: ReturnType<typeof combineWalletHistory>
   denomination: TPortfolioHistoryDenomination
-  onDateSelect?: (date: string) => void
+  onDateSelect: (date: string, value: number) => void
 }) {
   const gradientId = useId()
   return (
@@ -100,24 +104,16 @@ function SavedWalletHistoryChart({
         config={chartConfig}
         style={{ height: '100%', aspectRatio: 'unset' }}
         aria-label={`Settled wallet balance history in ${denomination.toUpperCase()}`}
-        className={onDateSelect ? 'cursor-pointer' : undefined}
+        className="cursor-pointer"
       >
         <ComposedChart
           data={data}
           margin={PORTFOLIO_CHART_MARGIN}
           accessibilityLayer
-          onClick={
-            onDateSelect
-              ? ({ activeLabel }) => {
-                  if (
-                    typeof activeLabel === 'string' &&
-                    data.some(({ date, value }) => date === activeLabel && (value ?? 0) > 0)
-                  ) {
-                    onDateSelect(activeLabel)
-                  }
-                }
-              : undefined
-          }
+          onClick={({ activeLabel }) => {
+            const point = data.find(({ date }) => date === activeLabel)
+            if (point && point.value !== null) onDateSelect(point.date, point.value)
+          }}
         >
           <defs>
             <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
@@ -166,7 +162,7 @@ function SavedWalletHistoryChart({
                       ? `${formatAmount(point.value, 2, 4)} ETH`
                       : displayValue(point.value)}
                   </div>
-                  {onDateSelect && (point.value ?? 0) > 0 ? (
+                  {point.value !== null ? (
                     <div className="text-xs text-text-secondary">Click to see breakdown</div>
                   ) : null}
                 </div>
@@ -399,10 +395,12 @@ function WalletVaultGroup({
 
 export function SavedWalletPortfolio({
   wallets,
-  isConnectedView = false
+  isConnectedView = false,
+  isBundle = false
 }: {
   wallets: Address[]
   isConnectedView?: boolean
+  isBundle?: boolean
 }) {
   const trackEvent = usePlausible()
   const { allVaults } = useYearn()
@@ -418,7 +416,7 @@ export function SavedWalletPortfolio({
   const [viewBy, setViewBy] = useState<TVaultView>('Bundle')
   const [sortBy, setSortBy] = useState('holdings')
   const [sortDirection, setSortDirection] = useState<TSortDirection>('desc')
-  const [selectedBreakdownDate, setSelectedBreakdownDate] = useState<string | null>(null)
+  const [breakdownPoint, setBreakdownPoint] = useState<TChartBreakdownPoint | null>(null)
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false)
   const showWalletGroups = wallets.length > 1 && viewBy === 'Wallet'
   const settledDay = usePortfolioSettledDay()
@@ -536,11 +534,19 @@ export function SavedWalletPortfolio({
     setSortDirection(direction)
   }
 
-  function openBreakdown(date: string): void {
+  function openBreakdown(date: string, value: number): void {
     trackEvent(PLAUSIBLE_EVENTS.PORTFOLIO_HISTORY_BREAKDOWN_CLICK, {
       props: { denomination, timeframe }
     })
-    setSelectedBreakdownDate(date)
+    setBreakdownPoint({
+      date,
+      value,
+      denomination,
+      wallets: wallets.map((address, index) => {
+        const point = history[index]?.data?.dataPoints.find((point) => point.date === date)
+        return { address, value: point?.value ?? null, coverage: point?.coverage ?? 'unavailable' }
+      })
+    })
     setIsBreakdownOpen(true)
   }
 
@@ -589,11 +595,7 @@ export function SavedWalletPortfolio({
                   </div>
                 ) : null}
                 {!loadingHistory && hasHistory ? (
-                  <SavedWalletHistoryChart
-                    data={chart}
-                    denomination={denomination}
-                    onDateSelect={isConnectedView ? openBreakdown : undefined}
-                  />
+                  <SavedWalletHistoryChart data={chart} denomination={denomination} onDateSelect={openBreakdown} />
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-sm text-text-secondary">
                     {loadingHistory ? <YearnLogoSpinner className="size-10" logoClassName="size-6" /> : null}
@@ -745,9 +747,11 @@ export function SavedWalletPortfolio({
         sortDirection={sortDirection}
         onSort={sortPositions}
       />
-      {isConnectedView ? (
+      {breakdownPoint ? (
         <PortfolioHistoryBreakdownModal
-          date={selectedBreakdownDate}
+          point={breakdownPoint}
+          latestSettledDate={settledDate}
+          isBundle={isBundle}
           isOpen={isBreakdownOpen}
           onClose={() => setIsBreakdownOpen(false)}
         />

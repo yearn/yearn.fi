@@ -26,7 +26,7 @@ import { getVaultName as getDisplayVaultName } from '@shared/utils/helpers'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import Link from 'next/link'
 import type { ReactElement } from 'react'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import type { AxisDomain } from 'recharts/types/util/types'
 import { filterVisiblePortfolioVaultSeries } from '../hooks/portfolioVisibility'
@@ -38,7 +38,6 @@ import type {
   TPortfolioProtocolReturnHistorySummary
 } from '../types/api'
 import { PortfolioGrowthContributionsChart } from './PortfolioGrowthContributionsChart'
-import { PortfolioHistoryBreakdownModal } from './PortfolioHistoryBreakdownModal'
 
 export type TPortfolioHistoryChartTimeframe = '30d' | '90d' | '1y' | 'all'
 export type TPortfolioHistoryChartTab = 'balance' | 'growth' | 'annualized'
@@ -88,10 +87,6 @@ type TPortfolioHistoryTooltipProps = {
       [key: string]: unknown
     }
   }>
-}
-
-type TActiveChartState = {
-  activeLabel?: string | number
 }
 
 const NON_NEGATIVE_AUTO_DOMAIN: AxisDomain = [
@@ -522,11 +517,6 @@ function PortfolioHistoryTooltip({
         </span>
         <span className={'text-sm font-semibold text-text-primary'}>{formattedValue}</span>
       </div>
-      {activeTab === 'balance' ? (
-        <span className={'text-xs font-medium text-text-secondary'}>
-          {value > 0 && !point?.isLive ? 'Click to see breakdown' : 'No breakdown available for this point'}
-        </span>
-      ) : null}
     </div>
   )
 }
@@ -569,12 +559,8 @@ export function PortfolioHistoryChart({
   loadingProgress,
   className
 }: TPortfolioHistoryChartProps): ReactElement {
-  const trackEvent = usePlausible()
   const { address } = useWeb3()
   const { allVaults } = useYearn()
-  const [hoveredBreakdownDate, setHoveredBreakdownDate] = useState<string | null>(null)
-  const [selectedBreakdownDate, setSelectedBreakdownDate] = useState<string | null>(null)
-  const [isBreakdownModalOpen, setIsBreakdownModalOpen] = useState(false)
   const gradientId = useId().replace(/:/g, '')
   const resolvedGrowthDisplayMode =
     growthDisplayModeOverride ?? protocolReturnSummary?.recommendedGrowthDisplay ?? 'index'
@@ -834,53 +820,6 @@ export function PortfolioHistoryChart({
     [denomination]
   )
 
-  const getBreakdownPoint = (date: string | null) => {
-    if (!date || activeTab !== 'balance') {
-      return null
-    }
-
-    const point = filteredBalanceData.find((balancePoint) => balancePoint.date === date) ?? null
-    return point?.isLive ? null : point
-  }
-
-  const handleChartMouseMove = (state: TActiveChartState | undefined): void => {
-    if (activeTab !== 'balance') {
-      return
-    }
-
-    const nextDate = typeof state?.activeLabel === 'string' ? state.activeLabel : null
-    setHoveredBreakdownDate((currentDate) => (currentDate === nextDate ? currentDate : nextDate))
-  }
-
-  const handleChartMouseLeave = (): void => {
-    if (activeTab !== 'balance') {
-      return
-    }
-
-    setHoveredBreakdownDate(null)
-  }
-
-  const handleChartClick = (state?: TActiveChartState): void => {
-    if (activeTab !== 'balance') {
-      return
-    }
-
-    const clickedDate = typeof state?.activeLabel === 'string' ? state.activeLabel : hoveredBreakdownDate
-    const selectedPoint = getBreakdownPoint(clickedDate)
-    if (!selectedPoint || Number(selectedPoint.value ?? 0) <= 0) {
-      return
-    }
-
-    trackEvent(PLAUSIBLE_EVENTS.PORTFOLIO_HISTORY_BREAKDOWN_CLICK, {
-      props: {
-        denomination,
-        timeframe
-      }
-    })
-    setSelectedBreakdownDate(selectedPoint.date)
-    setIsBreakdownModalOpen(true)
-  }
-
   if (activeIsLoading) {
     return (
       <section className={cl(sectionClassName, className)}>
@@ -1016,11 +955,6 @@ export function PortfolioHistoryChart({
             mode={resolvedGrowthDisplayMode}
           />
         </div>
-        <PortfolioHistoryBreakdownModal
-          date={selectedBreakdownDate}
-          isOpen={isBreakdownModalOpen}
-          onClose={() => setIsBreakdownModalOpen(false)}
-        />
       </section>
     )
   }
@@ -1033,22 +967,8 @@ export function PortfolioHistoryChart({
         </div>
       ) : null}
       <div className={'min-h-0 flex-1'}>
-        <ChartContainer
-          config={chartConfig}
-          style={{ height: '100%', aspectRatio: 'unset' }}
-          className={
-            activeTab === 'balance' && Number(getBreakdownPoint(hoveredBreakdownDate)?.value ?? 0) > 0
-              ? 'cursor-pointer'
-              : undefined
-          }
-        >
-          <ComposedChart
-            data={activeData}
-            margin={PORTFOLIO_CHART_MARGIN}
-            onMouseMove={handleChartMouseMove}
-            onMouseLeave={handleChartMouseLeave}
-            onClick={handleChartClick}
-          >
+        <ChartContainer config={chartConfig} style={{ height: '100%', aspectRatio: 'unset' }}>
+          <ComposedChart data={activeData} margin={PORTFOLIO_CHART_MARGIN}>
             <defs>
               <linearGradient id={`${gradientId}-history`} x1="0" x2="0" y1="0" y2="1">
                 <stop offset="5%" stopColor="var(--color-value)" stopOpacity={0.5} />
@@ -1112,11 +1032,6 @@ export function PortfolioHistoryChart({
           </ComposedChart>
         </ChartContainer>
       </div>
-      <PortfolioHistoryBreakdownModal
-        date={selectedBreakdownDate}
-        isOpen={isBreakdownModalOpen}
-        onClose={() => setIsBreakdownModalOpen(false)}
-      />
     </section>
   )
 }

@@ -163,6 +163,7 @@ export const portfolioBreakdownResponseSchema = z.object({
   version: z.literal('all'),
   date: z.string(),
   timestamp: z.number(),
+  ethPriceUsd: z.number().positive().nullable().optional(),
   summary: z.object({
     totalVaults: z.number(),
     vaultsWithShares: z.number(),

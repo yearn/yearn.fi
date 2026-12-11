@@ -3344,6 +3344,7 @@ function PortfolioPage(): ReactElement {
               key={positionWallets.length === 1 ? positionWallets[0] : portfolioSelection}
               wallets={positionWallets}
               isConnectedView={!isViewingWallets}
+              isBundle={Boolean(activeBundle)}
             />
           ) : (
             <EmptySectionCard
