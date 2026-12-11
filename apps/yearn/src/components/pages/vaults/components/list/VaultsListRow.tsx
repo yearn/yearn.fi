@@ -298,7 +298,6 @@ type TVaultsListRowProps = {
 }
 
 type TVaultsListRowPresentationProps = TVaultsListRowProps & {
-  estimatedApyOverride?: number | null
   hasWalletAddress?: boolean
   isWalletLoading?: boolean
   holdingsValue?: number | null
@@ -337,7 +336,6 @@ function VaultsListRowPresentationComponent({
   isPortfolioGrowthLoading,
   portfolioGrowth,
   clickEventName = PLAUSIBLE_EVENTS.VAULT_CLICK_LIST_ROW,
-  estimatedApyOverride,
   hasWalletAddress = false,
   isWalletLoading = false,
   holdingsValue: resolvedHoldingsValue = 0,
@@ -427,13 +425,6 @@ function VaultsListRowPresentationComponent({
     yvUsdPositionApy?.blendedApy === null || yvUsdPositionApy?.blendedApy === undefined
       ? '—'
       : formatApyDisplay(yvUsdPositionApy.blendedApy)
-  const estimatedApyOverrideValue =
-    estimatedApyOverride === undefined ? null : (
-      <b className="yearn--table-data-section-item-value font-semibold text-lg text-text-primary md:text-base">
-        {estimatedApyOverride === null ? '—' : formatApyDisplay(estimatedApyOverride)}
-      </b>
-    )
-
   const yvUsdTvlTooltip = resolvedYvUsdMetrics ? (
     <YvUsdTvlTooltipContent
       lockedValue={resolvedYvUsdMetrics.lockedTvl}
@@ -914,9 +905,7 @@ function VaultsListRowPresentationComponent({
             <div className={'grid w-full grid-cols-2 gap-2 text-sm text-text-secondary'}>
               <div className={'flex items-center justify-center gap-2 whitespace-nowrap'}>
                 <span className={'text-text-primary/60'}>{'Est. APY:'}</span>
-                {estimatedApyOverrideValue ? (
-                  estimatedApyOverrideValue
-                ) : yvUsdPositionApy ? (
+                {yvUsdPositionApy ? (
                   <Tooltip
                     className={'apy-subline-tooltip gap-0 h-auto md:justify-end'}
                     openDelayMs={150}
@@ -1033,9 +1022,7 @@ function VaultsListRowPresentationComponent({
           className={cl(rightColumnSpan, 'z-10 gap-4 mt-4', 'hidden md:mt-0 md:grid md:items-center', rightGridColumns)}
         >
           <div className={cl('yearn--table-data-section-item', apyColumnSpan)} datatype={'number'}>
-            {estimatedApyOverrideValue ? (
-              estimatedApyOverrideValue
-            ) : yvUsdPositionApy ? (
+            {yvUsdPositionApy ? (
               <div
                 className={'flex justify-end text-right'}
                 onMouseEnter={() => handleInteractiveHoverChange(true)}

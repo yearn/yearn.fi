@@ -112,6 +112,10 @@ The response contains `balance`, `protocolReturn`, and `growth`. Its `version` i
 
 With `progressId`, balance contributes 40% and Growth contributes 60% to one combined progress record. Only the lane with the greater remaining weighted work supplies the visible progress message. The result stays below 100% until both lanes finish.
 
+### `GET /api/holdings/settled-day`
+
+Returns the server's latest settled UTC portfolio day as `{ "date": "YYYY-MM-DD" }`. The watched Portfolio aligns its wallet queries to this day instead of relying on the browser clock.
+
 ### `GET /api/holdings/history`
 
 Standalone settled balance chart.
