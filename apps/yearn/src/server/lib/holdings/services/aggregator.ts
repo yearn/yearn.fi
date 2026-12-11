@@ -260,7 +260,9 @@ export async function getHistoricalHoldings(
       ? resolveSettledAddressScopedContext(settledContext)
       : getSettledAddressScopedContext({ userAddress })
   const initialContext = typeof settledContext === 'function' ? null : await loadSettledContext()
-  const dayTimestamps = generateDailyTimestamps(defaultDays, 1)
+  const dayTimestamps = initialContext
+    ? generateDailyTimestamps(defaultDays, 0, initialContext.latestSettledDayTimestamp * 1000)
+    : generateDailyTimestamps(defaultDays, 1)
   const latestSettledDayTimestamp =
     initialContext?.latestSettledDayTimestamp ?? dayTimestamps[dayTimestamps.length - 1] ?? 0
   const timestamps =

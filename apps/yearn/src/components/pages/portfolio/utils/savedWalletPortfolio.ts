@@ -1,6 +1,7 @@
 import type { TPortfolioBreakdownResponse, TPortfolioBreakdownVault } from '@pages/portfolio/types/api'
 import { type Address, isAddress, zeroAddress } from 'viem'
 import type { TCoveredHoldingsHistory } from '@/types/holdingsHistory'
+import { MAX_BUNDLE_NAME_LENGTH, MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
 
 export function normalizeSavedWallet(value: string): Address | null {
   return isAddress(value, { strict: false }) && value !== zeroAddress ? (value.toLowerCase() as Address) : null
@@ -32,7 +33,8 @@ export function parseSavedWallets(value: string | null): Address[] {
 export type TPortfolioBundle = { id: string; name: string; wallets: Address[] }
 export type TWalletNames = Partial<Record<Address, string>>
 export type TSavedPortfolio = { wallets: Address[]; walletNames: TWalletNames; bundles: TPortfolioBundle[] }
-type TBundleSnapshot = Pick<TPortfolioBundle, 'name' | 'wallets'>
+export type TBundleSnapshot = Pick<TPortfolioBundle, 'name' | 'wallets'>
+const MAX_BUNDLE_SHARE_LENGTH = 2048
 
 export function createBundleShareUrl(origin: string, { name, wallets }: TBundleSnapshot): string {
   const url = new URL('/portfolio', origin)
@@ -41,9 +43,18 @@ export function createBundleShareUrl(origin: string, { name, wallets }: TBundleS
 }
 
 export function parseBundleShare(value: string): TBundleSnapshot | null {
+  if (value.length > MAX_BUNDLE_SHARE_LENGTH) return null
   try {
     const { version, name, wallets } = JSON.parse(value)
-    if (version !== 1 || typeof name !== 'string' || !name.trim() || !Array.isArray(wallets) || !wallets.length) {
+    if (
+      version !== 1 ||
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.trim().length > MAX_BUNDLE_NAME_LENGTH ||
+      !Array.isArray(wallets) ||
+      !wallets.length ||
+      wallets.length > MAX_BUNDLE_WALLETS
+    ) {
       return null
     }
     const addresses = wallets.map((wallet: unknown) =>

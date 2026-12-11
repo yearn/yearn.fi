@@ -175,9 +175,9 @@ export function getUniqueVaults(timeline: TimelineEvent[]): Array<{ vaultAddress
   return vaults
 }
 
-export function generateDailyTimestamps(days: number, endOffsetDays = 0): number[] {
+export function generateDailyTimestamps(days: number, endOffsetDays = 0, nowMs = Date.now()): number[] {
   const timestamps: number[] = []
-  const now = new Date()
+  const now = new Date(nowMs)
   now.setUTCHours(0, 0, 0, 0)
   now.setUTCDate(now.getUTCDate() - endOffsetDays)
 

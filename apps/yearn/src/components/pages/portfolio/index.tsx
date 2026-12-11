@@ -41,6 +41,7 @@ import {
   parseBundleShare,
   parseSavedPortfolio,
   prependNewWallets,
+  type TBundleSnapshot,
   type TPortfolioBundle,
   type TSavedPortfolio
 } from '@pages/portfolio/utils/savedWalletPortfolio'
@@ -71,6 +72,7 @@ import { useStakingRewards } from '@pages/vaults/hooks/rewards/useStakingRewards
 import { resolveNextSingleChainSelection } from '@pages/vaults/utils/chainSelection'
 import { useLocalStorageValue } from '@react-hookz/web'
 import { Breadcrumbs } from '@shared/components/Breadcrumbs'
+import { Button } from '@shared/components/Button'
 import { EmptyState } from '@shared/components/EmptyState'
 import { SearchBar } from '@shared/components/SearchBar'
 import { SwitchChainPrompt } from '@shared/components/SwitchChainPrompt'
@@ -108,13 +110,15 @@ import { copyToClipboard } from '@shared/utils/helpers'
 import { PLAUSIBLE_EVENTS } from '@shared/utils/plausible'
 import { getNetwork } from '@shared/utils/wagmi'
 import { TransactionOverlay, type TransactionStep } from '@yearn/vault-widget/advanced'
-import { useWalletDrawer } from '@yearn/wallet-ui'
+import { useWalletStartupPending } from '@yearn/wallet-ui'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { CSSProperties, ReactElement } from 'react'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { type Address, keccak256 } from 'viem'
+import { useConnection } from 'wagmi'
 import { env } from '@/env'
+import { MAX_BUNDLE_WALLETS } from '@/types/portfolioBundles'
 import Image from '/src/components/Image'
 import {
   doesActivityEntryMatchSearch,
@@ -2617,7 +2621,7 @@ function PortfolioClaimRewardsSection({ isActive, openLoginModal, wallet }: TPor
         usdValue={reward.usdValue}
         usdValueUnavailable={reward.usdValueUnavailable}
         isFirst={index === 0}
-        onConnect={openLoginModal}
+        onConnect={isActive ? undefined : openLoginModal}
       />
     ))
   }
@@ -2897,7 +2901,6 @@ function SavedWalletRewards({
   connected: Address | null
   openLoginModal: TPortfolioModel['openLoginModal']
 }): ReactElement {
-  const { openWalletDrawer } = useWalletDrawer()
   return (
     <section aria-label="Claimable Rewards" className="flex flex-col gap-2">
       <h2 className="font-semibold text-lg text-text-primary">Claimable Rewards</h2>
@@ -2907,7 +2910,7 @@ function SavedWalletRewards({
             key={wallet}
             wallet={wallet}
             isActive={Boolean(connected)}
-            openLoginModal={connected ? openWalletDrawer : openLoginModal}
+            openLoginModal={openLoginModal}
           />
         ))}
       </div>
@@ -3196,10 +3199,23 @@ function PortfolioSuggestedSection({
   )
 }
 
+function replaceSharedBundleUrl(bundleId?: string): void {
+  const url = new URL(window.location.href)
+  if (bundleId) {
+    url.searchParams.delete('wallet')
+    url.searchParams.delete('view')
+    url.searchParams.set('bundle', bundleId)
+  }
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+}
+
 function PortfolioPage(): ReactElement {
   const model = usePortfolioModel()
-  const { address } = useWeb3()
-  const connected = model.isActive && address ? normalizeSavedWallet(address) : null
+  const { address, isConnected, isConnecting, isReconnecting } = useConnection()
+  const isWalletStartupPending = useWalletStartupPending()
+  // Wagmi uses "connecting" to restore a connector when there's no current account.
+  const isResolvingWallet = isWalletStartupPending || isConnecting || isReconnecting
+  const connected = isConnected && address ? normalizeSavedWallet(address) : null
   const { value: savedPortfolio, set: setSavedPortfolio } = useLocalStorageValue<
     TSavedPortfolio,
     TSavedPortfolio,
@@ -3215,6 +3231,7 @@ function PortfolioPage(): ReactElement {
   const [walletManagerAnchor, setWalletManagerAnchor] = useState<HTMLButtonElement | null>(null)
   const walletManagerId = useId()
   const [shareError, setShareError] = useState(false)
+  const [sharedBundle, setSharedBundle] = useState<TBundleSnapshot | null>(null)
   const trackEvent = usePlausible()
   const [historyDenomination, setHistoryDenomination] = useState<TPortfolioHistoryDenomination>('usd')
   const [historyTimeframe, setHistoryTimeframe] = useState<TPortfolioHistoryChartTimeframe>('1y')
@@ -3231,7 +3248,8 @@ function PortfolioPage(): ReactElement {
     [walletLibrary]
   )
   const isSavedViewRequested = Boolean(requestedWallet || requestedBundle) || view === 'saved-wallets'
-  const useSavedFallback = isSavedViewRequested || (!connected && view !== 'connected')
+  const isImplicitSavedFallback = !connected && view !== 'connected' && !isSavedViewRequested
+  const useSavedFallback = isSavedViewRequested || (isImplicitSavedFallback && !isResolvingWallet)
   const activeWallet =
     savedWalletOptions.find(({ id }) => id === requestedWallet) ??
     (useSavedFallback && !bundles.length ? savedWalletOptions[0] : undefined)
@@ -3287,38 +3305,43 @@ function PortfolioPage(): ReactElement {
   useEffect(() => {
     if (!savedPortfolio) return
 
+    // The fragment can change without a Next navigation. Do not save new bundles from URL state alone.
     function openSharedBundle(portfolio: TSavedPortfolio) {
-      const url = new URL(window.location.href)
-      const shared = new URLSearchParams(url.hash.slice(1)).get('bundle')
-      if (shared === null) return
-
-      const snapshot = parseBundleShare(shared)
-      setShareError(snapshot === null)
-      if (snapshot) {
-        const existing = findBundleBySnapshot(portfolio.bundles, snapshot)
-        const bundle = existing ?? { id: crypto.randomUUID(), ...snapshot }
-        if (!existing) {
-          setSavedPortfolio((current) => {
-            const previous = current ?? EMPTY_SAVED_PORTFOLIO
-            return {
-              ...previous,
-              bundles: [...previous.bundles, bundle],
-              wallets: prependNewWallets(previous.wallets, bundle.wallets)
-            }
-          })
-        }
-        url.searchParams.delete('wallet')
-        url.searchParams.delete('view')
-        url.searchParams.set('bundle', bundle.id)
-      }
-      window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+      const shared = new URLSearchParams(window.location.hash.slice(1)).get('bundle')
+      const snapshot = shared === null ? null : parseBundleShare(shared)
+      const existing = snapshot && findBundleBySnapshot(portfolio.bundles, snapshot)
+      setShareError(shared !== null && !snapshot)
+      setSharedBundle(existing ? null : snapshot)
+      if (existing || (shared !== null && !snapshot)) replaceSharedBundleUrl(existing ? existing.id : undefined)
     }
 
     const onHashChange = () => openSharedBundle(savedPortfolio)
     onHashChange()
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [savedPortfolio, setSavedPortfolio])
+  }, [savedPortfolio])
+
+  function dismissSharedBundle(): void {
+    replaceSharedBundleUrl()
+    setSharedBundle(null)
+  }
+
+  function importSharedBundle(): void {
+    if (!sharedBundle) return
+    const existing = findBundleBySnapshot(bundles, sharedBundle)
+    const bundle = existing ?? { id: crypto.randomUUID(), ...sharedBundle }
+    replaceSharedBundleUrl(bundle.id)
+    setSharedBundle(null)
+    if (existing) return
+    setSavedPortfolio((current) => {
+      const previous = current ?? EMPTY_SAVED_PORTFOLIO
+      return {
+        ...previous,
+        bundles: [...previous.bundles, bundle],
+        wallets: prependNewWallets(previous.wallets, bundle.wallets)
+      }
+    })
+  }
 
   function selectPortfolio(selection: string): void {
     const query = new URLSearchParams({ view: 'connected' })
@@ -3612,10 +3635,14 @@ function PortfolioPage(): ReactElement {
   )
 
   function renderTabContent(): ReactElement | null {
+    if (isImplicitSavedFallback && isResolvingWallet) return <PortfolioPositionsLoadingState />
     if (isViewingWallets) {
       if (savedPortfolio === undefined) return <PortfolioPositionsLoadingState />
       if (!savedWallets?.length) {
         return <EmptyState title="Add wallets to view a portfolio" action={manageWalletsButton} />
+      }
+      if (savedWallets.length > MAX_BUNDLE_WALLETS) {
+        return <EmptyState title={`Reduce this bundle to ${MAX_BUNDLE_WALLETS} wallets`} action={manageWalletsButton} />
       }
       switch (activeTab) {
         case 'activity':
@@ -3760,6 +3787,25 @@ function PortfolioPage(): ReactElement {
           <p role="status" className="px-1 pb-2 text-sm text-text-secondary">
             This bundle link is invalid.
           </p>
+        ) : null}
+        {sharedBundle ? (
+          <section
+            aria-label="Import shared bundle"
+            className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3"
+          >
+            <p className="min-w-0 break-words text-sm" role="status">
+              Save “{sharedBundle.name}” and its {sharedBundle.wallets.length}{' '}
+              {sharedBundle.wallets.length === 1 ? 'wallet' : 'wallets'} to this browser?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outlined" onClick={dismissSharedBundle}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={importSharedBundle}>
+                Import bundle
+              </Button>
+            </div>
+          </section>
         ) : null}
         <div
           ref={tabsRef}

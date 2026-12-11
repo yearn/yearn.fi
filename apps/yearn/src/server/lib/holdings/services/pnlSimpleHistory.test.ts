@@ -50,9 +50,11 @@ vi.mock('./prices', () => ({
 }))
 
 vi.mock('./settledHoldingsContext', () => ({
+  getLatestSettledHoldingsDayTimestamp: () => generateDailyTimestampsMock().at(-1) ?? 0,
   getSettledAddressScopedContext: getSettledAddressScopedContextMock,
   getSettledPpsContext: getSettledPpsContextMock,
   getVaultIdentifiers: getVaultIdentifiersMock,
+  resolveSettledAddressScopedContext: (source: unknown) => (typeof source === 'function' ? source() : source),
   selectEvents: selectEventsMock
 }))
 

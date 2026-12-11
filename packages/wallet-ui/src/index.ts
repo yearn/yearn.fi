@@ -2,6 +2,6 @@ export { formatWalletAddress, getBrowserWalletLabel, selectBrowserWalletConnecto
 export { DEFAULT_WALLET_DRAWER_ID, type TWalletDrawerContext, useWalletDrawer } from '@yearn/wallet-ui/context'
 export { useWalletDisconnect } from '@yearn/wallet-ui/useWalletDisconnect'
 export { type TWalletDrawerProviderProps, WalletDrawerProvider } from '@yearn/wallet-ui/WalletDrawer'
-export { WalletProvider } from '@yearn/wallet-ui/WalletProvider'
+export { useWalletStartupPending, WalletProvider } from '@yearn/wallet-ui/WalletProvider'
 export { type TWalletSurfaceProps, WalletSurface } from '@yearn/wallet-ui/WalletSurface'
 export { getYearnConnectors } from '@yearn/wallet-ui/wallets'
