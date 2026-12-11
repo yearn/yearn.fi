@@ -27,7 +27,6 @@ jobs:
       yearn: ${{ steps.filter.outputs.yearn }}
       ybold: ${{ steps.filter.outputs.ybold }}
       erc4626: ${{ steps.filter.outputs.erc4626 }}
-      wrapped: ${{ steps.filter.outputs.wrapped }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -55,11 +54,6 @@ jobs:
               - *shared
               - 'packages/site-header/**'
               - 'apps/4626/**'
-            wrapped:
-              - *shared
-              - 'packages/site-header/**'
-              - 'packages/wrapped-contract/**'
-              - 'apps/wrapped/**'
 
   yearn:
     uses: yearn/yearn-gha/.github/workflows/vercel-deploy.yml@d7047bb766f85ae4dfe0c4ab080bee3ebb1a7d31
@@ -82,46 +76,7 @@ jobs:
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_PREVIEW_IDENTITY_ID || vars.DOPPLER_PRODUCTION_IDENTITY_ID }}
 
   wrapped:
-    needs: yearn
-    if: github.event_name == 'push'
     uses: yearn/yearn-gha/.github/workflows/vercel-deploy.yml@d7047bb766f85ae4dfe0c4ab080bee3ebb1a7d31
     with:
       project: yearn-wrapped
-      identity-id: ${{ vars.DOPPLER_PRODUCTION_IDENTITY_ID }}
-      production-deployment-name: wrapped-production
-
-  wrapped-preview:
-    needs: [changes, yearn]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.wrapped == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Load preview deploy credentials
-        uses: dopplerhq/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534
-        with:
-          auth-method: oidc
-          doppler-identity-id: ${{ vars.DOPPLER_PREVIEW_IDENTITY_ID }}
-          doppler-project: webops-shared-prod
-          doppler-config: deploy-configs
-          inject-env-vars: true
-      - name: Load Wrapped project ID
-        uses: dopplerhq/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534
-        with:
-          auth-method: oidc
-          doppler-identity-id: ${{ vars.DOPPLER_PREVIEW_IDENTITY_ID }}
-          doppler-project: yearn-wrapped
-          doppler-config: deploy-configs
-          inject-env-vars: true
-      - name: Deploy Wrapped against this PR's Yearn API
-        uses: amondnet/vercel-action@de09aeac2ace6599ec9b11ef87558759a496bac4
-        with:
-          vercel-token: ${{ env.VERCEL_TOKEN }}
-          vercel-org-id: ${{ env.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ env.VERCEL_PROJECT_ID }}
-          vercel-project-name: yearn-wrapped
-          vercel-version: 55.0.0
-          vercel-args: --env YEARN_HOLDINGS_URL=${{ needs.yearn.outputs.deployment-url }}
-          github-token: ${{ github.token }}
-          github-comment: true
-          github-deployment: true
-          github-deployment-environment: wrapped-preview
+      identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_PREVIEW_IDENTITY_ID || vars.DOPPLER_PRODUCTION_IDENTITY_ID }}

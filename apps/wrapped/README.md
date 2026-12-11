@@ -109,7 +109,7 @@ Live endpoint verification and deterministic fixture checks are separate evidenc
 
 ## Deployment
 
-Use an independent app root at `apps/wrapped`. Vercel's automatic Git deployment stays disabled in the app-local configuration; GitHub Actions deploys production on every push to `main`, after the Yearn deploy, and previews for pull requests that touch Wrapped. Configure hosting duration limits to accommodate the main holdings API; the app caps its upstream request at 180 seconds. A timeout is retryable and never detaches background work. Production rollout must validate provider limits, representative cold/warm generation and rate limits. Noindex is a preview setting and provides no authentication.
+Use an independent app root at `apps/wrapped`. Vercel's automatic Git deployment stays disabled in the app-local configuration; GitHub Actions deploys previews for pull requests and production on every push to `main`. Configure hosting duration limits to accommodate the main holdings API; the app caps its upstream request at 180 seconds. A timeout is retryable and never detaches background work. Production rollout must validate provider limits, representative cold/warm generation and rate limits. Noindex is a preview setting and provides no authentication.
 
 Source reference: `jorphex/yHelper/yearn-wrapped` at `11f65daa98658bfa1bf7e0672e045577dd6f0560`. The source checkout is untouched. Private preview URLs belong in review conversations, never GitHub or pull request descriptions.
 
