@@ -4,6 +4,9 @@ import { PortfolioDropdown } from '@pages/portfolio/components/PortfolioDropdown
 import { PortfolioHeaderSection } from '@pages/portfolio/components/PortfolioHeaderSection'
 import { PortfolioHistoryBreakdownModal } from '@pages/portfolio/components/PortfolioHistoryBreakdownModal'
 import {
+  EMBEDDED_PORTFOLIO_CHART_CLASS_NAME,
+  PORTFOLIO_CHART_MARGIN,
+  PORTFOLIO_CHART_NOTICE_CLASS_NAME,
   PortfolioHistoryChart,
   PortfolioHistoryChartControls,
   type TGrowthDisplayMode,
@@ -42,7 +45,6 @@ import {
 import { combineWalletHistory, combineWalletPositions } from '@pages/portfolio/utils/savedWalletPortfolio'
 import { ChartContainer, ChartTooltip } from '@pages/vaults/components/detail/charts/ChartPrimitives'
 import {
-  CHART_WITH_AXES_MARGIN,
   CHART_Y_AXIS_TICK_MARGIN,
   CHART_Y_AXIS_TICK_STYLE,
   CHART_Y_AXIS_WIDTH
@@ -93,15 +95,16 @@ function SavedWalletHistoryChart({
 }) {
   const gradientId = useId()
   return (
-    <div className="h-[290px]">
+    <div className="min-h-0 flex-1">
       <ChartContainer
         config={chartConfig}
+        style={{ height: '100%', aspectRatio: 'unset' }}
         aria-label={`Settled wallet balance history in ${denomination.toUpperCase()}`}
         className={onDateSelect ? 'cursor-pointer' : undefined}
       >
         <ComposedChart
           data={data}
-          margin={CHART_WITH_AXES_MARGIN}
+          margin={PORTFOLIO_CHART_MARGIN}
           accessibilityLayer
           onClick={
             onDateSelect
@@ -442,6 +445,8 @@ export function SavedWalletPortfolio({
   const loadingPositions = positions.some(({ isPending }) => isPending)
   const loadingHistory = history.some(({ isPending }) => isPending)
   const failedHistory = history.filter(({ isError }) => isError)
+  const reserveNoticeSpace =
+    failedHistory.length > 0 || Object.values(protocolReturn?.summary.growthIsPartial ?? {}).some(Boolean)
   const hasHistory = chart.some(({ value }) => value !== null)
   const historyLoadKey = isConnectedView && settledDate ? `${wallets[0]}:${settledDate}:${fetchTimeframe}` : null
   const balanceError = failedHistory[0]?.error
@@ -566,10 +571,23 @@ export function SavedWalletPortfolio({
             onTimeframeChange={setTimeframe}
             resolvedGrowthDisplayMode={mode ?? protocolReturn?.summary.recommendedGrowthDisplay ?? 'index'}
             onGrowthDisplayModeOverrideChange={setMode}
-            className="h-full"
+            className="h-[380px]"
           >
             {tab === 'balance' ? (
-              <section className="flex min-h-[380px] flex-col pt-16" aria-label="Balance history">
+              <section className={EMBEDDED_PORTFOLIO_CHART_CLASS_NAME} aria-label="Balance history">
+                {reserveNoticeSpace ? (
+                  <div className={PORTFOLIO_CHART_NOTICE_CLASS_NAME}>
+                    {!loadingHistory && failedHistory.length > 0 ? (
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => failedHistory.forEach(({ refetch }) => void refetch())}
+                      >
+                        Retry history
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {!loadingHistory && hasHistory ? (
                   <SavedWalletHistoryChart
                     data={chart}
@@ -582,35 +600,25 @@ export function SavedWalletPortfolio({
                     {loadingHistory ? 'Loading balance history…' : 'Balance history is unavailable.'}
                   </div>
                 )}
-                {!loadingHistory && failedHistory.length > 0 ? (
-                  <button
-                    type="button"
-                    className="self-center px-4 py-2 text-xs text-text-secondary underline"
-                    onClick={() => failedHistory.forEach(({ refetch }) => void refetch())}
-                  >
-                    Retry history
-                  </button>
-                ) : null}
               </section>
             ) : (
-              <div className="h-[380px]">
-                <PortfolioHistoryChart
-                  balanceData={null}
-                  balanceIsLoading={false}
-                  protocolReturnData={protocolReturn?.dataPoints ?? null}
-                  protocolReturnSummary={protocolReturn?.summary ?? null}
-                  protocolReturnFamilySeries={protocolReturn?.familySeries ?? []}
-                  protocolReturnIsLoading={growth.isPending}
-                  protocolReturnIsEmpty={protocolReturn?.dataPoints.length === 0}
-                  protocolReturnError={growth.error}
-                  denomination={denomination}
-                  timeframe={timeframe}
-                  activeTab={tab}
-                  growthDisplayModeOverride={mode}
-                  onGrowthDisplayModeOverrideChange={setMode}
-                  embedded
-                />
-              </div>
+              <PortfolioHistoryChart
+                balanceData={null}
+                balanceIsLoading={false}
+                protocolReturnData={protocolReturn?.dataPoints ?? null}
+                protocolReturnSummary={protocolReturn?.summary ?? null}
+                protocolReturnFamilySeries={protocolReturn?.familySeries ?? []}
+                protocolReturnIsLoading={growth.isPending}
+                protocolReturnIsEmpty={protocolReturn?.dataPoints.length === 0}
+                protocolReturnError={growth.error}
+                denomination={denomination}
+                timeframe={timeframe}
+                activeTab={tab}
+                growthDisplayModeOverride={mode}
+                onGrowthDisplayModeOverrideChange={setMode}
+                embedded
+                reserveNoticeSpace={reserveNoticeSpace}
+              />
             )}
           </PortfolioHistoryChartControls>
         }

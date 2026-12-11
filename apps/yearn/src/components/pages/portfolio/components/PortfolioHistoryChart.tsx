@@ -62,6 +62,7 @@ type TPortfolioHistoryChartProps = {
   protocolReturnError?: Error | null
   embedded?: boolean
   reserveControlSpace?: boolean
+  reserveNoticeSpace?: boolean
   loadingProgress?: {
     progress: number
     message: string
@@ -158,10 +159,13 @@ const GROWTH_DISPLAY_MODES: Array<{ id: TGrowthDisplayMode; label: string }> = [
   { id: 'usd', label: 'USD' },
   { id: 'eth', label: 'ETH' }
 ]
-const PORTFOLIO_CHART_MARGIN = {
+export const PORTFOLIO_CHART_MARGIN = {
   ...CHART_WITH_AXES_MARGIN,
   bottom: 4
 }
+export const EMBEDDED_PORTFOLIO_CHART_CLASS_NAME =
+  'flex h-full min-h-[260px] flex-col bg-surface px-5 pt-16 pb-2 md:min-h-0 md:px-6 md:pb-3'
+export const PORTFOLIO_CHART_NOTICE_CLASS_NAME = 'h-10 shrink-0 text-xs text-text-secondary md:h-6'
 
 const EXAMPLE_PORTFOLIO_USD_DATA: TPortfolioHistoryChartData = [
   { date: '2025-05-01', value: 1800 },
@@ -561,6 +565,7 @@ export function PortfolioHistoryChart({
   protocolReturnError,
   embedded = false,
   reserveControlSpace = true,
+  reserveNoticeSpace = false,
   loadingProgress,
   className
 }: TPortfolioHistoryChartProps): ReactElement {
@@ -580,7 +585,7 @@ export function PortfolioHistoryChart({
 
   const sectionClassName = embedded
     ? reserveControlSpace
-      ? 'flex h-full min-h-[260px] flex-col bg-surface px-5 pt-16 pb-2 md:min-h-0 md:px-6 md:pt-16 md:pb-3'
+      ? EMBEDDED_PORTFOLIO_CHART_CLASS_NAME
       : 'flex h-full min-h-0 flex-col bg-surface p-5 md:p-6'
     : 'flex h-full flex-col gap-4 rounded-lg border border-border bg-surface p-6'
 
@@ -998,10 +1003,10 @@ export function PortfolioHistoryChart({
   if (activeTab === 'growth') {
     return (
       <section className={cl(sectionClassName, className)}>
-        {growthIsPartial ? (
-          <p className={'mb-2 text-xs text-text-secondary'}>
-            {`Some vaults could not be valued. ${growthLabel} data may be partial.`}
-          </p>
+        {reserveNoticeSpace || growthIsPartial ? (
+          <div className={PORTFOLIO_CHART_NOTICE_CLASS_NAME}>
+            {growthIsPartial ? `Some vaults could not be valued. ${growthLabel} data may be partial.` : null}
+          </div>
         ) : null}
         <div className={'min-h-0 flex-1'}>
           <PortfolioGrowthContributionsChart
@@ -1022,10 +1027,10 @@ export function PortfolioHistoryChart({
 
   return (
     <section className={cl(sectionClassName, className)}>
-      {annualizedIsPartial ? (
-        <p className={'mb-2 text-xs text-text-secondary'}>
-          {'Some vaults could not be valued. Annualized return data may be partial.'}
-        </p>
+      {reserveNoticeSpace || annualizedIsPartial ? (
+        <div className={PORTFOLIO_CHART_NOTICE_CLASS_NAME}>
+          {annualizedIsPartial ? 'Some vaults could not be valued. Annualized return data may be partial.' : null}
+        </div>
       ) : null}
       <div className={'min-h-0 flex-1'}>
         <ChartContainer
