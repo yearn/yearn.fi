@@ -10,13 +10,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.103.2",
+    "@tanstack/react-query": "5.108.4",
     "@wagmi/core": "3.6.7",
-    "next": "16.4.5",
+    "next": "16.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "sharp": "0.35.5",
-    "viem": "2.56.9",
+    "viem": "2.58.10",
     "wagmi": "3.7.9",
     "zod": "4.6.6",
     "@yearn/wallet-ui": "workspace:*",
@@ -24,7 +24,7 @@
     "@yearn/site-header": "workspace:*"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.14",
+    "@biomejs/biome": "2.6.10",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "26.6.3",
     "@types/react": "19.3.0",
