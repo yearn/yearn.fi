@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3004",
     "build": "next build",
+    "build:cloudflare": "opennextjs-cloudflare build",
     "start": "next start --hostname 127.0.0.1 --port 3004",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
@@ -26,6 +27,7 @@
     "@yearn/wallet-ui": "workspace:*"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.17",
     "@biomejs/biome": "2.5.14",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/react": "16.3.3",
@@ -36,7 +38,8 @@
     "postcss": "8.5.28",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
-    "vitest": "4.1.11"
+    "vitest": "4.1.11",
+    "wrangler": "4.163.0"
   },
   "type": "module"
 }
