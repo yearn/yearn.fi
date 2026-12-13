@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - 'apps/yearn/**'
+      - 'apps/4626/**'
       - 'packages/**'
       - 'package.json'
       - 'bun.lock'
@@ -16,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'apps/yearn/**'
+      - 'apps/4626/**'
       - 'packages/**'
       - 'package.json'
       - 'bun.lock'
@@ -32,11 +34,56 @@ permissions:
 cache-mode: none
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      yearn: ${{ steps.filter.outputs.yearn }}
+      erc4626: ${{ steps.filter.outputs.erc4626 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - 'package.json'
+              - 'bun.lock'
+              - 'bunfig.toml'
+              - '.bunfig.toml'
+              - 'tsconfig.base.json'
+              - '.github/workflows/cloudflare-deploy.yml'
+            yearn:
+              - *shared
+              - 'packages/**'
+              - 'apps/yearn/**'
+            erc4626:
+              - *shared
+              - 'packages/vault-widget/**'
+              - 'packages/wallet-ui/**'
+              - 'packages/site-header/**'
+              - 'apps/4626/**'
+
   yearn:
+    needs: changes
+    if: needs.changes.outputs.yearn == 'true'
     uses: yearn/yearn-gha/.github/workflows/cloudflare-deploy.yml@30eb0a155b1b257160d3307b63994f1f705f5fc8
     with:
       project: yearn-fi
       sync-secrets: true
       working-directory: apps/yearn
+      identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
+      build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
+
+  erc4626:
+    needs: changes
+    if: needs.changes.outputs.erc4626 == 'true'
+    uses: yearn/yearn-gha/.github/workflows/cloudflare-deploy.yml@30eb0a155b1b257160d3307b63994f1f705f5fc8
+    with:
+      project: yearn-4626
+      sync-secrets: false
+      working-directory: apps/4626
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
       build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
