@@ -8,6 +8,7 @@ import { SummaryHeading } from '@wrapped/components/SummaryHeading'
 import { SummaryStyles } from '@wrapped/components/SummaryStyles'
 import { WalletLookup } from '@wrapped/components/WalletLookup'
 import { WrappedHeader } from '@wrapped/components/WrappedHeader'
+import { WrappedPageview } from '@wrapped/components/WrappedPageview'
 import {
   buildCards,
   isActivityCard,
@@ -558,8 +559,11 @@ export function WrappedApp({
     ? undefined
     : (bundle?.name ?? (address ? name?.trim() || formatWalletAddress(address) : undefined))
   const goHome = () => (shared !== null ? window.location.assign('/') : router.push('/'))
+  const hasRecap = Boolean(bundle || address)
+  const viewingCard = sharedCardView || (profileView && hasRecap)
   return (
     <div className="wrapped-shell">
+      {hash !== null && <WrappedPageview page={viewingCard ? '/shared' : hasRecap ? '/recap' : '/'} />}
       <WrappedHeader
         viewedWallet={viewedWallet}
         walletTitle={sharedCardView ? undefined : (bundle?.name ?? address)}

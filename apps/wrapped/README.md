@@ -23,6 +23,22 @@ Live recaps use the Yearn HTTP API. Frozen bundle replay deliberately imports Ye
 
 Injected wallets work without WalletConnect configuration. For WalletConnect, provide an app-specific project ID and allowed domain. ENS uses the configured Ethereum RPC through Viem. It tries the universal resolver first, then the resolver registered for the exact name when a legacy Ethereum address record is missed. Registry ownership is never substituted for an address record; RPC failures remain distinct from missing records. Connecting only supplies an address; no signature or transaction is requested.
 
+## Analytics
+
+In the `yearn.fi` Plausible dashboard, [filter by hostname](https://plausible.io/docs/subdomain-hostname-filter)
+for `wrapped.yearn.fi` to see unique visitors and visits. Check **Time on Page** for active viewing time, including
+single-screen visits. Plausible counts those visits as zero seconds in [Visit Duration](https://plausible.io/docs/metrics-definitions).
+
+Wrapped reports three screen paths, `/` for entry, `/recap` for a wallet or bundle recap, and `/shared` for a shared card.
+Changing slides or switching wallets within a screen does not add a pageview. The browser sends pageviews and
+engagement directly to Plausible. Event bodies omit referrers, query strings, fragments, share IDs and wallet data.
+[Plausible uses the request IP address and user agent](https://plausible.io/data-policy) to count daily visitors
+without storing either raw value or setting tracking cookies.
+
+Previews are off by default. Set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` to a registered site identifier before building
+to enable a preview or override the production dashboard. Local testing also requires
+`NEXT_PUBLIC_PLAUSIBLE_TRACK_LOCALHOST=true`. Intercept `https://plausible.io/api/event` during browser tests.
+
 ## Share links
 
 Configure `WRAPPED_RATE_LIMIT_REDIS_URL` and `WRAPPED_RATE_LIMIT_REDIS_TOKEN` with the Upstash REST URL and its
