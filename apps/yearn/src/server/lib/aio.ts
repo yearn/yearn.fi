@@ -20,7 +20,13 @@ export const CHAIN_NAMES: Record<number, string> = {
   747474: 'Katana'
 }
 
-export const SITEMAP_STATIC_PAGES = [{ path: '/' }, { path: '/vaults' }, { path: '/portfolio' }, { path: '/status' }]
+export const SITEMAP_STATIC_PAGES = [
+  { path: '/' },
+  { path: '/build' },
+  { path: '/vaults' },
+  { path: '/portfolio' },
+  { path: '/status' }
+]
 
 // --- Types ---
 

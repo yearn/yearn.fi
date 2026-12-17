@@ -3,6 +3,20 @@ import { getRewrittenUrl, unstable_getResponseFromNextConfig } from 'next/experi
 import { describe, expect, it } from 'vitest'
 import nextConfig from './next.config'
 
+describe('Yearn landing pages', () => {
+  it.each([
+    ['/', '/concepts/lifetime/index.html'],
+    ['/build', '/concepts/lifetime/builders/index.html']
+  ])('serves %s at its public URL', async (path, destination) => {
+    const response = await unstable_getResponseFromNextConfig({
+      url: `https://yearn.fi${path}`,
+      nextConfig: await nextConfig(PHASE_PRODUCTION_BUILD)
+    })
+
+    expect(getRewrittenUrl(response)).toBe(`https://yearn.fi${destination}`)
+  })
+})
+
 describe('Yearn Plausible proxy', () => {
   it('keeps analytics event requests on the app origin', async () => {
     const response = await unstable_getResponseFromNextConfig({
