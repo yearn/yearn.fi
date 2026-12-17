@@ -57,6 +57,22 @@ describe('fetchUserEvents', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('authenticates with a bearer token when ENVIO_PASSWORD is set', async () => {
+    vi.stubEnv('ENVIO_PASSWORD', 'secret')
+    const fetchStub = vi.fn(async () => createGraphqlResponse({ Deposit: [] }))
+    vi.stubGlobal('fetch', fetchStub)
+
+    const { fetchUserEvents } = await importGraphqlModule()
+    await fetchUserEvents(USER)
+
+    expect(fetchStub).toHaveBeenCalled()
+    for (const [, init] of fetchStub.mock.calls as unknown as [unknown, RequestInit][]) {
+      expect(init.headers).toMatchObject({ Authorization: 'Bearer secret' })
+      expect(init.headers).not.toHaveProperty('x-hasura-admin-secret')
+    }
   })
 
   it('uses bounded count-free pages without an aggregate preflight', async () => {

@@ -363,10 +363,10 @@ async function executeQuery<T>(query: string, variables: Record<string, unknown>
     'Content-Type': 'application/json'
   }
 
-  // Only add admin secret if explicitly configured (not the default 'testing' value)
+  // Only add bearer token if explicitly configured (not the default 'testing' value)
   const password = holdingsConfig.envioPassword
   if (password && password !== 'testing') {
-    headers['x-hasura-admin-secret'] = password
+    headers.Authorization = `Bearer ${password}`
   }
 
   const response = await fetch(holdingsConfig.envioGraphqlUrl, {

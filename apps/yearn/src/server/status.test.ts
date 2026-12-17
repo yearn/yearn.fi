@@ -87,6 +87,21 @@ describe('site status', () => {
     expect(fetchStub.mock.calls[0][1]).toMatchObject({ method: 'HEAD' })
   })
 
+  it('authenticates the portfolio check with a bearer token', async () => {
+    configureServices()
+    vi.stubEnv('ENVIO_PASSWORD', 'secret')
+    const fetchStub = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input) === 'https://envio.example/graphql' ? portfolioResponse() : Response.json({})
+      )
+
+    await GET()
+
+    const envioCall = fetchStub.mock.calls.find(([input]) => String(input) === 'https://envio.example/graphql')
+    expect(envioCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer secret' })
+  })
+
   it.each([null, 'not-a-date'])(
     'omits missing or invalid refresh time (%s) without affecting Kong availability',
     async (lastRefresh) => {
