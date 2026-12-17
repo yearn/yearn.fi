@@ -126,7 +126,7 @@ async function checkPortfolio(diagnostics: THealthDiagnostics): Promise<TSiteHea
   const password = holdingsConfig.envioPassword
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (password && password !== 'testing') {
-    headers['x-hasura-admin-secret'] = password
+    headers.Authorization = `Bearer ${password}`
   }
 
   try {
