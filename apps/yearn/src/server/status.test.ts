@@ -93,12 +93,12 @@ describe('site status', () => {
     const fetchStub = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input) =>
-        String(input).startsWith('https://envio.example') ? portfolioResponse() : Response.json({})
+        String(input) === 'https://envio.example/graphql' ? portfolioResponse() : Response.json({})
       )
 
     await GET()
 
-    const envioCall = fetchStub.mock.calls.find(([input]) => String(input).startsWith('https://envio.example'))
+    const envioCall = fetchStub.mock.calls.find(([input]) => String(input) === 'https://envio.example/graphql')
     expect(envioCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer secret' })
   })
 
