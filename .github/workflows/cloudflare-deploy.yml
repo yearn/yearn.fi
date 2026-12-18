@@ -5,8 +5,8 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - 'apps/yearn/**'
-      - 'apps/ybold/**'
       - 'apps/4626/**'
+      - 'apps/ybold/**'
       - 'apps/wrapped/**'
       - 'packages/**'
       - 'package.json'
@@ -19,8 +19,8 @@ on:
     branches: [main]
     paths:
       - 'apps/yearn/**'
-      - 'apps/ybold/**'
       - 'apps/4626/**'
+      - 'apps/ybold/**'
       - 'apps/wrapped/**'
       - 'packages/**'
       - 'package.json'
@@ -45,8 +45,8 @@ jobs:
       pull-requests: read
     outputs:
       yearn: ${{ steps.filter.outputs.yearn }}
-      ybold: ${{ steps.filter.outputs.ybold }}
       erc4626: ${{ steps.filter.outputs.erc4626 }}
+      ybold: ${{ steps.filter.outputs.ybold }}
       wrapped: ${{ steps.filter.outputs.wrapped }}
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,6 @@ jobs:
         with:
           filters: |
             shared: &shared
-              - 'packages/**'
               - 'package.json'
               - 'bun.lock'
               - 'bunfig.toml'
@@ -64,15 +63,21 @@ jobs:
               - '.github/workflows/cloudflare-deploy.yml'
             yearn:
               - *shared
+              - 'packages/**'
               - 'apps/yearn/**'
-            ybold:
-              - *shared
-              - 'apps/ybold/**'
             erc4626:
               - *shared
+              - 'packages/vault-widget/**'
+              - 'packages/wallet-ui/**'
+              - 'packages/site-header/**'
               - 'apps/4626/**'
+            ybold:
+              - *shared
+              - 'packages/**'
+              - 'apps/ybold/**'
             wrapped:
               - *shared
+              - 'packages/**'
               - 'apps/wrapped/**'
 
   yearn:
@@ -86,17 +91,6 @@ jobs:
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
       build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
 
-  ybold:
-    needs: changes
-    if: needs.changes.outputs.ybold == 'true'
-    uses: yearn/yearn-gha/.github/workflows/cloudflare-deploy.yml@30eb0a155b1b257160d3307b63994f1f705f5fc8
-    with:
-      project: yearn-bold
-      sync-secrets: false
-      working-directory: apps/ybold
-      identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
-      build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
-
   erc4626:
     needs: changes
     if: needs.changes.outputs.erc4626 == 'true'
@@ -105,6 +99,17 @@ jobs:
       project: yearn-4626
       sync-secrets: false
       working-directory: apps/4626
+      identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
+      build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
+
+  ybold:
+    needs: changes
+    if: needs.changes.outputs.ybold == 'true'
+    uses: yearn/yearn-gha/.github/workflows/cloudflare-deploy.yml@30eb0a155b1b257160d3307b63994f1f705f5fc8
+    with:
+      project: yearn-bold
+      sync-secrets: false
+      working-directory: apps/ybold
       identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_IDENTITY_ID }}
       build-identity-id: ${{ github.event_name == 'pull_request' && vars.DOPPLER_CF_PREVIEW_BUILD_IDENTITY_ID || vars.DOPPLER_CF_PRODUCTION_BUILD_IDENTITY_ID }}
 
