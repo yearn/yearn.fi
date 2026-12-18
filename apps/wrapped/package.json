@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3006",
     "build": "next build",
+    "build:cloudflare": "opennextjs-cloudflare build",
     "start": "next start --hostname 127.0.0.1 --port 3006",
     "tslint": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
@@ -33,6 +34,8 @@
     "postcss": "8.5.28",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
-    "vitest": "4.1.11"
+    "vitest": "4.1.11",
+    "@opennextjs/cloudflare": "1.20.17",
+    "wrangler": "4.163.0"
   }
 }
