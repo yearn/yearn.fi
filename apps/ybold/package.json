@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3002",
     "build": "next build",
+    "build:cloudflare": "opennextjs-cloudflare build",
     "start": "next start --hostname 127.0.0.1 --port 3002",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
@@ -36,6 +37,8 @@
     "typescript": "7.0.2",
     "vitest": "4.1.11",
     "@testing-library/react": "16.3.2",
-    "jsdom": "29.1.1"
+    "jsdom": "29.1.1",
+    "@opennextjs/cloudflare": "1.20.17",
+    "wrangler": "4.163.0"
   }
 }
