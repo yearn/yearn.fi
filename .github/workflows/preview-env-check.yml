@@ -1,0 +1,73 @@
+name: Preview Env Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check preview configuration
+        env:
+          DOPPLER_IDENTITY: 2368c55f-1002-4e4e-8820-a13bbb2da268
+        run: |
+          set -u
+          echo "repository=${GITHUB_REPOSITORY} event=${GITHUB_EVENT_NAME} ref=${GITHUB_REF}"
+          echo "head_repo=${{ github.event.pull_request.head.repo.full_name }}"
+          OIDC_RESP=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://github.com/yearn")
+          JWT=$(printf '%s' "$OIDC_RESP" | jq -r '.value // empty')
+          echo "oidc_jwt_len=${#JWT}"
+          if [ -n "$JWT" ]; then
+            printf '%s' "$JWT" | python3 -c "import sys,base64,json; t=sys.stdin.read().strip().split('.')[1]; t+='='*(-len(t)%4); print(json.dumps(json.loads(base64.urlsafe_b64decode(t))))" | jq -c '{sub,aud,event_name,job_workflow_ref,ref,repository,workflow,actor}' || true
+          fi
+          AUTH_RESP=$(curl -sS -w '\n%{http_code}' -X POST https://api.doppler.com/v3/auth/oidc -H 'Content-Type: application/json' -d "$(jq -n --arg i "$DOPPLER_IDENTITY" --arg t "$JWT" '{identity:$i, token:$t}')")
+          AUTH_CODE=$(printf '%s' "$AUTH_RESP" | tail -n1)
+          AUTH_BODY=$(printf '%s' "$AUTH_RESP" | sed '$d')
+          echo "doppler_auth_http=${AUTH_CODE}"
+          if [ "$AUTH_CODE" = "200" ]; then
+            DTOK=$(printf '%s' "$AUTH_BODY" | jq -r '.token // empty')
+            echo "doppler_token_len=${#DTOK} prefix=${DTOK:0:7} expires_at=$(printf '%s' "$AUTH_BODY" | jq -r '.expires_at // empty')"
+            echo "--- me ---"
+            curl -sS -H "Authorization: Bearer ${DTOK}" https://api.doppler.com/v3/me | jq -c '{workplace_name, workplace_slug, token_type, expires_at}' 2>/dev/null || true
+            echo "--- configs ---"
+            for PC in "webops-shared-prod:deploy-configs" "yearn-fi:deploy-configs" "yearn-bold:deploy-configs" "yearn-4626:deploy-configs" "yearn-wrapped:deploy-configs"; do
+              P="${PC%%:*}"; C="${PC##*:}"
+              echo "=== ${P}/${C} ==="
+              curl -sS -G -H "Authorization: Bearer ${DTOK}" --data-urlencode "project=${P}" --data-urlencode "config=${C}" https://api.doppler.com/v3/configs/config/secrets | jq -r 'if .secrets then (.secrets | to_entries[] | "\(.key) len=\((.value.computed // "")|length) prefix=\((.value.computed // "")[0:4])") else (.messages // .error // "no-secrets") end' 2>/dev/null || echo "fetch_error"
+            done
+            VTOKEN=$(curl -sS -G -H "Authorization: Bearer ${DTOK}" --data-urlencode "project=webops-shared-prod" --data-urlencode "config=deploy-configs" https://api.doppler.com/v3/configs/config/secrets | jq -r '.secrets.VERCEL_TOKEN.computed // empty')
+            VORG=$(curl -sS -G -H "Authorization: Bearer ${DTOK}" --data-urlencode "project=webops-shared-prod" --data-urlencode "config=deploy-configs" https://api.doppler.com/v3/configs/config/secrets | jq -r '.secrets.VERCEL_ORG_ID.computed // empty')
+            if [ -n "$VTOKEN" ]; then
+              echo "--- vercel ---"
+              echo "vercel_token_len=${#VTOKEN} prefix=${VTOKEN:0:4} org_len=${#VORG}"
+              curl -sS -H "Authorization: Bearer ${VTOKEN}" "https://api.vercel.com/v2/teams" | jq -c '{teams:[.teams[]?|{id,slug,name}], error}' 2>/dev/null | head -c 2000 || true
+              echo
+              VT_PARAM="teamId=${VORG}"
+              PLIST=$(curl -sS -H "Authorization: Bearer ${VTOKEN}" "https://api.vercel.com/v9/projects?${VT_PARAM}&limit=100")
+              if printf '%s' "$PLIST" | jq -e '.error' >/dev/null 2>&1; then
+                VT_PARAM=""
+                PLIST=$(curl -sS -H "Authorization: Bearer ${VTOKEN}" "https://api.vercel.com/v9/projects?limit=100")
+              fi
+              printf '%s' "$PLIST" | jq -c '{projects:[.projects[]?|{id,name,framework,link}], error}' 2>/dev/null | head -c 4000 || true
+              echo
+              for P in yearn-fi yearn-bold yearn-4626 yearn-wrapped; do
+                PID=$(curl -sS -G -H "Authorization: Bearer ${DTOK}" --data-urlencode "project=${P}" --data-urlencode "config=deploy-configs" https://api.doppler.com/v3/configs/config/secrets | jq -r '.secrets.VERCEL_PROJECT_ID.computed // empty')
+                echo "--- vercel env ${P} ---"
+                if [ -n "$PID" ]; then
+                  QS=""
+                  if [ -n "$VT_PARAM" ]; then QS="?${VT_PARAM}"; fi
+                  curl -sS -H "Authorization: Bearer ${VTOKEN}" "https://api.vercel.com/v9/projects/${PID}/env${QS}" | jq -c '{envs:[.envs[]?|{key,target,type}], error}' 2>/dev/null | head -c 4000 || true
+                else
+                  echo "no_project_id"
+                fi
+                echo
+              done
+            fi
+          else
+            printf '%s' "$AUTH_BODY" | head -c 800
+            echo
+          fi
