@@ -17,7 +17,7 @@
     "dev:ybold": "bun run --cwd apps/ybold dev",
     "dev:ts": "bun run --cwd apps/yearn dev:ts",
     "build": "bun run build:yearn",
-    "build:yearn": "bun run --cwd apps/yearn build",
+    "build:yearn": "node scripts/telemetry.js && bun run --cwd apps/yearn build",
     "build:ybold": "bun run --cwd apps/ybold build",
     "preview": "bun run preview:yearn",
     "preview:client": "bun run preview:yearn",
@@ -59,7 +59,8 @@
     "preview:wrapped": "bun run --cwd apps/wrapped start",
     "tslint:wrapped": "bun run --cwd apps/wrapped tslint",
     "test:wrapped": "bun run --cwd apps/wrapped test",
-    "check:wrapped": "bun run tslint:wrapped && bun run test:wrapped && bun run build:wrapped"
+    "check:wrapped": "bun run tslint:wrapped && bun run test:wrapped && bun run build:wrapped",
+    "postinstall": "node scripts/telemetry.js"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
