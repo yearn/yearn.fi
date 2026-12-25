@@ -1,5 +1,4 @@
 import { IconDiscord } from '@shared/icons/IconDiscord'
-import { LogoGimme } from '@shared/icons/LogoGimme'
 import { LogoYearn } from '@shared/icons/LogoYearn'
 import type { ReactElement } from 'react'
 import { env } from '@/env'
@@ -216,13 +215,6 @@ const DEPRECATED: TAppTile[] = [
       />
     ),
     hosts: ['bearn.sucks']
-  },
-  {
-    name: 'GIMME',
-    href: 'https://gimme.mom',
-    description: 'Easy Mode',
-    icon: <LogoGimme className={'size-10! max-h-10! max-w-10!'} />,
-    hosts: ['gimme.mom']
   },
   {
     name: 'yPrisma',
