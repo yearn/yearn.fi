@@ -58,7 +58,7 @@ export function getProductTypeDescription(listKind: TVaultListKind, isNonYearnVa
     return 'This ERC-4626 vault is not a Yearn vault. Yearn does not build or manage it.'
   }
   if (listKind === 'legacy') {
-    return 'These vaults use a Legacy Yearn vault architecture. They were previously called "v2 Vaults").'
+    return 'These vaults use a Legacy Yearn vault architecture. They were previously called "v2 Vaults".'
   }
   if (listKind === 'factory') {
     return 'LP token vaults auto-compound fees and incentives from liquidity positions. They were previously called "v2 Factory Vaults".'
