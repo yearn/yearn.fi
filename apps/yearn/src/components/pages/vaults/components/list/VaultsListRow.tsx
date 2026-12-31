@@ -69,6 +69,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 
 import type { Address } from 'viem'
 import { TokenLogoV2 } from '@/components/shared/components/TokenLogoV2'
 import { env } from '@/env'
+import { VaultPointsChips } from './VaultPointsChips'
 import type { TVaultsExpandedView } from './VaultsExpandedSelector'
 import { VaultsListChip } from './VaultsListChip'
 
@@ -849,6 +850,11 @@ function VaultsListRowPresentationComponent({
                     ariaLabel={`Filter by ${kindLabel}`}
                   />
                 ) : null}
+                <VaultPointsChips
+                  chainId={chainID}
+                  address={vaultAddress}
+                  onHoverChange={handleInteractiveHoverChange}
+                />
                 {flags?.isRetired ? (
                   <VaultsListChip
                     label={'Retired'}

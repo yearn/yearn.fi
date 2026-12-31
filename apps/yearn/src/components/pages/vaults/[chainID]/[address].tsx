@@ -95,6 +95,7 @@ import {
   useState
 } from 'react'
 import { formatUnits, isAddressEqual, zeroAddress } from 'viem'
+import { VaultPointsChips } from '@/components/pages/vaults/components/list/VaultPointsChips'
 import { VaultsListChip } from '@/components/pages/vaults/components/list/VaultsListChip'
 import { isRouteChainAddressMatch, resolveRouteVaultFromMap } from '@/components/pages/vaults/utils/routeVault'
 import { deriveListKind } from '@/components/pages/vaults/utils/vaultListFacets'
@@ -1867,7 +1868,7 @@ function Index(): ReactElement | null {
                   isNonYearnVault: shouldShowNonYearnVaultAlert
                 })}
               </h1>
-              <div className="flex items-center gap-1 mt-1">
+              <div className="flex flex-wrap items-center gap-1 mt-1">
                 {currentVault.category ? (
                   <VaultsListChip
                     label={currentVault.category}
@@ -1878,6 +1879,7 @@ function Index(): ReactElement | null {
                   label={mobileProductTypeLabel}
                   tooltipDescription={getProductTypeDescription(mobileListKind, isNonYearnVault)}
                 />
+                <VaultPointsChips chainId={currentVault.chainID} address={currentVault.address} withLink />
               </div>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { VaultPointsChips } from '@pages/vaults/components/list/VaultPointsChips'
 import { VaultsListChip } from '@pages/vaults/components/list/VaultsListChip'
 import { VaultForwardAPY } from '@pages/vaults/components/table/VaultForwardAPY'
 import { VaultHistoricalAPY } from '@pages/vaults/components/table/VaultHistoricalAPY'
@@ -381,6 +382,7 @@ function VaultHeaderIdentity({
               tooltipDescription={kindDescription}
             />
           ) : null}
+          <VaultPointsChips chainId={currentVault.chainID} address={currentVault.address} withLink />
           {isRetired ? (
             <VaultsListChip
               label={'Retired'}

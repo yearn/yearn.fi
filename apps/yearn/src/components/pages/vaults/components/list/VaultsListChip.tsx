@@ -13,6 +13,7 @@ type TVaultsListChipProps = {
   tooltipDescription?: string
   tooltip?: string | ReactElement
   tooltipDelayMs?: number
+  toggleTooltipOnClick?: boolean
   onClick?: () => void
   onHoverChange?: (isHovering: boolean) => void
   ariaLabel?: string
@@ -29,6 +30,7 @@ export function VaultsListChip({
   tooltipDescription,
   tooltip,
   tooltipDelayMs,
+  toggleTooltipOnClick = false,
   onClick,
   onHoverChange,
   ariaLabel,
@@ -111,6 +113,7 @@ export function VaultsListChip({
       className={'h-auto'}
       openDelayMs={tooltipDelayMs ?? (tooltipDescription || tooltip ? TOOLTIP_DELAY_MS : 0)}
       tooltip={tooltipContent}
+      toggleOnClick={toggleTooltipOnClick}
       align={'start'}
     >
       {chip}
